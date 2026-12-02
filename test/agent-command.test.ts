@@ -124,6 +124,20 @@ describe("nocal agent install", () => {
     expect(t.exec).not.toHaveBeenCalled();
   });
 
+  it.each(["install", "uninstall"])("refuses an AI agent's run (agent %s)", async (command) => {
+    const t = setup({}, { CLAUDECODE: "1" });
+    expect(await main(["agent", command, "--json", "--no-open"].slice(0, command === "install" ? 4 : 3), t.runtime)).toBe(2);
+    expect(JSON.parse(t.stderr.text)).toMatchObject({ error: { code: "agent_not_allowed" } });
+    expect(t.exec).not.toHaveBeenCalled();
+    expect(existsSync(join(t.home, "Library", "LaunchAgents", "app.nocal.agent.plist"))).toBe(false);
+  });
+
+  it("lets a person run it with NOCAL_AGENT=0", async () => {
+    const t = setup({}, { CLAUDECODE: "1", NOCAL_AGENT: "0" });
+    t.fetch.mockImplementation(async () => jsonResponse(200, {}));
+    expect(await main(["agent", "install", "--json", "--no-open"], t.runtime)).toBe(0);
+  });
+
   it("fails clearly when launchctl refuses", async () => {
     const t = setup();
     t.exec.mockImplementation(async (_c: string, args: readonly string[]) =>

@@ -148,7 +148,8 @@ The generated commands need nocal API 4.2.0 or later.
   macOS LaunchAgent (`app.nocal.agent`, log in
   `~/Library/Logs/nocal-agent.log`) and passes on `--profile` and
   `--api-url`; on other systems it runs `serve`. `uninstall` also unpairs
-  every browser unless you pass `--keep-pairing`. Each run is an AI agent's
+  every browser unless you pass `--keep-pairing`. An AI agent may not run
+  `install` or `uninstall` (`agent_not_allowed`). Each run is an AI agent's
   run (`NOCAL_AGENT=1`). New error codes `port_in_use` and `install_failed`
   exit 1. Needs nocal API 4.2.0 or later.
 - `nocal week start [--copy-previous] [--week <date>]`: create your weekly

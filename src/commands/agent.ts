@@ -16,11 +16,13 @@ import { PAIR_CODE_TTL_MS, newPairCode, pairUrl, readState, revokeAll } from "..
 import { stopLeftoverRuns } from "../agent/runner.js";
 import { startCompanion } from "../agent/server.js";
 import { HARNESS_PROGRAMS } from "../agent/types.js";
+import { agentRun } from "../agent-run.js";
 import { configDir } from "../config.js";
 import { agentRuntime, nodeHost, type AgentRuntime, type CommandContext, type GlobalOptions, type Host } from "../context.js";
 import { CliError, ExitCode, usageError } from "../errors.js";
 import { collect } from "../options.js";
 import { ensurePrivateDir, writePrivateText } from "../private-file.js";
+import { agentNotAllowed } from "../update.js";
 import { VERSION } from "../version.js";
 import type { CommandModule } from "./types.js";
 
@@ -185,6 +187,9 @@ async function waitForCompanion(ctx: CommandContext, port: number, origin: strin
 }
 
 async function install(ctx: CommandContext, flags: ServeFlags, agent: AgentRuntime, host: Host, program: Command): Promise<void> {
+  // It changes what starts at login, so only the person runs it.
+  const marker = agentRun(ctx.runtime.env);
+  if (marker) throw agentNotAllowed("nocal agent install", marker);
   if (host.platform !== "darwin") {
     ctx.output().note("`nocal agent install` works on macOS only for now. Running `nocal agent serve` in this terminal instead.");
     return serve(ctx, flags, agent);
@@ -243,6 +248,8 @@ async function install(ctx: CommandContext, flags: ServeFlags, agent: AgentRunti
 }
 
 async function uninstall(ctx: CommandContext, agent: AgentRuntime, host: Host, flags: { keepPairing?: boolean }): Promise<void> {
+  const marker = agentRun(ctx.runtime.env);
+  if (marker) throw agentNotAllowed("nocal agent uninstall", marker);
   if (host.platform !== "darwin") throw usageError("`nocal agent uninstall` works on macOS only. Stop `nocal agent serve` with Ctrl-C.");
   const plist = plistPath(host.home);
   const wasLoaded = await unloadLaunchAgent(agent.exec, agent.uid);

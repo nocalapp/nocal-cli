@@ -883,8 +883,8 @@ one LaunchAgent: a second `install` replaces the first.
 
 | Command | What it does |
 | --- | --- |
-| `nocal agent install` | Keep the companion always on (macOS LaunchAgent) and pair the web app. On other systems it runs `serve` in the terminal. |
-| `nocal agent uninstall` | Stop the companion, remove its LaunchAgent (macOS) and unpair every browser. `--keep-pairing` keeps the pairings. |
+| `nocal agent install` | Keep the companion always on (macOS LaunchAgent) and pair the web app. On other systems it runs `serve` in the terminal. An AI agent may not run it. |
+| `nocal agent uninstall` | Stop the companion, remove its LaunchAgent (macOS) and unpair every browser. `--keep-pairing` keeps the pairings. An AI agent may not run it. |
 | `nocal agent serve` | Run the companion in this terminal until Ctrl-C. On the first start it opens the pair link. |
 | `nocal agent pair` | Make a new one-time pair link, for example for another browser. |
 | `nocal agent unpair` | Unpair every browser and drop any open pair code. |
@@ -1040,7 +1040,7 @@ Scripts and agents can rely on this:
    | `cancelled` | 1 | You answered no when the command asked. Nothing was sent. |
    | `not_available_yet` | 2 | A reserved command the CLI cannot run yet: the API or the CLI's login does not allow it. `reason` is `no_oauth_scope`, `not_in_cli_cap` or `knox_only`. The message names what to use instead (`nocal api` with a first-party token, or the nocal app). Nothing was sent. |
    | `command_removed` | 2 | A command that was removed. The message names what to use instead. Nothing was sent. |
-   | `agent_not_allowed` | 2 | An AI agent ran `nocal update` or `nocal setup --yes`. Only the user runs those. Nothing was changed. |
+   | `agent_not_allowed` | 2 | An AI agent ran `nocal update`, `nocal setup --yes`, `nocal agent install` or `nocal agent uninstall`. Only the user runs those. Nothing was changed. |
    | `update_failed` | 1 | `nocal update` could not check or put the new nocal in place: no build for this computer, a checksum that does not match, a new build that did not run, a source checkout, or a `nocal` that is a symlink or can't be written. Nothing was changed. |
    | `port_in_use` | 1 | `nocal agent serve` or `install`: another program has the port. Pass `--port`. |
    | `install_failed` | 1 | `nocal agent install` could not set up the LaunchAgent, or nocal runs from the npx cache. |
