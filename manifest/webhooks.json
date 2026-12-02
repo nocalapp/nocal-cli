@@ -1,0 +1,5 @@
+{
+  "webhooks_subscriptions_list": {"command":"webhooks list","blocked":"not_in_cli_cap","note":"needs webhooks:read/write in the CLI's scope cap"},
+  "webhooks_subscriptions_create": {"command":"webhooks create","blocked":"not_in_cli_cap","note":"needs webhooks:read/write in the CLI's scope cap"},
+  "webhooks_subscriptions_destroy": {"command":"webhooks delete","blocked":"not_in_cli_cap","note":"needs webhooks:read/write in the CLI's scope cap"}
+}

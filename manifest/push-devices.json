@@ -1,0 +1,7 @@
+{
+  "push_devices_retrieve": {"exclude":"device"},
+  "push_devices_create": {"exclude":"device"},
+  "push_devices_partial_update": {"exclude":"device"},
+  "push_devices_destroy": {"exclude":"device"},
+  "push_devices_send_test_create": {"exclude":"device"}
+}

@@ -1,0 +1,177 @@
+# Agent guidance (nocal-cli)
+
+For any agent working in this repo (Claude Code, Codex, Cursor and others).
+
+## What this is
+
+`nocal` is a command-line client for the nocal REST API. It serves scripts and
+coding agents. It calls the REST API directly. It is not an MCP client and
+runs no model.
+
+## Rules
+
+1. Branch off `main`. Never push to `main`. Open PRs as drafts.
+2. **Commands, flags, `--json` output, error codes and exit codes are a public
+   contract.** Add new ones freely. Never rename or remove one, and never
+   change what a field means. Update the README tables and `CHANGELOG.md` when
+   you add one.
+3. Follow the JSON output rules below for every curated command.
+4. There are two kinds of command. Curated commands are hand-written in
+   `src/commands/`. Generated commands come only from the manifest
+   (`manifest/*.json`, see `manifest/README.md`): one command per API
+   operation the manifest maps to a `command`. Do not hand-edit
+   `src/generated/`. A curated command takes over an operation when its
+   manifest entry says `curated`. The manifest pins each command name: never
+   rename a shipped command, even when the API's `operationId` changes. Run
+   `npm run generate` after you change the schema or the manifest;
+   `test/drift.test.ts` fails when they disagree. `manifest/_surface.json`
+   locks each generated command's arguments, flags and output: a change may
+   add to it, never take away. To retire a command, give it a `removed`
+   tombstone there (see `manifest/README.md`). Follow the naming rules in
+   `manifest/README.md` (verbs, id flags, PUT twins, agent commands).
+5. The CLI must never approve or reject agent proposals. Do not add a
+   command for it. `ApiClient.request` refuses every path that can decide a
+   proposal, in any spelling, with `approve_requires_nocal`
+   (`src/guard.ts`): the REST approve, reject and undo routes and the MCP endpoint
+   `/mcp`. Keep that check on the one path every request takes, and add any
+   new deciding route to it.
+6. Never publish to npm. The maintainer decides the package name and publishing.
+7. No secrets in code. Do not read `.env` files.
+8. The agent skill in `skills/nocal/` must match the CLI. When you add or
+   change a command, flag, JSON field or exit code, update
+   `skills/nocal/SKILL.md` (and `reference.md` for JSON shapes) in the same
+   PR. `test/skill.test.ts` fails if the skill names a command or flag that
+   does not exist.
+
+## JSON output rules
+
+The README's "The JSON contract" section is the source of truth. In short:
+
+1. Every curated command prints one top-level JSON object. Never print a bare
+   array or a bare value.
+2. Lists print `{"items":[...],"next":<cursor or null>}`.
+3. A missing value is `null`, as the API sends it. Do not turn it into `""`.
+4. Errors go to stderr as `{"error":{"code","message"}}`, plus `status` for
+   HTTP errors and `details` (the API's error body) when there is one. The
+   error object may gain fields. Throw a `CliError` (`src/errors.ts`); do not
+   print errors yourself.
+5. Only add. Never rename or remove a command, flag, field, error code or
+   exit code, and never change what one means.
+6. Exit codes are coarse classes. A new condition (for example
+   `insufficient_scope`, `approval_required` or `rate_limited`) gets a new
+   error code on an existing exit code. Add a new exit code only when a shell
+   script must branch on it differently.
+7. A conflict error carries the current value at the top level of the error
+   object, as `current_<precondition>`, named after the flag the caller
+   passes back. For example, `--expected-last-modified` goes with
+   `current_last_modified`. Use `toConflictError()` in `src/errors.ts`.
+
+## Terminal output
+
+In human mode, never print API text raw. Run `stripControl()` on one-line
+text (titles, names, ids from the API) and `sanitizeBody()` on multi-line
+text (a note body, a description). Both are in `src/errors.ts`. JSON output
+stays as the API sent it.
+
+## Add a command
+
+1. Write `src/commands/<name>.ts`. Export a `CommandModule` (see
+   `src/commands/types.ts`).
+2. Define an exported `<Name>Output` interface for the `--json` shape, and
+   comment it "Public contract: add fields only."
+3. Call the API with `request(ctx.api(), "get", "/notes/{id}/", { path, query, body })`
+   from `src/request.ts`. It checks the path, its parameters and its body
+   against the generated schema types, and returns the schema's response
+   type. It throws a `CliError` with the right exit code for an error status,
+   a timeout or a body that is not JSON. Do not call `requestJson<T>` with a
+   hand-written `T` in a curated command.
+4. For a list, add `--limit` and `--cursor` with `addPageOptions()`, read
+   them with `pageQuery()`, build the output with `toListOutput()` and the
+   text with `listText()` (`src/paging.ts`). Lists print
+   `{"items":[...],"next":...}`.
+5. Print with `ctx.output().result(data, toText)`: JSON for scripts, `toText`
+   for a terminal. Send notes for people to `ctx.output().note(...)`.
+6. Register the module in `src/commands/index.ts`.
+7. Add tests in `test/` with a mocked `fetch` (see `test/helpers.ts`). Cover
+   the JSON output, the text output and each error path.
+8. Add the command and its JSON shape to the README tables and
+   `CHANGELOG.md`.
+9. Add the command to `skills/nocal/SKILL.md` if agents should use it, and
+   its JSON shape to `skills/nocal/reference.md`.
+
+## Before you push
+
+```sh
+npm run typecheck
+npm test
+npm run build
+```
+
+Use Node.js 22 or later (see `.nvmrc`).
+
+Tests must not make real network calls. Mock `fetch` (see `test/helpers.ts`).
+The loopback login tests talk to a local server on 127.0.0.1 only.
+
+## Layout
+
+| Path | What it holds |
+| --- | --- |
+| `src/index.ts` | The `nocal` bin entry. Exits quietly on a broken pipe. |
+| `src/cli.ts` | Builds the program, maps errors to exit codes, turns Commander errors into usage errors. |
+| `src/context.ts` | The `Runtime` (streams, env, fetch; tests pass fakes) and the per-command context. |
+| `src/config.ts` | API and auth URLs, the https rule, the config directory, `NOCAL_TIMEOUT`. |
+| `src/config-file.ts` | Profiles (`--profile`, `NOCAL_PROFILE`) and `config.json`: the `nocal config` keys and their checks. |
+| `src/private-file.ts` | Writes `credentials.json` and `config.json` safely (0600, temp file, then rename). |
+| `src/commands/config.ts` | `config list`, `get`, `set` and `unset`. |
+| `src/commands/completion.ts` | `completion bash\|zsh\|fish`: builds the script from the Commander tree, generated commands included. |
+| `src/commands/` | One file per command. Register new ones in `src/commands/index.ts`. |
+| `src/commands/user.ts` | The shared user object for `whoami` and `login`. |
+| `src/commands/notes.ts` | `notes list`, `get`, `create` and `edit` (Markdown, `--create` for `d:`, `w:` and `e:` ids), `pin`, `unpin`, `trash restore` and `trash empty`, and the `d:`, `w:` and `e:` note ids. |
+| `src/commands/folders.ts` | `folders tree`: the folder tree as indented text, and the tree reader `notes pin` uses. The other folder commands are generated. |
+| `src/commands/tasks.ts` | `tasks list`, `add`, `done` and `undo`. `add` is not idempotent: never retry it. |
+| `src/commands/week.ts` | `week start`: create the week's note, blank or copied from the last weekly note. Never overwrites text (`weekly_note_exists`). |
+| `src/commands/events.ts` | `events list` (with `--view` and `--no-expand`) and `events get` (one id, or `--many` ids in one batch request). Read only. |
+| `src/commands/calendars.ts` | `calendars list` and `calendars get` (read only). |
+| `src/commands/brief.ts` | `brief today`: the agent's brief and close for today (read only). |
+| `src/commands/working-on.ts` | `working-on get` and `working-on update` (one thread per update; never the narrative or `team_visible`). |
+| `src/commands/team.ts` | `team list` (read only), with `--org` advice on `organization_required`. |
+| `src/commands/needs-you.ts` | `needs-you list` and `needs-you dismiss`. |
+| `src/commands/proposals.ts` | `proposals list` and `proposals get` (read only; never approve or reject). |
+| `src/request.ts` | The typed request helper, keyed on the generated `paths` type. |
+| `src/paging.ts` | `--limit` and `--cursor`, the versioned cursor token, and the `{items, next}` list shape. |
+| `src/dates.ts` | Parses `--from` and `--to` (dates are local days), and one-day flags such as `--week`. |
+| `src/body.ts` | `-F` and `-f` field parsing and the JSON body they build, for `nocal api` and generated commands. |
+| `src/download.ts` | `--output` for `nocal api` and generated downloads: stream to a temp file, then rename. |
+| `src/input.ts` | Reads a file or stdin (`-`) for `--file` and `--input`. |
+| `src/options.ts` | `collect()`: the parser for a flag you can repeat, such as `--link` or `-F`. |
+| `src/auth/` | PKCE, the loopback callback server, the OAuth client, the token store and the session. |
+| `src/http.ts` | The API client: User-Agent, bearer token, timeout, host guard, refresh on 401 and retry once. |
+| `src/guard.ts` | Refuses requests that could decide an agent proposal: approve, reject and undo routes and `/mcp` (`approve_requires_nocal`). |
+| `src/output.ts` | JSON or text output, and errors on stderr. |
+| `src/errors.ts` | Exit codes, error codes, `CliError`, `SilentExit`, the `conflict` error, and the terminal text cleaners. |
+| `src/version.ts` | The CLI version and User-Agent. |
+| `src/commands/setup.ts` | `setup`: sign in, tab completion and the Claude Code skill, as questions at a terminal; the commands to run without one. |
+| `src/commands/update.ts` | `update`: replace the one-file binary (checksum, then a `--version` run, then a rename), or update an npm install with npm. |
+| `src/update.ts` | The update helpers and the update notice (every 4 hours, in the background; `update-check.json`). |
+| `src/style.ts` | `Pen`: the marks (`✓`, `!`, `✗`, `›`, `$`) and colours for setup, update and the notice. Colour only at a terminal, off with NO_COLOR or TERM=dumb. |
+| `src/agent-run.ts` | `agentRun()`: the variables that mark an AI agent's run (`NOCAL_AGENT`, `CLAUDECODE` and others). Agents get no notice and may not run `update` or `setup --yes`. |
+| `src/skill-files.ts` | The agent skill (`skills/nocal/*.md`), built into the bundle as text for `nocal setup`. |
+| `.github/workflows/release.yml` | On a `v*` tag only: the five `bun build --compile` binaries, `SHA256SUMS`, the GitHub release, and npm publish when `NPM_TOKEN` is set. |
+| `src/generated/api.ts` | REST types. Do not edit by hand; run `npm run generate`. |
+| `src/generated/commands.ts` | The generated command specs. Do not edit by hand; run `npm run generate`. |
+| `src/spec/` | The runtime for generated commands: `types.ts` (the spec shape) and `run.ts` (spec to Commander command, request, output, and the hidden stubs for blocked and removed names). |
+| `src/confirm.ts` | `confirmAction()`: asks on a terminal, else needs `--yes` (`confirmation_required`, exit 2). |
+| `schema/nocal-api.json` | The vendored API schema, pinned to an API release. Update with `npm run sync:schema`. |
+| `manifest/` | Maps every API operation to a generated command, a curated command or an exclusion. `_surface.json` is the surface lock. |
+| `scripts/generate-commands.mjs` | Builds `src/generated/commands.ts`, `skills/nocal/generated.md` and `manifest/_surface.json`; `--check` is the drift check and the surface lock. |
+| `scripts/reserved-flags.mjs` | The flags the CLI adds itself, which a schema field may not use. `test/reserved-flags.test.ts` checks it against the real program. |
+| `scripts/sync-schema.mjs` | Vendors a released API schema into `schema/`. |
+| `skills/nocal/` | The Agent Skill for coding agents: `SKILL.md` (how to use the CLI) and `reference.md` (JSON shapes). |
+| `scripts/generate-api.mjs` | Builds `src/generated/api.ts` from `schema/nocal-api.json`, or a schema file or URL. |
+
+## CI
+
+GitHub Actions minutes are limited. CI runs only on PRs that are ready for
+review. It runs typecheck, tests and the build on Node 22 and 24, then smoke
+tests `dist/index.js`. Keep PRs as drafts while you work, test locally,
+and mark them ready once.

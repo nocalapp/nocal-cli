@@ -1,0 +1,8 @@
+{
+  "templates_list": {"command":"templates list","blocked":"no_oauth_scope"},
+  "templates_create": {"command":"templates create","blocked":"no_oauth_scope"},
+  "templates_retrieve": {"command":"templates get","blocked":"no_oauth_scope"},
+  "templates_update": {"exclude":"put_twin"},
+  "templates_partial_update": {"command":"templates update","blocked":"no_oauth_scope"},
+  "templates_destroy": {"command":"templates delete","blocked":"no_oauth_scope"}
+}

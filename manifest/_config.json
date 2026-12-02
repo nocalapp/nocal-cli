@@ -1,0 +1,13 @@
+{
+  "cliScopes": [
+    "account:read",
+    "agent:read",
+    "agent:write",
+    "events:read",
+    "folders:read",
+    "folders:write",
+    "notes:read",
+    "notes:write",
+    "offline_access"
+  ]
+}

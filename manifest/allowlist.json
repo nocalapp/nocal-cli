@@ -1,0 +1,6 @@
+{
+  "$nouns": {"senders":"Allowed and blocked invite senders","senders allow":"Senders whose invites always show"},
+  "allowlist_list": {"command":"senders allow list"},
+  "allowlist_create": {"command":"senders allow add","blocked":"not_in_cli_cap"},
+  "delete_allowed_sender": {"command":"senders allow remove","blocked":"not_in_cli_cap"}
+}

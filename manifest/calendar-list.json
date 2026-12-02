@@ -1,0 +1,4 @@
+{
+  "calendar_list_retrieve": {"command":"calendars visibility get","blocked":"knox_only","note":"reads the provider and writes Calendar rows; OAuth clients use GET /calendars/"},
+  "update_calendars": {"command":"calendars visibility update","blocked":"knox_only","note":"PUT that merges each listed calendar (partial=True)"}
+}

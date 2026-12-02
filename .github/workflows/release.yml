@@ -1,0 +1,207 @@
+# Make a GitHub Release when a version tag (like v0.2.0) is pushed. Only tags run
+# it: Actions minutes are limited.
+#
+# It builds the five one-file nocal programs that https://nocal.app/install.sh,
+# install.ps1 and `nocal update` download, attaches them with a SHA256SUMS file,
+# and then publishes the npm package if the NPM_TOKEN secret is set.
+#
+# The programs are dist/index.js (the tsup bundle) compiled with
+# `bun build --compile`. Bun is a build tool here only: it is not a package
+# dependency, and the npm package still runs on Node.js.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: 1.4.4
+  NODE_VERSION: 22
+
+jobs:
+  check-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The tag matches the package.json version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          echo "Tag: $GITHUB_REF_NAME  package.json: $version"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in package.json."
+            exit 1
+          fi
+
+  # Linux and Windows build on one Linux runner: bun cross-compiles.
+  build-linux-windows:
+    needs: check-version
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Compile
+        run: |
+          mkdir -p out
+          bun build dist/index.js --compile --target=bun-linux-x64 --outfile out/nocal-linux-x64
+          bun build dist/index.js --compile --target=bun-linux-arm64 --outfile out/nocal-linux-arm64
+          bun build dist/index.js --compile --target=bun-windows-x64 --outfile out/nocal-windows-x64.exe
+          chmod 755 out/*
+      - name: Smoke test the Linux x64 program
+        run: |
+          want="$(node -p 'require("./package.json").version')"
+          got=$(out/nocal-linux-x64 --version)
+          if [ "$got" != "$want" ]; then
+            echo "::error::nocal-linux-x64 --version printed '$got', not '$want'."
+            exit 1
+          fi
+          out/nocal-linux-x64 --help > /dev/null
+          NOCAL_CONFIG_DIR="$(mktemp -d)" out/nocal-linux-x64 setup --json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nocal-linux-windows
+          path: out/*
+          if-no-files-found: error
+
+  # macOS builds on macOS, so each program gets an ad-hoc signature there.
+  build-macos:
+    needs: check-version
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Compile and sign
+        run: |
+          mkdir -p out
+          bun build dist/index.js --compile --target=bun-darwin-arm64 --outfile out/nocal-macos-arm64
+          bun build dist/index.js --compile --target=bun-darwin-x64 --outfile out/nocal-macos-x64
+          for f in out/*; do codesign --force --sign - "$f"; done
+          chmod 755 out/*
+      - name: Smoke test the macOS arm64 program
+        run: |
+          want="$(node -p 'require("./package.json").version')"
+          got=$(out/nocal-macos-arm64 --version)
+          if [ "$got" != "$want" ]; then
+            echo "::error::nocal-macos-arm64 --version printed '$got', not '$want'."
+            exit 1
+          fi
+          out/nocal-macos-arm64 --help > /dev/null
+      - name: Smoke test the macOS x64 program (Rosetta)
+        run: |
+          want="$(node -p 'require("./package.json").version')"
+          if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            echo "::warning::Rosetta is not on this runner, so nocal-macos-x64 was not run."
+            exit 0
+          fi
+          got=$(arch -x86_64 out/nocal-macos-x64 --version)
+          if [ "$got" != "$want" ]; then
+            echo "::error::nocal-macos-x64 --version printed '$got', not '$want'."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nocal-macos
+          path: out/*
+          if-no-files-found: error
+
+  # Run the Windows program on Windows. linux-arm64 is not run: this repo has
+  # no Linux arm64 runner.
+  smoke-windows:
+    needs: build-linux-windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nocal-linux-windows
+          path: out
+      - name: Smoke test the Windows x64 program
+        shell: bash
+        run: |
+          want="$(node -p 'require("./package.json").version')"
+          got=$(out/nocal-windows-x64.exe --version | tr -d '\r')
+          if [ "$got" != "$want" ]; then
+            echo "::error::nocal-windows-x64.exe --version printed '$got', not '$want'."
+            exit 1
+          fi
+          out/nocal-windows-x64.exe --help > /dev/null
+
+  release:
+    needs: [build-linux-windows, build-macos, smoke-windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: out
+          merge-multiple: true
+      - name: Write SHA256SUMS
+        working-directory: out
+        run: |
+          sha256sum nocal-macos-arm64 nocal-macos-x64 nocal-linux-x64 nocal-linux-arm64 nocal-windows-x64.exe > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "nocal ${GITHUB_REF_NAME#v}" \
+            --generate-notes \
+            --verify-tag
+
+  # Publish @nocal/cli to npm, only when the NPM_TOKEN secret is set (an npm
+  # automation token with publish rights). Without it, this job only says so.
+  npm:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - name: Skip without NPM_TOKEN
+        if: env.NPM_TOKEN == ''
+        run: echo "::notice::NPM_TOKEN is not set, so the npm package was not published."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.NPM_TOKEN != ''
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.NPM_TOKEN != ''
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - if: env.NPM_TOKEN != ''
+        run: npm ci
+      - name: Publish
+        if: env.NPM_TOKEN != ''
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public

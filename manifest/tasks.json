@@ -1,0 +1,6 @@
+{
+  "tasks_list": {"curated":"tasks"},
+  "tasks_create": {"curated":"tasks"},
+  "tasks_partial_update": {"curated":"tasks"},
+  "tasks_report_org_seat_usage_create": {"exclude":"internal","note":"server job, not for clients"}
+}

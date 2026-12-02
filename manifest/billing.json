@@ -1,0 +1,8 @@
+{
+  "billing_checkout_create": {"exclude":"payment"},
+  "billing_checkout_complete_embedded_create": {"exclude":"payment"},
+  "billing_debug_cache_clear": {"exclude":"internal"},
+  "billing_portal_retrieve": {"exclude":"payment"},
+  "billing_store_purchase_create": {"exclude":"payment"},
+  "billing_subscription_retrieve": {"command":"billing status","blocked":"no_oauth_scope"}
+}

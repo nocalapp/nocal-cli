@@ -1,0 +1,4 @@
+{
+  "$nouns": {"labels":"Event labels"},
+  "labels_list": {"command":"labels list"}
+}

@@ -1,0 +1,21 @@
+{
+  "$nouns": {"folders":"Folders and the note tree","folders events":"Events pinned to a space","folders notes":"The notes in a folder","folders trash":"Deleted folders"},
+  "folders_list": {"command":"folders list","columns":["id","name","parent_id"],"query":[],"fixedQuery":{"flat":"true"},"summary":"List your folders as a flat, paged list.","description":"List your folders as a flat, paged list. Each folder has its parent_id (null at the root). For the nested tree, with notes, use nocal folders tree.","note":"folders tree (curated, src/commands/folders.ts) reads the nested tree"},
+  "folders_create": {"command":"folders create","query":[],"flags":{"parent_id":"parent","template_id":"template"},"description":"Create a folder. Pass --parent <folder-id> to nest it in another folder. Pass --is-space to make it a space. A space must be at the root and counts against your plan's space limit."},
+  "folders_space_events_list": {"command":"folders events list","summary":"List the calendar events pinned to a space.","description":"List the calendar events pinned to a space, each with its next occurrence."},
+  "folders_space_events_create": {"command":"folders events add","flags":{"calendar_id":"calendar"},"summary":"Pin a calendar event to a space.","description":"Pin a calendar event to a space. A space holds up to 8 events. Take --event-uid and --calendar from the event's uid and calendar_id in nocal events list --json, and pass --is-recurring true for a recurring series."},
+  "folders_space_events_destroy": {"command":"folders events remove","summary":"Unpin a calendar event from a space.","description":"Unpin a calendar event from a space. The event itself stays on your calendar."},
+  "folders_tasks_list": {"curated":"tasks"},
+  "folders_retrieve": {"command":"folders get","query":["include_trash"],"description":"Show one folder. Pass --include-trash to read a folder in the trash."},
+  "folders_update": {"exclude":"put_twin"},
+  "folders_partial_update": {"command":"folders update","query":[],"flags":{"parent_id":"parent","template_id":"template"},"summary":"Change a folder's fields. Fields you leave out stay as they are.","description":"Change a folder's fields. Fields you leave out stay as they are. --parent <folder-id> moves it into another folder, and --parent null moves it to the root. Renaming a space also renames its space note."},
+  "folders_destroy": {"command":"folders delete","query":["contents_action"],"summary":"Move a folder and its contents to the trash.","description":"Move a folder to the trash. By default its notes and subfolders go to the trash with it. Pass --contents-action unassign to keep the notes: they move out of the folder to your unfiled notes. Restore a folder with nocal folders restore <id>.","confirm":"Move folder <id> and all its notes and subfolders to the trash? (--contents-action unassign keeps the notes)"},
+  "folders_notes_list": {"command":"folders notes list","columns":["id","title","last_modified_date"],"query":[],"summary":"List the notes in a folder.","description":"List the notes in a folder, one page at a time."},
+  "folders_repair_create": {"exclude":"internal"},
+  "folders_restore_create": {"command":"folders restore","body":"none","note":"the schema lists a Folder body; the view reads none","query":[],"summary":"Restore a folder from the trash.","description":"Restore a folder from the trash. Find its id with nocal folders trash list."},
+  "folders_scaffold_para_create": {"command":"folders scaffold-para","blocked":"no_oauth_scope"},
+  "folders_scaffold_wlcs_create": {"command":"folders scaffold-wlcs","blocked":"no_oauth_scope"},
+  "folders_space_state_retrieve": {"exclude":"alias","note":"use folders workspace-state"},
+  "folders_trash_list": {"command":"folders trash list","columns":["id","name","deleted_at"],"summary":"List the folders in the trash.","description":"List the folders in the trash, one page at a time. A space in the trash still shows as a space. Restore one with nocal folders restore <id>."},
+  "folders_workspace_state_retrieve": {"command":"folders workspace-state","description":"Show the workspace revision and when it last changed. The revision goes up when your folders or notes change, so a script can check it before it reads the folder tree again."}
+}

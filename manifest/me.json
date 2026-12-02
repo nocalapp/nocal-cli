@@ -1,0 +1,23 @@
+{
+  "$nouns": {"prefs":"Your nocal preferences"},
+  "me_retrieve": {"curated":"whoami"},
+  "me_active_organization_retrieve": {"command":"orgs current","blocked":"no_oauth_scope"},
+  "me_active_organization_partial_update": {"command":"orgs use","blocked":"no_oauth_scope"},
+  "list_calendar_accounts": {"command":"accounts list","blocked":"no_oauth_scope"},
+  "get_calendar_account_token": {"exclude":"credential_mint"},
+  "disconnect_calendar_account": {"command":"accounts disconnect","blocked":"no_oauth_scope","destructive":true},
+  "me_mcp_connections_setup_retrieve": {"command":"mcp setup","blocked":"no_oauth_scope"},
+  "me_mcp_connections_starter_prompts_retrieve": {"command":"mcp starter-prompts","blocked":"no_oauth_scope"},
+  "me_oauth_apps_list": {"command":"apps list","blocked":"no_oauth_scope"},
+  "me_oauth_apps_revoke_create": {"command":"apps revoke","blocked":"no_oauth_scope","destructive":true},
+  "me_onboarding_retrieve": {"exclude":"desktop_only"},
+  "me_onboarding_update": {"exclude":"desktop_only"},
+  "me_onboarding_partial_update": {"exclude":"desktop_only"},
+  "me_preferences_retrieve": {"command":"prefs get","description":"Show your nocal preferences, such as week_start and your time zone. Only the nocal app can change them today."},
+  "me_preferences_update": {"exclude":"put_twin"},
+  "me_preferences_partial_update": {"command":"prefs update","blocked":"no_oauth_scope"},
+  "me_referral_link_retrieve": {"command":"referral link","blocked":"knox_only"},
+  "me_tokens_list": {"command":"tokens list","blocked":"knox_only","note":"lists tokens; minting stays excluded (credential_mint)"},
+  "me_tokens_default_retrieve": {"exclude":"credential_mint"},
+  "me_tokens_default_rotate_create": {"exclude":"credential_mint"}
+}

@@ -1,0 +1,6 @@
+{
+  "$nouns": {"senders block":"Senders whose invites are hidden"},
+  "blocklist_list": {"command":"senders block list"},
+  "blocklist_create": {"command":"senders block add","blocked":"not_in_cli_cap"},
+  "delete_blocked_sender": {"command":"senders block remove","blocked":"not_in_cli_cap"}
+}

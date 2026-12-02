@@ -1,0 +1,16 @@
+{
+  "$nouns": {"calendar-groups":"Calendar groups (read only for the CLI today)","calendar-groups calendars":"The calendars in a calendar group"},
+  "calendar_groups_list": {"command":"calendar-groups list","summary":"List your calendar groups.","description":"List your calendar groups: the named sets of calendars you show together in nocal."},
+  "create_calendar_group": {"command":"calendar-groups create","blocked":"no_oauth_scope"},
+  "calendar_groups_retrieve": {"command":"calendar-groups get","summary":"Show one calendar group and its calendars.","description":"Show one calendar group: its name, order and the calendars in it."},
+  "calendar_groups_update": {"exclude":"put_twin"},
+  "calendar_groups_partial_update": {"command":"calendar-groups update","blocked":"no_oauth_scope"},
+  "calendar_groups_destroy": {"command":"calendar-groups delete","blocked":"no_oauth_scope"},
+  "add_calendar_to_group": {"command":"calendar-groups calendars add","blocked":"no_oauth_scope"},
+  "calendar_groups_calendars_retrieve": {"command":"calendar-groups calendars get","summary":"Show one calendar's place in a calendar group.","description":"Show one calendar's membership in a calendar group, such as its order and whether it is shown. remote_address is the calendar's address, as calendar-groups get lists it."},
+  "calendar_groups_calendars_update": {"exclude":"put_twin"},
+  "update_calendar_membership": {"command":"calendar-groups calendars update","blocked":"no_oauth_scope"},
+  "calendar_groups_calendars_destroy": {"command":"calendar-groups calendars remove","blocked":"no_oauth_scope"},
+  "reorder_calendars_in_group": {"command":"calendar-groups calendars reorder","blocked":"no_oauth_scope"},
+  "reorder_calendar_groups": {"command":"calendar-groups reorder","blocked":"no_oauth_scope"}
+}

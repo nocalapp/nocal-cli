@@ -1,0 +1,49 @@
+{
+  "name": "@nocal/cli",
+  "version": "0.1.0",
+  "description": "Command-line client for the nocal REST API, for scripts and coding agents.",
+  "license": "MIT",
+  "homepage": "https://nocal.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nocalapp/nocal-cli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/nocalapp/nocal-cli/issues"
+  },
+  "type": "module",
+  "bin": {
+    "nocal": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "generate": "npm run generate:api && npm run generate:commands",
+    "generate:api": "node scripts/generate-api.mjs",
+    "generate:commands": "node scripts/generate-commands.mjs",
+    "sync:schema": "node scripts/sync-schema.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "commander": "^14.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "openapi-typescript": "^7.13.0",
+    "tsup": "^8.5.1",
+    "typescript": "~5.9.3",
+    "vitest": "^4.1.11"
+  }
+}

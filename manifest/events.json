@@ -1,0 +1,13 @@
+{
+  "$nouns": {"events labels":"Labels on an event"},
+  "get_event": {"curated":"events"},
+  "update_event": {"exclude":"put_twin"},
+  "patch_event": {"command":"events update","blocked":"not_in_cli_cap"},
+  "delete_event": {"command":"events delete","blocked":"not_in_cli_cap"},
+  "events_audio_upload_url_create": {"exclude":"desktop_only","note":"meeting recording"},
+  "events_labels_list": {"command":"events labels list"},
+  "add_labels_to_event": {"command":"events labels add","blocked":"not_in_cli_cap"},
+  "delete_event_label": {"command":"events labels remove","blocked":"not_in_cli_cap"},
+  "rsvp_to_event": {"command":"events rsvp","blocked":"not_in_cli_cap"},
+  "get_events_in_bulk": {"curated":"events","note":"nocal events get --many <id>..."}
+}
