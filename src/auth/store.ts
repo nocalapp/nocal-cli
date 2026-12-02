@@ -2,7 +2,8 @@ import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DEFAULT_PROFILE } from "../config-file.js";
 import { CliError, ExitCode } from "../errors.js";
-import { hasOwn, isRecord, withFileLock, writePrivateJson, type FileLockOptions, type PrivateFileOptions } from "../private-file.js";
+import { hasOwn, isRecord } from "../json.js";
+import { withFileLock, writePrivateJson, type FileLockOptions, type PrivateFileOptions } from "../private-file.js";
 import type { StoredTokens } from "./oauth.js";
 
 /** Saved credentials, one entry per API base URL (within one profile). */

@@ -1,19 +1,47 @@
 /**
  * The always-on companion, one way per OS: a LaunchAgent on macOS, a systemd
- * user service on Linux and a Scheduled Task on Windows. Every outside call
- * goes through `exec`, so tests pass a fake and never touch launchctl,
- * systemctl or schtasks.
+ * user service on Linux and a Scheduled Task on Windows. Every call this file
+ * makes to launchctl, systemctl, schtasks, netstat or taskkill goes through
+ * `exec`, so tests pass a fake and never touch the real ones.
  */
 import { access, mkdir, readFile, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Env } from "../config.js";
+import type { Host } from "../context.js";
 import { writePrivateText } from "../private-file.js";
-import { LAUNCH_AGENT_LABEL, buildPlist, guiDomain, loadLaunchAgent, logPath, plistPath, unloadLaunchAgent, type Exec } from "./launchagent.js";
+import { installMethod } from "../update.js";
+import { LAUNCH_AGENT_LABEL, buildPlist, guiDomain, loadLaunchAgent, logPath, plistPath, restartLaunchAgent, unloadLaunchAgent } from "./launchagent.js";
 import { buildScript, buildTaskXml, listenerPids, scriptPath, taskLogPath, TASK_NAME, taskUser, taskXmlPath, utf16 } from "./schtasks.js";
 import { SYSTEMD_UNIT, buildUnit, systemdLogPath, unitPath } from "./systemd.js";
 
 /** How the companion stays on. Public contract (the `service` field): add values only. */
-export type ServiceKind = "launchagent" | "systemd" | "scheduled_task";
+export type ServiceKind = "launch_agent" | "systemd" | "scheduled_task";
+
+/** Runs a program (never through a shell) and gives its exit code and output. */
+export type Exec = (command: string, args: readonly string[]) => Promise<{ code: number; stdout: string; stderr: string }>;
+
+/**
+ * The flag every service file passes to `agent serve`. With it, a clean exit
+ * (0) means "another nocal companion already has the port", so the service
+ * manager does not start it again and again.
+ */
+export const SERVICE_FLAG = "--service";
+
+/**
+ * The command that runs this nocal again, for the service: the binary
+ * alone, or node and the CLI's script. Refuses a one-off run (npx, pnpm dlx,
+ * yarn dlx, bunx): its cache can be deleted, and then the companion would stop
+ * starting.
+ */
+export function selfCommand(host: Pick<Host, "execPath" | "scriptPath">): string[] {
+  const method = installMethod(host);
+  if (method === "npx") {
+    throw new Error("This nocal runs from the npx cache. Install it first (`npm install -g @nocal/cli`), then run `nocal agent install`.");
+  }
+  if (method === "binary") return [host.execPath];
+  if (!host.scriptPath) throw new Error("Could not tell where the nocal CLI is installed.");
+  return [host.execPath, host.scriptPath];
+}
 
 export interface ServiceSpec {
   /** The full command: node and the CLI's script (or the binary), then `agent serve ...`. */
@@ -34,7 +62,7 @@ export interface ServiceDeps {
 export interface Service {
   kind: ServiceKind;
   /** The LaunchAgent label, the systemd unit or the task name. */
-  label: string;
+  name: string;
   /** The file that defines the service: the plist, the unit or the task's script. */
   file: string;
   log: string;
@@ -44,6 +72,13 @@ export interface Service {
   uninstall(): Promise<boolean>;
   /** True when the OS knows the service. */
   registered(): Promise<boolean>;
+  /** Stop the running companion and start it again, for example after `nocal update`. Throws when it fails. */
+  restart(): Promise<void>;
+  /**
+   * Windows only: stop the running companion and leave it stopped, so its
+   * program file can be removed. `restart()` starts it again.
+   */
+  stop?(): Promise<void>;
 }
 
 /** No systemd user session: containers, WSL1 and some minimal systems. Install fails with this. */
@@ -71,8 +106,8 @@ function launchAgent(d: ServiceDeps): Service {
   const file = plistPath(d.home);
   const log = logPath(d.home);
   return {
-    kind: "launchagent",
-    label: LAUNCH_AGENT_LABEL,
+    kind: "launch_agent",
+    name: LAUNCH_AGENT_LABEL,
     file,
     log,
     async install(spec) {
@@ -89,6 +124,10 @@ function launchAgent(d: ServiceDeps): Service {
     async registered() {
       return (await d.exec("launchctl", ["print", `${guiDomain(d.uid)}/${LAUNCH_AGENT_LABEL}`])).code === 0;
     },
+    async restart() {
+      const result = await restartLaunchAgent(d.exec, d.uid);
+      if (result.code !== 0) throw new Error(`launchctl kickstart failed: ${why(result)}`);
+    },
   };
 }
 
@@ -98,7 +137,7 @@ function systemd(d: ServiceDeps): Service {
   const systemctl = (...args: string[]) => d.exec("systemctl", ["--user", ...args]);
   return {
     kind: "systemd",
-    label: SYSTEMD_UNIT,
+    name: SYSTEMD_UNIT,
     file,
     log,
     async install(spec) {
@@ -128,6 +167,10 @@ function systemd(d: ServiceDeps): Service {
     async registered() {
       return (await systemctl("is-enabled", SYSTEMD_UNIT)).code === 0;
     },
+    async restart() {
+      const result = await systemctl("restart", SYSTEMD_UNIT);
+      if (result.code !== 0) throw new Error(`systemctl --user restart failed: ${why(result)}`);
+    },
   };
 }
 
@@ -152,7 +195,7 @@ function scheduledTask(d: ServiceDeps): Service {
 
   return {
     kind: "scheduled_task",
-    label: TASK_NAME,
+    name: TASK_NAME,
     file,
     log,
     async install(spec) {
@@ -178,6 +221,12 @@ function scheduledTask(d: ServiceDeps): Service {
     async registered() {
       return (await schtasks("/Query", "/TN", TASK_NAME)).code === 0;
     },
+    async restart() {
+      await stop();
+      const started = await schtasks("/Run", "/TN", TASK_NAME);
+      if (started.code !== 0) throw new Error(`schtasks /Run failed: ${why(started)}`);
+    },
+    stop,
   };
 }
 
@@ -191,7 +240,7 @@ export function serviceFor(platform: NodeJS.Platform, deps: ServiceDeps): Servic
 
 /** Names for people. */
 export const SERVICE_NAMES: Readonly<Record<ServiceKind, string>> = {
-  launchagent: "LaunchAgent",
+  launch_agent: "LaunchAgent",
   systemd: "systemd user service",
   scheduled_task: "Scheduled Task",
 };
@@ -205,7 +254,7 @@ export function nodeVersionManager(path: string): string | null {
   const p = path.replace(/\\/g, "/");
   if (/\/\.nvm\/versions\/|\/nvm\/v\d/i.test(p)) return "nvm";
   if (/\/fnm\/node-versions\/|fnm_multishells|\/\.fnm\//i.test(p)) return "fnm";
-  if (/\/\.volta\/tools\//i.test(p)) return "Volta";
+  if (/\/\.volta\/tools\//i.test(p)) return "volta";
   if (/\/\.asdf\/installs\//i.test(p)) return "asdf";
   if (/\/mise\/installs\//i.test(p)) return "mise";
   return null;

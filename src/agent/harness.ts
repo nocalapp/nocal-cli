@@ -1,7 +1,7 @@
 /**
  * One place that picks the per-CLI pieces of a run: the flags, the env, the
- * run folder's files and the stream parser. The nocal desktop app picks them
- * the same way.
+ * run folder's files and the stream parser. It is the reference for the
+ * desktop app's Rust port (Claude Code only today).
  */
 import * as claude from "./claude.js";
 import * as codex from "./codex.js";

@@ -3,7 +3,8 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { TIMEOUT_RULE, isValidTimeoutSeconds, type Env } from "./config.js";
 import { CliError, ExitCode, usageError } from "./errors.js";
-import { hasOwn, isRecord, writePrivateJson, type PrivateFileOptions } from "./private-file.js";
+import { hasOwn, isRecord } from "./json.js";
+import { writePrivateJson, type PrivateFileOptions } from "./private-file.js";
 
 /**
  * `config.json`: settings per profile, next to `credentials.json`.

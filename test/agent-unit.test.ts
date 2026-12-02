@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { claudeArgs, errorCode, parseLine } from "../src/agent/claude.js";
-import { checkHarness, parseLoggedIn, parseVersion, whichIn } from "../src/agent/detect.js";
+import { checkHarness, parseLoggedIn, parseVersion } from "../src/agent/detect.js";
+import { locateProgram } from "../src/agent/program.js";
 import { hostAllowed, mcpUrlAllowed, originAllowed, parseOrigin } from "../src/agent/origins.js";
 import { agentRun } from "../src/agent-run.js";
 import { HARNESSES } from "../src/agent/harness.js";
@@ -90,7 +91,7 @@ describe("detection", () => {
   it("finds a CLI in an extra folder and checks it", async () => {
     const dir = mkdtempSync(join(tmpdir(), "nocal-which-"));
     symlinkSync(FAKE, join(dir, "claude"));
-    expect(whichIn("claude", ["/nope", dir])).toBe(join(dir, "claude"));
+    expect(locateProgram("claude", ["/nope", dir], { platform: "linux" })).toMatchObject({ ok: true, path: join(dir, "claude") });
     const found = await checkHarness("claude_code", { dirs: async () => [dir, dirname(process.execPath), "/usr/bin", "/bin"] });
     expect(found).toMatchObject({ id: "claude_code", path: join(dir, "claude"), version: "2.1.333", loggedIn: true, problems: [] });
   });
@@ -220,7 +221,7 @@ describe("stopLeftoverRuns", () => {
 
 describe("childEnv", () => {
   it("keeps the user's CLAUDE.md out and drops nesting and nocal login vars", () => {
-    const env = childEnv("/bin", { CLAUDECODE: "1", NOCAL_TOKEN: "x", HOME: "/h" });
+    const env = childEnv("/bin", { CLAUDECODE: "1", NOCAL_TOKEN: "x", HOME: "/h" }, HARNESSES.claude_code.env({} as StartRequest, "/tmp/run"));
     expect(env.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1");
     expect(env.CLAUDECODE).toBeUndefined();
     expect(env.NOCAL_TOKEN).toBeUndefined();

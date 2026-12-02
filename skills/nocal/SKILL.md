@@ -32,6 +32,10 @@ trash, export and import, agent runs, labels and more):
    `agent_not_allowed`. If the user asks you to update or set up nocal,
    give them the command to run. Set `NOCAL_AGENT=1` when you run nocal
    from a harness that Claude Code, Codex or Gemini CLI does not mark.
+7. Never run `nocal agent install` or `nocal agent uninstall`. They start
+   or remove a program that runs at login, so the user decides. They exit 2
+   with `agent_not_allowed` in an agent's run. Give the user the command.
+   You may run `nocal agent status` to see whether the companion runs.
 
 ## 1. Check the login
 

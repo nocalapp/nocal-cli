@@ -53,9 +53,18 @@ export type ErrorCode =
   | "agent_not_allowed"
   /** `nocal update` could not check or put the new nocal in place (no build, a bad checksum, a link, a new build that did not run). Nothing was changed. Exit 1. */
   | "update_failed"
-  /** `nocal agent serve` or `install` could not listen: another program has the port. Exit 1. */
+  /**
+   * Another program holds the companion's port: `nocal agent serve` could not
+   * listen, or `install`, `pair` or `setup` found a listener that is not this
+   * nocal's companion (it failed the pair-code proof). Nothing was registered. Exit 1.
+   */
   | "port_in_use"
-  /** `nocal agent install` could not set up the LaunchAgent. Exit 1. */
+  /**
+   * `nocal agent install` (or `setup --agent`) could not set up the service:
+   * launchctl, systemctl or schtasks failed, Linux has no systemd user
+   * session, this OS has no service, or nocal runs from the npx cache.
+   * Anything it registered was removed. Exit 1.
+   */
   | "install_failed";
 
 export interface CliErrorOptions {

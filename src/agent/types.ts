@@ -1,7 +1,7 @@
 /**
- * Shapes the local agent companion shares with the nocal web app. They match
- * the nocal desktop app's types, so the app runs the same code over either
- * transport.
+ * Shapes the local agent companion shares with the nocal web app. They are
+ * the reference for the desktop app's Rust port (Claude Code only today), so
+ * the app can run the same code over either transport.
  * Public contract: add fields only.
  */
 
@@ -71,7 +71,7 @@ export function failed(error: string, code: string): LocalAgentEvent {
   return { type: "done", ok: false, error, errorCode: code, resultText: null, inputTokens: null, outputTokens: null };
 }
 
-/** Error text that means the CLI is not logged in, for every harness. Same list as the desktop app. */
+/** Error text that means the CLI is not logged in, for every harness. The reference for the desktop app's Rust port. */
 const LOGIN_NEEDLES = [
   "not logged in",
   "/login",

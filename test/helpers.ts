@@ -70,6 +70,8 @@ export function fakeRuntime(overrides: Partial<Runtime> & { tty?: boolean } = {}
     tokenStore: store,
     // A path that never exists, so tests never read the real config.json.
     configFile: new ConfigFile("/nonexistent/nocal-cli-test/config.json"),
+    // Never the real launchctl, systemctl or schtasks: every service command fails.
+    agent: { uid: 501, exec: async () => ({ code: 1, stdout: "", stderr: "not in tests" }), untilStopped: async () => undefined },
     ...overrides,
   };
   return { runtime, stdout, stderr, store };

@@ -7,6 +7,7 @@
  */
 import { join } from "node:path";
 import type { Env } from "../config.js";
+import { xmlEscape as xml } from "./xml.js";
 
 export const TASK_NAME = "nocal agent";
 
@@ -35,9 +36,6 @@ export function taskUser(env: Env): string {
   if (!user) throw new Error("USERNAME is not set, so the task cannot name your account.");
   return env.USERDOMAIN ? `${env.USERDOMAIN}\\${user}` : user;
 }
-
-const xml = (text: string): string =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
 /**
  * One word of the cmd.exe line, in double quotes. cmd expands `%VAR%` even

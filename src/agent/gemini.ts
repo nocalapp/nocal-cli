@@ -1,20 +1,23 @@
 /**
  * Gemini CLI: the flags, the private home in the run folder, and the
- * `stream-json` parser. It matches the nocal desktop app. Gemini CLI was not
+ * `stream-json` parser. Gemini CLI was not
  * installed where this was built, so the flags, settings keys and stream
  * shape come from the official docs and source (google-gemini/gemini-cli,
  * v0.72.0) and are covered by fake-CLI tests only.
  *
  * Gemini CLI has no flag that turns off the user's settings, GEMINI.md
  * memory or saved chats. So each run gets its own home: `GEMINI_CLI_HOME`
- * points at `<run>/home`, which holds only nocal's settings and a symlink to
- * the user's `oauth_creds.json` (a link, so no copy of the login is made).
+ * points at `<run>/home`, which holds only nocal's settings and a link to
+ * the user's `oauth_creds.json`. It is a symlink, else a hard link, else
+ * (Windows without symlink rights, or another drive) a 0600 copy. The run's
+ * cleanup deletes the run folder, and the copy with it.
  * Admin system settings still apply, as they must.
  */
 import { readFileSync, statSync } from "node:fs";
-import { symlink } from "node:fs/promises";
+import { link, readFile, symlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isRecord } from "../json.js";
 import { ensurePrivateDir, writePrivateText } from "../private-file.js";
 import type { StreamParser } from "./harness.js";
 import { errorCode, type LocalAgentEvent, type StartRequest } from "./types.js";
@@ -143,10 +146,37 @@ export async function writeGeminiFiles(req: StartRequest, dir: string, home: str
   const creds = home ? join(home, ".gemini", CREDS_FILE) : null;
   let auth = home ? userAuthType(home) : null;
   if (creds && isFile(creds)) {
-    await symlink(creds, join(geminiDir, CREDS_FILE));
+    await linkOrCopy(creds, join(geminiDir, CREDS_FILE));
     auth ??= "oauth-personal";
   }
   await writePrivateText(join(geminiDir, "settings.json"), JSON.stringify(geminiSettings(req, auth)));
+}
+
+/** How `linkOrCopy` makes the file. Tests pass ones that fail. */
+export interface LinkFs {
+  symlink: (target: string, path: string) => Promise<void>;
+  link: (existing: string, path: string) => Promise<void>;
+}
+
+/**
+ * Puts `source` at `target`: a symlink, else a hard link (Windows refuses a
+ * symlink without Developer Mode, with EPERM), else a private copy (mode 0600).
+ */
+export async function linkOrCopy(source: string, target: string, fs: LinkFs = { symlink, link }): Promise<"symlink" | "hardlink" | "copy"> {
+  try {
+    await fs.symlink(source, target);
+    return "symlink";
+  } catch {
+    // Falls through.
+  }
+  try {
+    await fs.link(source, target);
+    return "hardlink";
+  } catch {
+    // Falls through: another drive, or no rights.
+  }
+  await writePrivateText(target, await readFile(source));
+  return "copy";
 }
 
 /**
@@ -169,7 +199,6 @@ export function geminiLoggedIn(home: string | null, env: NodeJS.ProcessEnv): boo
 }
 
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
 
 /**
@@ -204,7 +233,7 @@ export class GeminiParser implements StreamParser {
     } catch {
       return [];
     }
-    if (!isObject(v)) return [];
+    if (!isRecord(v)) return [];
     if (v.type === "init") return [{ type: "started", model: typeof v.model === "string" ? v.model : this.model }];
     if (v.type === "message" && v.role === "assistant") {
       this.pending += typeof v.content === "string" ? v.content : "";
@@ -220,10 +249,10 @@ export class GeminiParser implements StreamParser {
       const ok = v.status === "success";
       let error: string | null = null;
       if (!ok) {
-        const message = isObject(v.error) && typeof v.error.message === "string" ? v.error.message : null;
+        const message = isRecord(v.error) && typeof v.error.message === "string" ? v.error.message : null;
         error = message ?? this.lastErrorText ?? "Gemini CLI stopped with an error.";
       }
-      const stats = isObject(v.stats) ? v.stats : {};
+      const stats = isRecord(v.stats) ? v.stats : {};
       events.push({
         type: "done",
         ok,

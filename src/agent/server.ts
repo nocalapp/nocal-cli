@@ -1,8 +1,8 @@
 /**
  * The local agent companion: a small HTTP server on 127.0.0.1 that lets the
  * nocal web app run nocal's agent through Claude Code, Codex or Gemini CLI on
- * this computer. A
- * browser cannot start a process, so the page asks this server to.
+ * this computer. A browser cannot start a process, so the page asks this
+ * server to.
  *
  * Every request must come from an allowed web origin, name this server in
  * its Host header, and (except status and pair) carry a paired token. See
@@ -12,18 +12,26 @@
  * API (all JSON; errors are `{"error":{"code","message"}}`):
  *
  * | Route | Auth | Answer |
- * | `GET /v1/status[?nonce=]` | origin | `{companion, version, paired, proofs?}` |
- * | `POST /v1/pair` `{code}` | origin | `{token}` |
+ * | `GET /v1/status[?nonce=][&pairNonce=]` | origin | `{companion, version, paired, proofs?, pairProofs?}` |
+ * | `POST /v1/pair` `{code}` (half A) | origin | `{token}` |
  * | `GET /v1/harnesses[?force=1]` | token | `LocalHarness[]` |
  * | `POST /v1/runs` StartRequest | token | NDJSON `LocalAgentEvent`s, `done` last |
  * | `POST /v1/runs/<id>/stop` | token | 204 |
+ *
+ * Compatibility: /v1 only grows. A change adds a route, a field or a query
+ * parameter, and never removes or renames one or changes what one means.
+ * The page feature-detects with `version` from `GET /v1/status`. A change
+ * that breaks an older page goes to a new prefix, /v2, next to /v1.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { originAllowed, hostAllowed, mcpUrlAllowed } from "./origins.js";
-import { NONCE_RE, bearer, pairingProofs, redeemPairCode, tokenValid } from "./pairing.js";
+import { NONCE_RE, bearer, pairCodeProofs, pairingProofs, redeemPairCode, tokenValid } from "./pairing.js";
 import { runLocalAgent, safeRunId } from "./runner.js";
-import { HARNESS_IDS, type HarnessId, type LocalAgentEvent, type LocalHarness, type StartRequest } from "./types.js";
+import { HARNESSES } from "./harness.js";
+import { isRecord } from "../json.js";
+import { CODE_MISSING, HARNESS_IDS, HARNESS_NAMES, type HarnessId, type LocalAgentEvent, type LocalHarness, type StartRequest } from "./types.js";
+import type { Located } from "./detect.js";
 
 /** How long a detection result is reused before the CLIs are checked again. */
 export const DETECT_CACHE_MS = 10 * 60 * 1000;
@@ -46,12 +54,8 @@ export interface CompanionOptions {
   runsDir: string;
   version: string;
   detect: () => Promise<LocalHarness[]>;
-  /** The CLI's path and the PATH it runs with; null when it is not installed. */
-  /**
-   * How to start the CLI, `{ unrunnable }` when it is installed but can't be
-   * started without a shell (see program.ts), or null when it is missing.
-   */
-  locate: (harness: HarnessId) => Promise<{ program: string; args?: string[]; pathEnv: string } | { unrunnable: string } | null>;
+  /** How to start a CLI. See `locateHarness` in detect.ts. */
+  locate: (harness: HarnessId) => Promise<Located>;
   now?: () => number;
   maxRuns?: number;
   killGraceMs?: number;
@@ -95,7 +99,7 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   }
   try {
     const value = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
-    if (typeof value === "object" && value !== null && !Array.isArray(value)) return value as Record<string, unknown>;
+    if (isRecord(value)) return value;
   } catch {
     // Falls through.
   }
@@ -140,7 +144,8 @@ export function validateStart(body: Record<string, unknown>, apiUrls: readonly s
     model: typeof model === "string" && model.trim() ? model.trim() : null,
     systemPrompt,
     firstMessage,
-    mcpUrl,
+    // The parsed form, so the CLI gets the same URL that was checked.
+    mcpUrl: new URL(mcpUrl).href,
     runToken,
     budgetSeconds,
   };
@@ -206,6 +211,12 @@ export function startCompanion(options: CompanionOptions): Promise<Companion> {
         if (!NONCE_RE.test(nonce)) throw new HttpError(400, "bad_request", "nonce must be 16 to 128 URL-safe characters.");
         body.proofs = await pairingProofs(options.configDir, origin, nonce);
       }
+      // Proof that this is the companion that made the open pair code, before the page sends it.
+      const pairNonce = url.searchParams.get("pairNonce");
+      if (pairNonce !== null) {
+        if (!NONCE_RE.test(pairNonce)) throw new HttpError(400, "bad_request", "pairNonce must be 16 to 128 URL-safe characters.");
+        body.pairProofs = await pairCodeProofs(options.configDir, pairNonce, now());
+      }
       return json(res, 200, body);
     }
     if (req.method === "POST" && path === "/v1/pair") {
@@ -230,7 +241,7 @@ export function startCompanion(options: CompanionOptions): Promise<Companion> {
     }
     const stop = /^\/v1\/runs\/([^/]+)\/stop$/.exec(path);
     if (req.method === "POST" && stop) {
-      running.get(decodeURIComponent(stop[1]!))?.abort();
+      running.get(stop[1]!)?.abort();
       res.writeHead(204);
       res.end();
       return;
@@ -242,38 +253,48 @@ export function startCompanion(options: CompanionOptions): Promise<Companion> {
     const run = validateStart(await readJson(req), options.apiUrls);
     if (running.has(run.runId)) throw new HttpError(409, "run_exists", "This run is already running.");
     if (running.size >= maxRuns) throw new HttpError(409, "busy", "Another local run is still running.");
-    const located = await options.locate(run.harness);
-    if (!located) throw new HttpError(424, "harness_missing", "harness_missing: the CLI is not installed.");
-    if ("unrunnable" in located) throw new HttpError(424, "harness_missing", `harness_missing: ${located.unrunnable}`);
-    // Checked again: `locate` waited.
-    if (running.size >= maxRuns) throw new HttpError(409, "busy", "Another local run is still running.");
+    // Taken before `locate` waits, so a second request can't slip in, and a
+    // page that leaves while it waits stops the run before it starts.
     const controller = new AbortController();
     running.set(run.runId, controller);
-    log(`start ${run.runId}`);
-
-    res.writeHead(200, { "Content-Type": "application/x-ndjson" });
-    res.flushHeaders();
     let ended = false;
-    // The page went away (closed, reloaded): stop the CLI.
     res.on("close", () => {
       if (!ended) controller.abort();
     });
-    const send = (event: LocalAgentEvent) => {
-      if (event.type === "done") ended = true;
-      if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(event)}\n`);
-    };
     try {
+      const located = await options.locate(run.harness);
+      const name = HARNESS_NAMES[run.harness];
+      if (!located) throw new HttpError(424, CODE_MISSING, `${name} is not installed. ${HARNESSES[run.harness].installFix}`);
+      if (!located.ok) {
+        throw new HttpError(424, CODE_MISSING, `${name} is installed, but nocal can't start it: ${located.why} ${HARNESSES[run.harness].installFix}`);
+      }
+      // The page went away while `locate` waited.
+      if (controller.signal.aborted || res.destroyed) return;
+      log(`start ${run.runId}`);
+
+      res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+      res.flushHeaders();
+      const send = (event: LocalAgentEvent) => {
+        if (event.type === "done") ended = true;
+        if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(event)}\n`);
+      };
       await runLocalAgent(
         run,
-        { ...located, baseDir: options.runsDir, ...(options.killGraceMs !== undefined ? { killGraceMs: options.killGraceMs } : {}) },
+        {
+          program: located.program,
+          args: located.args,
+          pathEnv: located.pathEnv,
+          baseDir: options.runsDir,
+          ...(options.killGraceMs !== undefined ? { killGraceMs: options.killGraceMs } : {}),
+        },
         controller.signal,
         send,
       );
+      res.end();
+      log(`ended ${run.runId}`);
     } finally {
       ended = true;
       running.delete(run.runId);
-      res.end();
-      log(`ended ${run.runId}`);
     }
   };
 

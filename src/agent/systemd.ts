@@ -1,8 +1,8 @@
 /**
  * Keeps the companion always on, on Linux, as a systemd user service: it
  * starts when the user logs in (WantedBy=default.target), systemd restarts
- * it when it fails (Restart=on-failure), and it logs to
- * ~/.local/state/nocal/nocal-agent.log.
+ * it when it fails (Restart=on-failure, at most 5 times in 5 minutes), and it
+ * logs to ~/.local/state/nocal/nocal-agent.log.
  */
 import { join } from "node:path";
 import type { Env } from "../config.js";
@@ -56,6 +56,9 @@ export function buildUnit(options: UnitOptions): string {
     "# `nocal agent uninstall` removes it.",
     "[Unit]",
     "Description=nocal agent companion for the nocal web app",
+    // Stop trying after 5 failed starts in 5 minutes, such as when another program holds the port.
+    "StartLimitIntervalSec=300",
+    "StartLimitBurst=5",
     "",
     "[Service]",
     "Type=simple",

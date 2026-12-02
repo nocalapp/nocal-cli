@@ -336,10 +336,18 @@ Error codes (exit code in brackets): `usage` (2), `approve_requires_nocal` (2),
 (3), `api_error` (4), `insufficient_scope` (4), `not_available_to_apps` (4),
 `organization_required` (4), `network_error` (5), `conflict` (6),
 `weekly_note_exists` (6), `agent_not_allowed` (2), `update_failed` (1),
-`error` (1). More may be added.
+`port_in_use` (1), `install_failed` (1), `error` (1). More may be added.
 
-- `agent_not_allowed`: an AI agent ran `nocal update` or `nocal setup --yes`.
-  Only the user runs those. Nothing was changed.
+- `agent_not_allowed`: an AI agent ran `nocal update`, `nocal setup --yes`,
+  `nocal agent install` or `nocal agent uninstall`. Only the user runs
+  those. Nothing was changed. Give the user the command.
+- `port_in_use`: `nocal agent serve`, `install`, `pair` or `setup` found
+  another program on the agent companion's port. Nothing was registered.
+  Tell the user to close that program or pass `--port`, and to check with
+  `nocal agent status`.
+- `install_failed`: `nocal agent install` could not set up the service that
+  starts the companion at login. What it registered was removed. Show the
+  user the message: it says what to do.
 
 - `approve_requires_nocal`: the request targets an agent approve or reject
   path, or `/mcp`. The CLI never approves or rejects agent proposals;

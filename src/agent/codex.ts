@@ -1,11 +1,11 @@
 /**
  * Codex CLI: the flags, the files in the run folder, and the `--json` stream
- * parser. It matches the nocal desktop app, so the web app and the desktop
- * app run the CLI the same way. Flags checked
+ * parser. The desktop app's Rust port runs Claude Code only today. Flags checked
  * against `codex exec --help` and `codex features list` (v0.169.0), and with
  * a probe run against a fake MCP server.
  */
 import { join } from "node:path";
+import { isRecord } from "../json.js";
 import { writePrivateText } from "../private-file.js";
 import { errorCode } from "./types.js";
 import type { LocalAgentEvent, StartRequest } from "./types.js";
@@ -112,7 +112,6 @@ export function parseCodexLoggedIn(ok: boolean, output: string): boolean | null 
 }
 
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
 
 /**
@@ -138,9 +137,9 @@ export class CodexParser implements StreamParser {
     } catch {
       return [];
     }
-    if (!isObject(v)) return [];
+    if (!isRecord(v)) return [];
     if (v.type === "thread.started") return [{ type: "started", model: this.model }];
-    if (v.type === "item.completed" && isObject(v.item) && v.item.type === "agent_message") {
+    if (v.type === "item.completed" && isRecord(v.item) && v.item.type === "agent_message") {
       const text = typeof v.item.text === "string" ? v.item.text : "";
       if (!text.trim()) return [];
       this.lastText = text;
@@ -151,7 +150,7 @@ export class CodexParser implements StreamParser {
       return [];
     }
     if (v.type === "turn.completed") {
-      const usage = isObject(v.usage) ? v.usage : {};
+      const usage = isRecord(v.usage) ? v.usage : {};
       return [
         {
           type: "done",
@@ -165,7 +164,7 @@ export class CodexParser implements StreamParser {
       ];
     }
     if (v.type === "turn.failed") {
-      const message = isObject(v.error) && typeof v.error.message === "string" ? v.error.message : null;
+      const message = isRecord(v.error) && typeof v.error.message === "string" ? v.error.message : null;
       const error = message ?? this.lastErrorText ?? "Codex stopped with an error.";
       return [
         { type: "done", ok: false, error, errorCode: errorCode(error), resultText: null, inputTokens: null, outputTokens: null },

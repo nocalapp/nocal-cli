@@ -4,7 +4,7 @@ import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { newPairCode } from "../src/agent/pairing.js";
+import { newPairCode, splitPairCode } from "../src/agent/pairing.js";
 import { MAX_BODY_BYTES, startCompanion, type Companion } from "../src/agent/server.js";
 import type { LocalAgentEvent } from "../src/agent/types.js";
 
@@ -85,9 +85,11 @@ describe("companion server", () => {
   let pairCode: string;
 
   let located: Awaited<ReturnType<Parameters<typeof startCompanion>[0]["locate"]>>;
+  let locate: () => Promise<typeof located>;
 
   beforeEach(async () => {
-    located = { program: FAKE, pathEnv: process.env.PATH ?? "" };
+    located = { ok: true, program: FAKE, args: [], pathEnv: process.env.PATH ?? "" };
+    locate = async () => located;
     config = mkdtempSync(join(tmpdir(), "nocal-companion-"));
     runsDir = join(mkdtempSync(join(tmpdir(), "nocal-runs-")), "runs");
     out = join(config, "fake-out.json");
@@ -102,12 +104,12 @@ describe("companion server", () => {
       runsDir,
       version: "0.0.0-test",
       detect: async () => [{ id: "claude_code", name: "Claude Code", path: FAKE, version: "2.1.333", loggedIn: true, problems: [] }],
-      locate: async () => located,
+      locate: async () => locate(),
       killGraceMs: 500,
       log: (line) => logLines.push(line),
     });
     pairCode = await newPairCode(config, Date.now());
-    const paired = await call("POST", "/v1/pair", { body: { code: pairCode } });
+    const paired = await call("POST", "/v1/pair", { body: { code: splitPairCode(pairCode)!.a } });
     token = (JSON.parse(paired.body) as { token: string }).token;
   });
 
@@ -161,7 +163,7 @@ describe("companion server", () => {
   });
 
   it("starts node with the entry file first, as for an npm shim on Windows", async () => {
-    located = { program: process.execPath, args: [FAKE], pathEnv: process.env.PATH ?? "" };
+    located = { ok: true, program: process.execPath, args: [FAKE], pathEnv: process.env.PATH ?? "" };
     const res = await call("POST", "/v1/runs", { headers: auth(), body: runBody("run-node") });
     expect(events(res.body).at(-1)).toMatchObject({ type: "done", ok: true, resultText: "Second." });
     const seen = JSON.parse(readFileSync(out, "utf8")) as { args: string[] };
@@ -169,10 +171,55 @@ describe("companion server", () => {
   });
 
   it("refuses a CLI it can't start without a shell, and says why", async () => {
-    located = { unrunnable: "C:\\npm\\claude.cmd is not an npm shim nocal can read, and nocal never starts a CLI through a shell." };
+    located = { ok: false, why: "C:\\npm\\claude.cmd is not an npm shim nocal can read, and nocal never starts a CLI through a shell." };
     const res = await call("POST", "/v1/runs", { headers: auth(), body: runBody("run-shim") });
     expect(res.status).toBe(424);
-    expect(JSON.parse(res.body)).toMatchObject({ error: { code: "harness_missing", message: expect.stringContaining("never starts a CLI through a shell") } });
+    const message = (JSON.parse(res.body) as { error: { code: string; message: string } }).error;
+    expect(message.code).toBe("harness_missing");
+    expect(message.message).toMatch(/^Claude Code is installed, but nocal can't start it: .*never starts a CLI through a shell\. Install Claude Code \(https:/);
+  });
+
+  it("names the missing CLI and how to install it, with no code prefix", async () => {
+    located = null;
+    const res = await call("POST", "/v1/runs", { headers: auth(), body: runBody("run-missing") });
+    expect(res.status).toBe(424);
+    expect(JSON.parse(res.body)).toEqual({
+      error: { code: "harness_missing", message: "Claude Code is not installed. Install Claude Code (https://claude.com/claude-code), then run `claude` once and log in." },
+    });
+  });
+
+  it("does not start a run when the page leaves while the CLI is looked up", async () => {
+    let release!: () => void;
+    const waiting = new Promise<void>((r) => (release = r));
+    let asked!: () => void;
+    const lookedUp = new Promise<void>((r) => (asked = r));
+    locate = async () => {
+      asked();
+      await waiting;
+      return located;
+    };
+    const req = httpRequest({
+      host: "127.0.0.1",
+      port: PORT,
+      method: "POST",
+      path: "/v1/runs",
+      headers: { Origin: ORIGIN, "Content-Type": "application/json", ...auth() },
+    });
+    req.on("error", () => undefined);
+    req.end(JSON.stringify(runBody("run-gone")));
+    await lookedUp;
+    // The slot is taken while it waits.
+    expect((await call("POST", "/v1/runs", { headers: auth(), body: runBody("run-other") })).status).toBe(409);
+    req.destroy();
+    await new Promise((r) => setTimeout(r, 50));
+    release();
+    await vi.waitFor(() => expect(logLines.some((l) => l.startsWith("start"))).toBe(false));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(logLines.some((l) => l.includes("run-gone"))).toBe(false);
+    expect(existsSync(out)).toBe(false);
+    // The slot is free again.
+    locate = async () => located;
+    expect((await call("POST", "/v1/runs", { headers: auth(), body: runBody("run-after") })).status).toBe(200);
   });
 
   it("runs the CLI with the safe flags and streams its events", async () => {
@@ -263,6 +310,22 @@ describe("companion server", () => {
     const other = await call("GET", `/v1/status?nonce=${nonce}`, { headers: { Origin: "https://go.nocal.app" } });
     expect((JSON.parse(other.body) as { proofs: string[] }).proofs).toEqual([]);
     expect((await call("GET", "/v1/status?nonce=short")).status).toBe(400);
+  });
+
+  it("proves it made the open pair code before the page sends half A", async () => {
+    const code = await newPairCode(config, Date.now());
+    const { b } = splitPairCode(code)!;
+    const pairNonce = "q".repeat(24);
+    const res = await call("GET", `/v1/status?pairNonce=${pairNonce}`);
+    expect(res.status).toBe(200);
+    const body = JSON.parse(res.body) as { pairProofs: string[]; proofs?: string[] };
+    const key = createHash("sha256").update(b).digest("hex");
+    expect(body.pairProofs).toEqual([createHmac("sha256", key).update(pairNonce).digest("hex")]);
+    // The token proof is separate and only comes with `nonce`.
+    expect(body.proofs).toBeUndefined();
+    expect((await call("GET", "/v1/status?pairNonce=short")).status).toBe(400);
+    // Without the query, no pairProofs field.
+    expect(JSON.parse((await call("GET", "/v1/status")).body)).not.toHaveProperty("pairProofs");
   });
 
   it("refuses a body over 1 MB", async () => {

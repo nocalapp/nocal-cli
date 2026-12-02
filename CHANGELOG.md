@@ -139,49 +139,55 @@ The generated commands need nocal API 4.2.0 or later.
 - `nocal api` also refuses the proposal undo route
   (`/agent/proposals/{id}/items/{item_id}/undo/`) with
   `approve_requires_nocal`, since it reverses a decision.
-- `nocal agent serve`, `install`, `uninstall`, `pair` and `unpair`: a local
-  companion that lets the nocal web app run nocal's agent through Claude
-  Code, Codex or Gemini CLI on your computer. The model runs in that CLI,
-  with your own login; nocal's MCP server is its only tool source. The
-  companion listens on `127.0.0.1:47821`, answers only the nocal web app's
-  origin, and needs a one-time pairing. `install` keeps it always on as a
-  macOS LaunchAgent (`app.nocal.agent`, log in
-  `~/Library/Logs/nocal-agent.log`) and passes on `--profile` and
-  `--api-url`; on other systems it runs `serve`. `uninstall` also unpairs
-  every browser unless you pass `--keep-pairing`. An AI agent may not run
-  `install` or `uninstall` (`agent_not_allowed`). Each run is an AI agent's
-  run (`NOCAL_AGENT=1`). New error codes `port_in_use` and `install_failed`
-  exit 1. Needs nocal API 4.2.0 or later.
-- `nocal agent install` keeps the companion always on in Linux and Windows
-  too. On Linux it writes a systemd user service
-  (`~/.config/systemd/user/nocal-agent.service`, `Restart=on-failure`,
-  `WantedBy=default.target`) and runs `systemctl --user daemon-reload` and
-  `enable --now`. With no systemd user session (containers, WSL1) it fails
-  with `install_failed` and says to run `nocal agent serve`. On Windows it
-  creates a per-user Scheduled Task, `nocal agent`, with no admin: it starts
-  at logon, runs the companion with no window through `wscript.exe`, and
-  starts it again after a failure. `uninstall` removes either one. The
-  `install` and `uninstall` JSON gain `service` (`launchagent`, `systemd`
-  or `scheduled_task`) and `service_file`; `plist` is `null` off macOS.
-  `install` also gains `node_version_manager`, and warns with `!` when the
-  Node.js it stores lives in an nvm, fnm, Volta, asdf or mise folder.
-- On Windows, the companion finds Claude Code, Codex and Gemini CLI
-  through Path and PATHEXT and starts them with no shell: a real `.exe`
-  first, else `node` with the JavaScript file an npm `.cmd` or `.ps1` shim
-  launches. A shim it can't read shows as installed but not runnable.
-  A stopped run ends its whole process tree (`taskkill /T`), and the CLI
-  opens no console window.
-- `nocal agent status [--port]`: whether the companion starts at login,
-  answers on its port, and has a paired browser. `--json` prints
-  `{"registered","service","service_file","running","url","port","version","paired","pairings"}`.
-- `nocal setup` offers the companion: when Claude Code, Codex or Gemini CLI
-  is on PATH, it asks "Let the nocal web app use Claude Code on this
-  computer?" after the skill question. Enter means yes: it runs `nocal agent
-  install` and pairs. It does not ask when the companion is on, from npx, or
-  with `--no-agent`. Without a terminal, `run` lists `nocal agent install`.
-  `--yes` prints the command and does not set it up; `--agent` always
-  includes the step, and `--yes --agent` sets it up without asking. The
-  setup JSON gains `agent_companion`.
+- `nocal agent`: a local companion that lets the nocal web app run nocal's
+  agent through Claude Code, Codex or Gemini CLI on your computer. The model
+  runs in that CLI, with your own login; nocal's MCP server is its only tool
+  source. Each run is an AI agent's run (`NOCAL_AGENT=1`). Needs nocal API
+  4.2.0 or later.
+  - `serve` runs it in a terminal on `127.0.0.1:47821`. It answers only the
+    nocal web app's origin, and only a paired page. Its HTTP API is `/v1`,
+    which only grows; a breaking change goes to `/v2`.
+  - Pairing: the pair link carries a one-time code `<A>.<B>` in its URL
+    fragment. The page sends A only after the companion proves, through
+    `GET /v1/status?pairNonce=` and `pairProofs`, that it made the code. B
+    never leaves the page.
+  - `install` keeps it always on, and then opens the pair link: a
+    LaunchAgent on macOS, a systemd user service on Linux, a per-user
+    Scheduled Task on Windows (no admin). It passes on `--profile` and
+    `--api-url`. It checks the port first, and fails with `port_in_use`
+    when another program holds it. It removes what it registered when the
+    service fails. It reports `running` only when the companion answered.
+    It warns when the Node.js it stores lives in an nvm, fnm, Volta, asdf
+    or mise folder. On other systems it fails with `install_failed` and
+    says to run `serve`.
+  - `uninstall` removes the service and unpairs every browser unless you
+    pass `--keep-pairing`. `pair` makes a new pair link, and `unpair`
+    unpairs every browser.
+  - `status [--port]`: whether the companion starts at login, answers on
+    its port, and how many browsers are paired.
+  - JSON: `install` prints
+    `{"registered","service","service_name","service_file","log_file","port","running","pair_url","node_version_manager"}`,
+    `uninstall` prints
+    `{"was_registered","service","service_name","service_file","pairings_removed"}`,
+    and `status` prints
+    `{"registered","service","service_name","service_file","log_file","running","url","port","version","paired","pairings"}`.
+    `service` is `launch_agent`, `systemd` or `scheduled_task`.
+  - On Windows, the companion finds each CLI through Path and PATHEXT and
+    starts it with no shell: a real `.exe` first, else `node` with the
+    JavaScript file an npm `.cmd` or `.ps1` shim launches.
+  - An AI agent may not run `install` or `uninstall` (`agent_not_allowed`).
+    New error codes `port_in_use` and `install_failed` exit 1.
+- `nocal setup` offers the companion when Claude Code, Codex or Gemini CLI
+  is on PATH: "Let the nocal web app use Claude Code on this computer?"
+  Enter means yes. When the companion is on already, setup does not ask: it
+  checks it, starts it again if it does not answer, and opens a new pair
+  link. `--agent` always includes the step, right after sign-in, and says
+  how to install Claude Code when no CLI is found. `--yes` prints `nocal
+  agent install` and does not set it up; `--yes --agent` sets it up.
+  `--no-agent` skips it. Without a terminal, `run` lists `nocal agent
+  install`. The setup JSON gains `agent_companion`.
+- `nocal update` restarts the agent companion when one is set up, so it runs
+  the new nocal.
 - `nocal week start [--copy-previous] [--week <date>]`: create your weekly
   note for a week, blank (the default) or copied from your nearest earlier
   weekly note with text. Prints the note plus `week_start`, `template`,

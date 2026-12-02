@@ -1,9 +1,10 @@
 /**
  * Claude Code: the flags, the files in the run folder, and the stream-json
- * parser. It matches the nocal desktop app, so the web app and the desktop
- * app run the CLI the same way.
+ * parser. It is the reference for the desktop app's Rust port (Claude Code
+ * only today).
  */
 import { join } from "node:path";
+import { isRecord } from "../json.js";
 import { errorCode, type LocalAgentEvent, type StartRequest } from "./types.js";
 import { writePrivateText } from "../private-file.js";
 
@@ -68,7 +69,6 @@ export async function writeClaudeFiles(req: StartRequest, dir: string): Promise<
 export { errorCode };
 
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
 
 /**
@@ -83,14 +83,14 @@ export function parseLine(line: string): LocalAgentEvent[] {
   } catch {
     return [];
   }
-  if (!isObject(v)) return [];
+  if (!isRecord(v)) return [];
   if (v.type === "system" && v.subtype === "init") {
     return [{ type: "started", model: typeof v.model === "string" ? v.model : null }];
   }
   if (v.type === "assistant") {
-    const content = isObject(v.message) && Array.isArray(v.message.content) ? v.message.content : [];
+    const content = isRecord(v.message) && Array.isArray(v.message.content) ? v.message.content : [];
     return content
-      .filter((block): block is Json => isObject(block) && block.type === "text")
+      .filter((block): block is Json => isRecord(block) && block.type === "text")
       .map((block) => (typeof block.text === "string" ? block.text : ""))
       .filter((text) => text.trim() !== "")
       .map((text) => ({ type: "text", text }));
@@ -108,7 +108,7 @@ export function parseLine(line: string): LocalAgentEvent[] {
         error = `Claude Code stopped with an error (${typeof v.subtype === "string" ? v.subtype : "unknown"}).`;
       }
     }
-    const usage = isObject(v.usage) ? v.usage : {};
+    const usage = isRecord(v.usage) ? v.usage : {};
     return [
       {
         type: "done",

@@ -1,7 +1,7 @@
 /**
  * Runs one local agent run: the CLI in an empty private folder, nocal's MCP
  * server as its only tool source, its stdout turned into `LocalAgentEvent`s.
- * It runs the CLI the same way the nocal desktop app does.
+ * It is the reference for the desktop app's Rust port (Claude Code only today).
  */
 import { spawn } from "node:child_process";
 import { execFile, execFileSync } from "node:child_process";
@@ -63,11 +63,7 @@ function signalGroup(pgid: number, signal: NodeJS.Signals): void {
  * The child's environment: the user's, with nocal's PATH, without anything
  * that would confuse the CLI, and with the harness's own vars (`extra`).
  */
-export function childEnv(
-  pathEnv: string,
-  env: NodeJS.ProcessEnv = process.env,
-  extra: Record<string, string> = { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" },
-): NodeJS.ProcessEnv {
+export function childEnv(pathEnv: string, env: NodeJS.ProcessEnv, extra: Record<string, string>): NodeJS.ProcessEnv {
   const next: NodeJS.ProcessEnv = { ...env, PATH: pathEnv };
   // Set when the companion was started from a Claude Code terminal. The CLI
   // would treat this run as nested inside that one.
@@ -128,8 +124,10 @@ async function runIn(
     cwd: dir,
     env: childEnv(setup.pathEnv, process.env, harness.env(req, dir)),
     stdio: ["pipe", "pipe", "pipe"],
-    // Its own process group, so a stop reaches everything it starts.
-    detached: true,
+    // Its own process group, so a stop reaches everything it starts. Not on
+    // Windows, where detached would give it a console of its own;
+    // `taskkill /T` reaches its children there.
+    detached: process.platform !== "win32",
   });
   await new Promise<void>((resolve, reject) => {
     child.once("spawn", resolve);
@@ -143,45 +141,84 @@ async function runIn(
   child.stdin.end(req.firstMessage);
 
   const stderrLines: string[] = [];
-  createInterface({ input: child.stderr }).on("line", (line) => {
+  const stderrReader = createInterface({ input: child.stderr });
+  stderrReader.on("line", (line) => {
     stderrLines.push(line);
     if (stderrLines.length > 50) stderrLines.shift();
   });
 
   let done: LocalAgentEvent | null = null;
+  const stdoutLines = createInterface({ input: child.stdout });
   const stdoutDone = new Promise<void>((resolve) => {
-    const lines = createInterface({ input: child.stdout });
-    lines.on("line", (line) => {
+    stdoutLines.on("line", (line) => {
       for (const event of parser.line(line)) {
         // Held back: the stderr tail goes first.
         if (event.type === "done") done = event;
         else onEvent(event);
       }
     });
-    lines.on("close", resolve);
+    stdoutLines.on("close", resolve);
   });
-  const exited = new Promise<number | null>((resolve) => child.once("close", (code) => resolve(code)));
 
+  const grace = setup.killGraceMs ?? KILL_GRACE_MS;
   let stopReason: "stopped" | "budget" | null = null;
-  let killTimer: NodeJS.Timeout | null = null;
+  let killed = false;
+  let exitCode: number | null = null;
+  let hasExited = false;
+  let finish: (code: number | null) => void = () => undefined;
+  const exited = new Promise<number | null>((resolve) => {
+    finish = resolve;
+  });
+  // Normally the run ends when the CLI exits and its output closes. A
+  // program it started can keep the output open; once the CLI was killed,
+  // its exit is enough, so the run slot is freed.
+  child.once("close", (code) => finish(code));
+  child.once("exit", (code) => {
+    exitCode = code;
+    hasExited = true;
+    if (killed) finish(code);
+  });
+  const timers: NodeJS.Timeout[] = [];
   const stop = (reason: "stopped" | "budget") => {
     if (stopReason) return;
     stopReason = reason;
     signalGroup(pgid, "SIGTERM");
-    killTimer = setTimeout(() => signalGroup(pgid, "SIGKILL"), setup.killGraceMs ?? KILL_GRACE_MS);
+    timers.push(
+      setTimeout(() => {
+        killed = true;
+        signalGroup(pgid, "SIGKILL");
+        if (hasExited) finish(exitCode);
+      }, grace),
+    );
   };
   const onAbort = () => stop("stopped");
   if (signal.aborted) onAbort();
   else signal.addEventListener("abort", onAbort, { once: true });
-  const budget = setTimeout(() => stop("budget"), Math.max(1, req.budgetSeconds) * 1000);
+  const budgetMs = Math.max(1, req.budgetSeconds) * 1000;
+  timers.push(setTimeout(() => stop("budget"), budgetMs));
+  // The hard deadline: the budget, the kill grace, and a little more. The
+  // run ends then even if the CLI never reports its exit.
+  timers.push(
+    setTimeout(() => {
+      stop("budget");
+      finish(exitCode);
+    }, budgetMs + grace + 1_000),
+  );
 
   const code = await exited;
-  await stdoutDone;
-  clearTimeout(budget);
-  if (killTimer) clearTimeout(killTimer);
+  for (const timer of timers) clearTimeout(timer);
   signal.removeEventListener("abort", onAbort);
-  // Anything the CLI left running in its group goes too.
-  signalGroup(pgid, "SIGTERM");
+  // Stop reading output a leftover program still holds open.
+  if (child.stdout.readable || child.stderr.readable) {
+    child.stdout.destroy();
+    child.stderr.destroy();
+    stdoutLines.close();
+    stderrReader.close();
+  }
+  await stdoutDone;
+  // Anything the CLI left running in its group goes too. Not on Windows:
+  // the pid may already belong to another program there.
+  if (process.platform !== "win32") signalGroup(pgid, "SIGTERM");
 
   const stderrTail = tail(stderrLines, STDERR_TAIL_LINES);
   if (stderrTail) onEvent({ type: "stderr", tail: stderrTail });
@@ -229,7 +266,8 @@ function realDir(dir: string): string {
 
 /**
  * Stops runs an earlier companion left behind (it was killed), and deletes
- * their folders. A group is killed only while its leader still has the run's
+ * their folders. The process check is POSIX only (`ps`, `lsof`, process
+ * groups); on Windows it deletes the folders it can. A group is killed only while its leader still has the run's
  * folder in its command line or as its working folder, since pids get reused.
  *
  * It touches nothing unless `baseDir` is a real folder (not a symlink) that
@@ -276,7 +314,11 @@ export function stopLeftoverRuns(baseDir: string): number {
       }
     }
     // rmSync removes symlinks inside the folder; it never follows them.
-    rmSync(dir, { recursive: true, force: true });
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // A file is still in use (Windows); the next start tries again.
+    }
   }
   return stopped;
 }

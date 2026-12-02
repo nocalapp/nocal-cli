@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DISABLED_FEATURES, codexArgs, codexEnv, parseCodexLoggedIn } from "../src/agent/codex.js";
 import { checkHarness } from "../src/agent/detect.js";
-import { geminiArgs, geminiEnv, geminiLoggedIn, userAuthType, writeGeminiFiles } from "../src/agent/gemini.js";
+import { geminiArgs, geminiEnv, geminiLoggedIn, linkOrCopy, userAuthType, writeGeminiFiles } from "../src/agent/gemini.js";
 import { HARNESSES } from "../src/agent/harness.js";
 import { childEnv, runLocalAgent, stopLeftoverRuns } from "../src/agent/runner.js";
 import { validateStart } from "../src/agent/server.js";
@@ -286,6 +286,72 @@ exit 41`,
   it("streams a Gemini run", async () => {
     const { events } = await runFake("gemini_cli", `cat >/dev/null\ncat '${new URL("./fixtures/local-agent/gemini-success.jsonl", import.meta.url).pathname}'`);
     expect(events.map((e) => e.type)).toEqual(["started", "text", "text", "done"]);
+  });
+});
+
+describe("a run that hangs", () => {
+  it("ends after the kill grace when a program the CLI started holds its output open", async () => {
+    const root = mkdtempSync(join(tmpdir(), "nocal-hang-"));
+    const pidFile = join(root, "grandchild.pid");
+    const program = join(root, "claude");
+    // The grandchild leaves the CLI's process group (so the stop can't reach
+    // it) but keeps the CLI's stdout and stderr open.
+    const grandchild = `const c=require("child_process").spawn("sleep",["30"],{detached:true,stdio:["ignore","inherit","inherit"]});require("fs").writeFileSync(${JSON.stringify(pidFile)},String(c.pid));c.unref()`;
+    writeFileSync(program, `#!/bin/sh\ncat >/dev/null\n'${process.execPath}' -e '${grandchild}'\nsleep 30\n`);
+    chmodSync(program, 0o755);
+    const events: LocalAgentEvent[] = [];
+    const started = Date.now();
+    try {
+      await runLocalAgent(
+        req("claude_code", { budgetSeconds: 1 }),
+        { program, pathEnv: process.env.PATH ?? "", baseDir: join(root, "runs"), killGraceMs: 200 },
+        new AbortController().signal,
+        (e) => events.push(e),
+      );
+    } finally {
+      try {
+        process.kill(Number(readFileSync(pidFile, "utf8")), "SIGKILL");
+      } catch {
+        // Gone already.
+      }
+    }
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(events.at(-1)).toMatchObject({ type: "done", ok: false, errorCode: "budget_exceeded" });
+  });
+});
+
+describe("Gemini's login file", () => {
+  const files = () => {
+    const root = mkdtempSync(join(tmpdir(), "nocal-gemlink-"));
+    const source = join(root, "oauth_creds.json");
+    writeFileSync(source, '{"token":"x"}');
+    return { source, target: join(root, "run", "oauth_creds.json") };
+  };
+  const eperm = async () => {
+    throw Object.assign(new Error("EPERM: operation not permitted, symlink"), { code: "EPERM" });
+  };
+
+  it("is a symlink where it can be", async () => {
+    const { source, target } = files();
+    mkdirSync(join(target, ".."));
+    expect(await linkOrCopy(source, target)).toBe("symlink");
+    expect(readlinkSync(target)).toBe(source);
+  });
+
+  it("falls back to a hard link when a symlink gives EPERM (Windows)", async () => {
+    const { source, target } = files();
+    mkdirSync(join(target, ".."));
+    const { link } = await import("node:fs/promises");
+    expect(await linkOrCopy(source, target, { symlink: eperm, link })).toBe("hardlink");
+    expect(statSync(target).ino).toBe(statSync(source).ino);
+  });
+
+  it("falls back to a private copy when it can't link at all", async () => {
+    const { source, target } = files();
+    expect(await linkOrCopy(source, target, { symlink: eperm, link: eperm })).toBe("copy");
+    expect(readFileSync(target, "utf8")).toBe('{"token":"x"}');
+    expect(lstatSync(target).isSymbolicLink()).toBe(false);
+    expect(statSync(target).mode & 0o777).toBe(0o600);
   });
 });
 

@@ -322,6 +322,63 @@ describe("nocal update (binary)", () => {
     expect(readFileSync(`${exe}.old`)).toEqual(Buffer.from(program(VERSION)));
   });
 
+  it("on Windows, stops the companion before it removes nocal.exe.old, and starts it again", async () => {
+    const dir = scratch();
+    const exe = join(dir, "nocal.exe");
+    writeFileSync(exe, program(VERSION));
+    writeFileSync(`${exe}.old`, "left from the last update");
+    const build = program(NEXT);
+    const fetch = mockFetch((url) => {
+      if (url.pathname === "/cli/version") return new Response(NEXT);
+      if (url.pathname === "/cli/nocal-windows-x64.exe") return new Response(build);
+      if (url.pathname === "/cli/SHA256SUMS") return new Response(`${sha256Hex(build)}  nocal-windows-x64.exe\n`);
+      return new Response("", { status: 404 });
+    });
+    const calls: string[] = [];
+    const exec = async (command: string, args: readonly string[]) => {
+      calls.push(`${command} ${args[0]}${args[0] === "/End" ? ` old=${(readFileSync(`${exe}.old`, "latin1").startsWith("left") ? "left" : "nocal")}` : ""}`);
+      return { code: 0, stdout: "", stderr: "" };
+    };
+    const host = fakeHost(exe, { platform: "win32", arch: "x64", home: dir });
+    const t = fakeRuntime({
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      host,
+      env: { NOCAL_CONFIG_DIR: join(dir, "cfg"), USERNAME: "me" },
+      agent: { uid: 0, exec, untilStopped: async () => undefined, answerWaitMs: 0 },
+    });
+    expect(await main(["update", "--json"], t.runtime, { modules: [updateCommand] })).toBe(0);
+    // Stopped while the last update's nocal.exe.old was still there, then started again from the new nocal.exe.
+    expect(calls).toEqual(["schtasks /Query", "schtasks /End old=left", "schtasks /End old=nocal", "schtasks /Run"]);
+    expect(readFileSync(exe)).toEqual(Buffer.from(build));
+    expect(t.stderr.text).toContain("Restarted the nocal agent companion, so it runs the new nocal.");
+  });
+
+  it("restarts a registered companion after an update, and only notes a failure", async () => {
+    for (const restart of [0, 1]) {
+      const build = program(NEXT);
+      const t = binarySetup({ build, sums: goodSums(build) });
+      const calls: string[][] = [];
+      t.runtime.agent = {
+        uid: 0,
+        exec: async (command, args) => {
+          calls.push([command, ...args]);
+          return { code: args[1] === "restart" ? restart : 0, stdout: "", stderr: restart ? "no bus" : "" };
+        },
+        untilStopped: async () => undefined,
+        answerWaitMs: 0,
+      };
+      expect(await main(["update", "--json"], t.runtime, { modules: [updateCommand] })).toBe(0);
+      expect(calls).toEqual([
+        ["systemctl", "--user", "is-enabled", "nocal-agent.service"],
+        ["systemctl", "--user", "restart", "nocal-agent.service"],
+      ]);
+      expect(JSON.parse(t.stdout.text)).toMatchObject({ updated: true });
+      expect(t.stderr.text).toContain(
+        restart ? "Could not restart the nocal agent companion: " : "Restarted the nocal agent companion, so it runs the new nocal.",
+      );
+    }
+  });
+
   it("uses NOCAL_UPDATE_SITE and refuses plain http to another host", async () => {
     const build = program(NEXT);
     const t = binarySetup({ build, sums: goodSums(build) });

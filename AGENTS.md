@@ -131,6 +131,7 @@ The loopback login tests talk to a local server on 127.0.0.1 only.
 | `src/context.ts` | The `Runtime` (streams, env, fetch; tests pass fakes) and the per-command context. |
 | `src/config.ts` | API and auth URLs, the https rule, the config directory, `NOCAL_TIMEOUT`. |
 | `src/config-file.ts` | Profiles (`--profile`, `NOCAL_PROFILE`) and `config.json`: the `nocal config` keys and their checks. |
+| `src/json.ts` | `isRecord` and `hasOwn`: the one guard for parsed JSON objects. |
 | `src/private-file.ts` | Writes `credentials.json`, `config.json` and the agent companion's files safely (0600, temp file, then rename), a cross-process file lock, and private (0700) folders. |
 | `src/commands/config.ts` | `config list`, `get`, `set` and `unset`. |
 | `src/commands/completion.ts` | `completion bash\|zsh\|fish`: builds the script from the Commander tree, generated commands included. |
@@ -148,7 +149,7 @@ The loopback login tests talk to a local server on 127.0.0.1 only.
 | `src/commands/needs-you.ts` | `needs-you list` and `needs-you dismiss`. |
 | `src/commands/proposals.ts` | `proposals list` and `proposals get` (read only; never approve or reject). |
 | `src/commands/agent.ts` | `agent serve`, `install`, `uninstall`, `status`, `pair` and `unpair`: the local agent companion and its always-on service. `installCompanion()` is shared with `nocal setup`. |
-| `src/agent/` | The companion: HTTP server and its checks (`server.ts`, `origins.ts`), pairing (`pairing.ts`), the per-CLI flags and stream parsers (`claude.ts`, `codex.ts`, `gemini.ts`, picked in `harness.ts`), detection (`detect.ts`), the run process (`runner.ts`), and the always-on service per OS (`service.ts`): the macOS LaunchAgent (`launchagent.ts`), the systemd user unit (`systemd.ts`) and the Windows Scheduled Task (`schtasks.ts`). Every outside call goes through `AgentRuntime.exec`, so tests fake it. |
+| `src/agent/` | The companion: HTTP server and its checks (`server.ts`, `origins.ts`), pairing (`pairing.ts`), the per-CLI flags and stream parsers (`claude.ts`, `codex.ts`, `gemini.ts`, picked in `harness.ts`), detection (`detect.ts`), the run process (`runner.ts`), and the always-on service per OS (`service.ts`): the macOS LaunchAgent (`launchagent.ts`), the systemd user unit (`systemd.ts`) and the Windows Scheduled Task (`schtasks.ts`). `xml.ts` escapes text for the plist and the task XML. Every command the service code runs (launchctl, systemctl, schtasks, netstat, taskkill) goes through `AgentRuntime.exec`, so tests fake it. CLI runs (`runner.ts`) use `spawn` directly. |
 | `src/request.ts` | The typed request helper, keyed on the generated `paths` type. |
 | `src/paging.ts` | `--limit` and `--cursor`, the versioned cursor token, and the `{items, next}` list shape. |
 | `src/dates.ts` | Parses `--from` and `--to` (dates are local days), and one-day flags such as `--week`. |

@@ -1,4 +1,5 @@
 import { DEFAULT_TIMEOUT_SECONDS } from "../config.js";
+import { isRecord } from "../json.js";
 import { CliError, ExitCode, apiError, authError, networkError, stripControl } from "../errors.js";
 
 /** The CLI's public OAuth client. It has no secret; PKCE protects the code exchange. */
@@ -214,6 +215,4 @@ function formHeaders(userAgent: string): Record<string, string> {
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+
