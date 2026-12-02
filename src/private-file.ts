@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { chmod, mkdir, open, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstatSync } from "node:fs";
+import { chmod, lstat, mkdir, open, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { CliError, ExitCode } from "./errors.js";
 
@@ -16,12 +17,20 @@ const RENAME_RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
 const RENAME_RETRIES = 5;
 
 /**
- * Write JSON to a file that only the current user can read or write (mode
- * 0600, in a 0700 directory). The text goes to a new temp file first, which
- * then replaces the real file, so a crash never leaves half a file. Used for
- * `credentials.json` and `config.json`.
+ * Write JSON to a file that only the current user can read or write. See
+ * `writePrivateText`. Used for `credentials.json`, `config.json` and the
+ * agent companion's pairing file.
  */
 export async function writePrivateJson(filePath: string, data: unknown, options: PrivateFileOptions = {}): Promise<void> {
+  await writePrivateText(filePath, `${JSON.stringify(data, null, 2)}\n`, options);
+}
+
+/**
+ * Write text to a file that only the current user can read or write (mode
+ * 0600, in a 0700 directory). The text goes to a new temp file first, which
+ * then replaces the real file, so a crash never leaves half a file.
+ */
+export async function writePrivateText(filePath: string, text: string, options: PrivateFileOptions = {}): Promise<void> {
   const platform = options.platform ?? process.platform;
   const dir = dirname(filePath);
   await mkdir(dir, { recursive: true, mode: 0o700 });
@@ -29,13 +38,40 @@ export async function writePrivateJson(filePath: string, data: unknown, options:
   const tmp = `${filePath}.${randomBytes(8).toString("hex")}.tmp`;
   try {
     // 'wx' fails if the file exists, so we never write through a planted file or link.
-    await writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600, flag: "wx" });
+    await writeFile(tmp, text, { mode: 0o600, flag: "wx" });
     // writeFile's mode is masked by the umask; set it again to be sure.
     await chmod(tmp, 0o600);
     await replace(tmp, filePath, platform, options);
   } catch (err) {
     await rm(tmp, { force: true }).catch(() => undefined);
     throw err;
+  }
+}
+
+/**
+ * Make a folder only the user can use (mode 0700). Refuses a link or a
+ * folder owned by someone else. The agent companion's run folders hold a
+ * live run token.
+ */
+export async function ensurePrivateDir(path: string): Promise<void> {
+  await mkdir(path, { recursive: true, mode: 0o700 });
+  const info = await lstat(path);
+  if (!info.isDirectory() || info.isSymbolicLink()) throw new Error(`${path} is not a folder.`);
+  if (typeof process.getuid === "function" && info.uid !== process.getuid()) {
+    throw new Error(`${path} belongs to another user.`);
+  }
+  if ((info.mode & 0o077) !== 0) await chmod(path, 0o700);
+}
+
+/** True when `path` is a real folder (not a link) this user owns, with mode 0700 or tighter. */
+export function ownPrivateDir(path: string): boolean {
+  try {
+    const info = lstatSync(path);
+    if (!info.isDirectory() || info.isSymbolicLink()) return false;
+    if (typeof process.getuid === "function" && info.uid !== process.getuid()) return false;
+    return (info.mode & 0o077) === 0;
+  } catch {
+    return false;
   }
 }
 

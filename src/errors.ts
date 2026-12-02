@@ -52,7 +52,11 @@ export type ErrorCode =
   /** An AI agent ran `nocal update` or `nocal setup --yes`. Only a person runs those. Nothing was changed. Exit 2. */
   | "agent_not_allowed"
   /** `nocal update` could not check or put the new nocal in place (no build, a bad checksum, a link, a new build that did not run). Nothing was changed. Exit 1. */
-  | "update_failed";
+  | "update_failed"
+  /** `nocal agent serve` or `install` could not listen: another program has the port. Exit 1. */
+  | "port_in_use"
+  /** `nocal agent install` could not set up the LaunchAgent. Exit 1. */
+  | "install_failed";
 
 export interface CliErrorOptions {
   code: ErrorCode;

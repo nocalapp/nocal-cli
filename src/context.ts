@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createSession, type Session } from "./auth/session.js";
@@ -32,6 +32,20 @@ export interface Runtime {
   host?: Host;
   /** Ask every 4 hours whether a newer nocal is out (see update.ts). Only the real runtime sets it. */
   updateNotice?: boolean;
+  /**
+   * `nocal agent` only. Each field defaults to the real thing. Tests pass
+   * fakes, so no LaunchAgent is ever loaded and no server outlives a test.
+   */
+  agent?: Partial<AgentRuntime>;
+}
+
+/** What `nocal agent` touches outside the process, beyond `Host`. */
+export interface AgentRuntime {
+  uid: number;
+  /** Runs a command (launchctl) and gives its exit code and output. */
+  exec: (command: string, args: readonly string[]) => Promise<{ code: number; stdout: string; stderr: string }>;
+  /** Resolves when the process is told to stop (Ctrl-C, launchd). */
+  untilStopped: () => Promise<void>;
 }
 
 /** This nocal's own files, and how to run another program. */
@@ -231,6 +245,26 @@ export function nodeHost(): Host {
     arch: process.arch,
     home: homedir(),
     run: runProgram,
+  };
+}
+
+/** The real `nocal agent` runtime, with any fields a test overrides. */
+export function agentRuntime(overrides: Partial<AgentRuntime> = {}): AgentRuntime {
+  return {
+    uid: typeof process.getuid === "function" ? process.getuid() : 0,
+    exec: (command, args) =>
+      new Promise((resolve) => {
+        execFile(command, [...args], { timeout: 30_000 }, (error, stdout, stderr) => {
+          const code = error ? (typeof error.code === "number" ? error.code : 1) : 0;
+          resolve({ code, stdout: String(stdout), stderr: String(stderr) });
+        });
+      }),
+    untilStopped: () =>
+      new Promise((resolve) => {
+        process.once("SIGINT", () => resolve());
+        process.once("SIGTERM", () => resolve());
+      }),
+    ...overrides,
   };
 }
 

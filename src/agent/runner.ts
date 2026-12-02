@@ -1,0 +1,266 @@
+/**
+ * Runs one local agent run: the CLI in an empty private folder, nocal's MCP
+ * server as its only tool source, its stdout turned into `LocalAgentEvent`s.
+ * It runs the CLI the same way the nocal desktop app does.
+ */
+import { spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
+import { lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { HARNESSES } from "./harness.js";
+import { ensurePrivateDir, ownPrivateDir, writePrivateText } from "../private-file.js";
+import { CODE_BUDGET, CODE_FAILED, CODE_STOPPED, HARNESS_NAMES, errorCode, failed, type LocalAgentEvent, type StartRequest } from "./types.js";
+
+/** How long a stopped group gets between SIGTERM and SIGKILL. */
+export const KILL_GRACE_MS = 3_000;
+/** How many stderr lines become the error when the CLI fails without a result. */
+const STDERR_TAIL_LINES = 4;
+const PID_FILE = "pid";
+
+/** Where a run happens and with what. Tests point it at a fake CLI. */
+export interface RunSetup {
+  program: string;
+  pathEnv: string;
+  /** The folder that holds one private folder per run. */
+  baseDir: string;
+  killGraceMs?: number;
+}
+
+/** A run id is used as a folder name, so it must be a plain token. */
+export function safeRunId(id: string): boolean {
+  return /^[A-Za-z0-9_-]{1,64}$/.test(id);
+}
+
+/** Last `n` non-empty lines. */
+export function tail(lines: readonly string[], n: number): string {
+  const kept = lines.filter((l) => l.trim() !== "");
+  return kept.slice(Math.max(0, kept.length - n)).join("\n");
+}
+
+function signalGroup(pgid: number, signal: NodeJS.Signals): void {
+  try {
+    process.kill(-pgid, signal);
+  } catch {
+    // The group is already gone.
+  }
+}
+
+/**
+ * The child's environment: the user's, with nocal's PATH, without anything
+ * that would confuse the CLI, and with the harness's own vars (`extra`).
+ */
+export function childEnv(
+  pathEnv: string,
+  env: NodeJS.ProcessEnv = process.env,
+  extra: Record<string, string> = { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" },
+): NodeJS.ProcessEnv {
+  const next: NodeJS.ProcessEnv = { ...env, PATH: pathEnv };
+  // Set when the companion was started from a Claude Code terminal. The CLI
+  // would treat this run as nested inside that one.
+  delete next.CLAUDECODE;
+  delete next.CLAUDE_CODE_ENTRYPOINT;
+  // The user's nocal login is not the run's business: it has its run token.
+  delete next.NOCAL_TOKEN;
+  // Marks the run as an AI agent's (see agent-run.ts), even when the
+  // companion was started with NOCAL_AGENT=0. A nocal command the CLI runs
+  // gets no update notice and may not run `nocal update` or `setup --yes`.
+  return { ...next, ...extra, NOCAL_AGENT: "1" };
+}
+
+/**
+ * Runs the CLI to the end. Calls `onEvent` for each event, ending with
+ * exactly one `done`. Stops the process group when `signal` aborts or the
+ * budget runs out. The run's folder is gone when this resolves.
+ */
+export async function runLocalAgent(
+  req: StartRequest,
+  setup: RunSetup,
+  signal: AbortSignal,
+  onEvent: (event: LocalAgentEvent) => void,
+): Promise<void> {
+  if (!safeRunId(req.runId)) {
+    onEvent(failed("Bad run id.", CODE_FAILED));
+    return;
+  }
+  const dir = join(setup.baseDir, req.runId);
+  try {
+    await runIn(req, setup, dir, signal, onEvent);
+  } catch (error) {
+    onEvent(failed(`Could not start ${HARNESS_NAMES[req.harness]}: ${(error as Error).message}`, CODE_FAILED));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function runIn(
+  req: StartRequest,
+  setup: RunSetup,
+  dir: string,
+  signal: AbortSignal,
+  onEvent: (event: LocalAgentEvent) => void,
+): Promise<void> {
+  await ensurePrivateDir(setup.baseDir);
+  await rm(dir, { recursive: true, force: true });
+  await ensurePrivateDir(dir);
+  const harness = HARNESSES[req.harness];
+  await harness.writeFiles(req, dir);
+  const parser = harness.parser(req);
+
+  const child = spawn(setup.program, harness.args(req, dir), {
+    cwd: dir,
+    env: childEnv(setup.pathEnv, process.env, harness.env(req, dir)),
+    stdio: ["pipe", "pipe", "pipe"],
+    // Its own process group, so a stop reaches everything it starts.
+    detached: true,
+  });
+  await new Promise<void>((resolve, reject) => {
+    child.once("spawn", resolve);
+    child.once("error", reject);
+  });
+  const pgid = child.pid!;
+  await writePrivateText(join(dir, PID_FILE), `${pgid}\n${setup.program}\n`);
+
+  // The first message, then EOF, so the CLI answers once and exits.
+  child.stdin.on("error", () => undefined);
+  child.stdin.end(req.firstMessage);
+
+  const stderrLines: string[] = [];
+  createInterface({ input: child.stderr }).on("line", (line) => {
+    stderrLines.push(line);
+    if (stderrLines.length > 50) stderrLines.shift();
+  });
+
+  let done: LocalAgentEvent | null = null;
+  const stdoutDone = new Promise<void>((resolve) => {
+    const lines = createInterface({ input: child.stdout });
+    lines.on("line", (line) => {
+      for (const event of parser.line(line)) {
+        // Held back: the stderr tail goes first.
+        if (event.type === "done") done = event;
+        else onEvent(event);
+      }
+    });
+    lines.on("close", resolve);
+  });
+  const exited = new Promise<number | null>((resolve) => child.once("close", (code) => resolve(code)));
+
+  let stopReason: "stopped" | "budget" | null = null;
+  let killTimer: NodeJS.Timeout | null = null;
+  const stop = (reason: "stopped" | "budget") => {
+    if (stopReason) return;
+    stopReason = reason;
+    signalGroup(pgid, "SIGTERM");
+    killTimer = setTimeout(() => signalGroup(pgid, "SIGKILL"), setup.killGraceMs ?? KILL_GRACE_MS);
+  };
+  const onAbort = () => stop("stopped");
+  if (signal.aborted) onAbort();
+  else signal.addEventListener("abort", onAbort, { once: true });
+  const budget = setTimeout(() => stop("budget"), Math.max(1, req.budgetSeconds) * 1000);
+
+  const code = await exited;
+  await stdoutDone;
+  clearTimeout(budget);
+  if (killTimer) clearTimeout(killTimer);
+  signal.removeEventListener("abort", onAbort);
+  // Anything the CLI left running in its group goes too.
+  signalGroup(pgid, "SIGTERM");
+
+  const stderrTail = tail(stderrLines, STDERR_TAIL_LINES);
+  if (stderrTail) onEvent({ type: "stderr", tail: stderrTail });
+  const result = done as LocalAgentEvent | null;
+  const name = HARNESS_NAMES[req.harness];
+  let last: LocalAgentEvent;
+  if (result?.type === "done" && result.ok) {
+    // A result that arrived before the stop still counts.
+    last = result;
+  } else if (stopReason === "stopped") {
+    last = failed("Stopped.", CODE_STOPPED);
+  } else if (stopReason === "budget") {
+    last = failed(`${name} ran past its ${req.budgetSeconds} s limit.`, CODE_BUDGET);
+  } else if (result) {
+    last = result;
+  } else {
+    const error = parser.lastError() || stderrTail || `${name} exited (code ${code ?? "none"}).`;
+    last = failed(error, errorCode(error));
+  }
+  onEvent(last);
+}
+
+/** A process's working folder, from `lsof`. Null when it cannot tell. */
+function processCwd(pid: number): string | null {
+  try {
+    const out = execFileSync("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const line = out.split("\n").find((l) => l.startsWith("n"));
+    return line ? line.slice(1) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** lsof prints the resolved path (/private/var, not /var). */
+function realDir(dir: string): string {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return dir;
+  }
+}
+
+/**
+ * Stops runs an earlier companion left behind (it was killed), and deletes
+ * their folders. A group is killed only while its leader still has the run's
+ * folder in its command line or as its working folder, since pids get reused.
+ *
+ * It touches nothing unless `baseDir` is a real folder (not a symlink) that
+ * this user owns with mode 0700, and it skips any entry that is not such a
+ * folder. So another user cannot point the sweep at their own files.
+ */
+export function stopLeftoverRuns(baseDir: string): number {
+  if (!ownPrivateDir(baseDir)) return 0;
+  let entries: string[];
+  try {
+    entries = readdirSync(baseDir);
+  } catch {
+    return 0;
+  }
+  let stopped = 0;
+  for (const entry of entries) {
+    const dir = join(baseDir, entry);
+    let isOwnFolder = false;
+    try {
+      const info = lstatSync(dir);
+      isOwnFolder =
+        info.isDirectory() && !info.isSymbolicLink() && (typeof process.getuid !== "function" || info.uid === process.getuid());
+    } catch {
+      isOwnFolder = false;
+    }
+    if (!isOwnFolder) continue;
+    let pid: number | null = null;
+    try {
+      const first = readFileSync(join(dir, PID_FILE), "utf8").split("\n")[0]?.trim() ?? "";
+      pid = /^\d+$/.test(first) ? Number(first) : null;
+    } catch {
+      pid = null;
+    }
+    if (pid) {
+      let command = "";
+      try {
+        command = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+      } catch {
+        command = "";
+      }
+      if (command.includes(dir) || processCwd(pid) === realDir(dir)) {
+        signalGroup(pid, "SIGKILL");
+        stopped += 1;
+      }
+    }
+    // rmSync removes symlinks inside the folder; it never follows them.
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return stopped;
+}

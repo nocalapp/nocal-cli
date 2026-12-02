@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"01a2377b-9141-71e0-acdd-c1998d065f40"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_0","type":"mcp_tool_call","server":"nocal","tool":"events_list","arguments":{"day":"2026-12-02"},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_0","type":"mcp_tool_call","server":"nocal","tool":"events_list","arguments":{"day":"2026-12-02"},"result":{"content":[{"type":"text","text":"Standup at 09:00"}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"You have one meeting today: Standup at 09:00."}}
+{"type":"turn.completed","usage":{"input_tokens":34979,"cached_input_tokens":25728,"cache_write_input_tokens":0,"output_tokens":355,"reasoning_output_tokens":0}}

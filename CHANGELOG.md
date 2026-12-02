@@ -139,7 +139,18 @@ The generated commands need nocal API 4.2.0 or later.
 - `nocal api` also refuses the proposal undo route
   (`/agent/proposals/{id}/items/{item_id}/undo/`) with
   `approve_requires_nocal`, since it reverses a decision.
-
+- `nocal agent serve`, `install`, `uninstall`, `pair` and `unpair`: a local
+  companion that lets the nocal web app run nocal's agent through Claude
+  Code, Codex or Gemini CLI on your computer. The model runs in that CLI,
+  with your own login; nocal's MCP server is its only tool source. The
+  companion listens on `127.0.0.1:47821`, answers only the nocal web app's
+  origin, and needs a one-time pairing. `install` keeps it always on as a
+  macOS LaunchAgent (`app.nocal.agent`, log in
+  `~/Library/Logs/nocal-agent.log`) and passes on `--profile` and
+  `--api-url`; on other systems it runs `serve`. `uninstall` also unpairs
+  every browser unless you pass `--keep-pairing`. Each run is an AI agent's
+  run (`NOCAL_AGENT=1`). New error codes `port_in_use` and `install_failed`
+  exit 1. Needs nocal API 4.2.0 or later.
 - `nocal week start [--copy-previous] [--week <date>]`: create your weekly
   note for a week, blank (the default) or copied from your nearest earlier
   weekly note with text. Prints the note plus `week_start`, `template`,

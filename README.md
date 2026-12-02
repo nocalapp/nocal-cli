@@ -13,6 +13,9 @@ coding agents such as Claude Code, Codex and Cursor.
   or rejects a proposal: the person does that in nocal.
 - Its commands and `--json` output are a public contract (see below).
 - `nocal api` sends any request to the API, like `gh api`.
+- `nocal agent` runs a local companion so the nocal web app can use Claude
+  Code, Codex or Gemini CLI on your computer (see "Local agent for the web
+  app"). The CLI itself still runs no model.
 
 The CLI is in early development (v0). Install and set it up with
 `npx @nocal/cli setup` (Node.js 22 or later), or with
@@ -855,6 +858,99 @@ command per operation, and join the commands above: for example
 The output of a generated command follows the API. When the API adds a
 field, the command prints it too.
 
+## Local agent for the web app
+
+The nocal web app can run nocal's agent through Claude Code, Codex or Gemini
+CLI on your own computer. The model runs in that tool, with your own account
+for it; nocal's cloud AI is not used. A browser cannot start programs, so
+`nocal agent` runs a small companion server on `127.0.0.1` that the web app
+talks to. It needs nocal API 4.2.0 or later.
+
+Set it up once on a Mac:
+
+```sh
+nocal agent install
+```
+
+This writes a LaunchAgent (`~/Library/LaunchAgents/app.nocal.agent.plist`)
+that starts the companion at login and keeps it running, with its log in
+`~/Library/Logs/nocal-agent.log`. Then it opens nocal in your browser to pair
+it. In nocal, Settings, Agent engine shows "Connected".
+
+`install` passes `--profile` and `--api-url` on to the LaunchAgent, so the
+companion uses the same profile's settings (such as its `api_url`). There is
+one LaunchAgent: a second `install` replaces the first.
+
+| Command | What it does |
+| --- | --- |
+| `nocal agent install` | Keep the companion always on (macOS LaunchAgent) and pair the web app. On other systems it runs `serve` in the terminal. |
+| `nocal agent uninstall` | Stop the companion, remove its LaunchAgent (macOS) and unpair every browser. `--keep-pairing` keeps the pairings. |
+| `nocal agent serve` | Run the companion in this terminal until Ctrl-C. On the first start it opens the pair link. |
+| `nocal agent pair` | Make a new one-time pair link, for example for another browser. |
+| `nocal agent unpair` | Unpair every browser and drop any open pair code. |
+
+Flags for `install`, `serve` and `pair`:
+
+| Flag | What it does |
+| --- | --- |
+| `--port <port>` | The companion's port. Default: 47821. |
+| `--app-url <url>` | The web app to pair with, and allow. Default: `https://go.nocal.app`. For a web app on your own machine, pass its URL. |
+| `--allow-origin <origin>` | Another web origin that may use the companion (`install` and `serve`; repeatable). |
+| `--no-open` | Print the pair link instead of opening the browser. |
+
+How it stays safe:
+
+- The server listens on `127.0.0.1` only, and checks the `Host` header.
+- It answers only pages from the nocal web app (`https://go.nocal.app`,
+  plus `--app-url` and `--allow-origin`). The local dev server is not
+  allowed unless you pass it. Other sites get a 403 with no CORS headers.
+- A page must also be paired. The pair link carries a one-time code in the
+  URL fragment, which no server sees. The web app trades it for a token tied
+  to its origin. The code expires after 10 minutes and dies after 5 wrong
+  guesses. Only hashes of codes and tokens are saved, in
+  `agent-companion.json` in the config directory (mode 0600).
+  `nocal agent unpair` unpairs every browser.
+- Before the web app sends its token or a run, it checks that the program
+  on the port is the companion it paired with: it sends a random nonce to
+  `GET /v1/status?nonce=`, and the companion answers with an HMAC keyed by
+  the token's hash. A program that took the port while the companion was
+  down cannot answer.
+- The web app sends only the run's token, nocal's MCP URL, the prompts and
+  a model name. The companion fixes every CLI flag itself. Every run uses
+  an empty private folder as its working folder (`agent-runs` in the config
+  directory, mode 0700), deleted when the run ends. The MCP URL must be the
+  `/mcp` of nocal's API or of `--api-url`; a local MCP URL works only when
+  the API URL is local.
+  - Claude Code: no built-in tools (`--tools ""`), nocal's MCP server as
+    the only tool source (`--strict-mcp-config`), `--permission-mode
+    dontAsk`, no user settings or hooks (`--setting-sources project`), no
+    `CLAUDE.md` memory (`CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`), no saved
+    transcript.
+  - Codex: `codex exec --ephemeral --ignore-user-config --ignore-rules
+    --sandbox read-only`, `approval_policy="never"`, nocal's MCP server set
+    with `-c` and its tools approved, web search off, and the shell, apps,
+    plugins, browser, image, hooks, memory and sub-agent features turned
+    off. nocal's prompt replaces Codex's (`model_instructions_file`). The
+    run token goes in the `NOCAL_RUN_TOKEN` env var, not the command line.
+    Codex still reads your global `~/.codex/AGENTS.md`: no flag turns it off.
+  - Gemini CLI: a private home for the run (`GEMINI_CLI_HOME`) that holds
+    only nocal's settings and a link to your Google login, so your own
+    settings, hooks, `GEMINI.md` memory and saved chats are not used.
+    Built-in tools are off (`tools.core`, `tools.exclude`), only nocal's MCP
+    server connects (`--allowed-mcp-server-names nocal`), no extensions
+    (`--extensions none`), and nocal's prompt replaces Gemini's
+    (`GEMINI_SYSTEM_MD`). An API key kept only in a `.env` file is not seen;
+    set `GEMINI_API_KEY` in your shell instead.
+- Each run sets `NOCAL_AGENT=1`, so a `nocal` command inside the run counts
+  as an AI agent's: it gets no update notice and cannot run `nocal update`
+  or `nocal setup --yes`. The run does not get `NOCAL_TOKEN`.
+- One run at a time. A run stops at its time budget, on Stop, or when the
+  page goes away.
+
+The companion never sees your nocal login. Each run gets a short-lived run
+token from the API, which works only for that run's tools and only while it
+runs.
+
 ## Global flags and environment
 
 | Flag or variable | What it does |
@@ -946,6 +1042,8 @@ Scripts and agents can rely on this:
    | `command_removed` | 2 | A command that was removed. The message names what to use instead. Nothing was sent. |
    | `agent_not_allowed` | 2 | An AI agent ran `nocal update` or `nocal setup --yes`. Only the user runs those. Nothing was changed. |
    | `update_failed` | 1 | `nocal update` could not check or put the new nocal in place: no build for this computer, a checksum that does not match, a new build that did not run, a source checkout, or a `nocal` that is a symlink or can't be written. Nothing was changed. |
+   | `port_in_use` | 1 | `nocal agent serve` or `install`: another program has the port. Pass `--port`. |
+   | `install_failed` | 1 | `nocal agent install` could not set up the LaunchAgent, or nocal runs from the npx cache. |
    | `error` | 1 | An unexpected error. |
 
    The `message` comes from the API's error body. The CLI reads both of the
@@ -1010,6 +1108,11 @@ Scripts and agents can rely on this:
 | `nocal needs-you dismiss` | `{"key","until"}` (`until` may be `null`) |
 | `nocal proposals list` | `{"items":[proposal],"next":null,"truncated"}` (`truncated` is `true` when the API returned its cap of 50) |
 | `nocal proposals get` | `proposal` |
+| `nocal agent serve` | `{"url","port","allowed_origins","pair_url"}`, printed once when it listens (`pair_url` may be `null`) |
+| `nocal agent install` | `{"installed","label","plist","log","port","running","pair_url"}` (on macOS; elsewhere the `serve` output) |
+| `nocal agent uninstall` | `{"uninstalled","plist","pairings_removed"}` |
+| `nocal agent unpair` | `{"pairings_removed"}` |
+| `nocal agent pair` | `{"pair_url","expires_at"}` |
 
 The objects in that table:
 
@@ -1119,6 +1222,9 @@ API answers 405 and the command exits 4.
 `nocal week start` needs nocal API 4.0.0 or later
 (`POST /notes/weekly/`). An older API answers 405, and the command exits 4
 with a message that says so.
+
+`nocal agent` needs nocal API 4.2.0 or later, which lets the web app start
+a local agent run.
 
 `nocal needs-you list` and the proposal `review_url` need nocal API 4.0.0 or
 later. That version gives OAuth callers the agent view of the feed and adds
