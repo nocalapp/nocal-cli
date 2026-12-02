@@ -28,9 +28,10 @@ export async function writePrivateJson(filePath: string, data: unknown, options:
 /**
  * Write text to a file that only the current user can read or write (mode
  * 0600, in a 0700 directory). The text goes to a new temp file first, which
- * then replaces the real file, so a crash never leaves half a file.
+ * then replaces the real file, so a crash never leaves half a file. A string
+ * is written as UTF-8; pass bytes for another encoding (UTF-16 for Windows).
  */
-export async function writePrivateText(filePath: string, text: string, options: PrivateFileOptions = {}): Promise<void> {
+export async function writePrivateText(filePath: string, text: string | Uint8Array, options: PrivateFileOptions = {}): Promise<void> {
   const platform = options.platform ?? process.platform;
   const dir = dirname(filePath);
   await mkdir(dir, { recursive: true, mode: 0o700 });

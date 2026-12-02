@@ -1,8 +1,11 @@
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { buildPlist, selfCommand } from "../src/agent/launchagent.js";
+import { buildScript, buildTaskXml, cmdWord, listenerPids } from "../src/agent/schtasks.js";
+import { installedPort, nodeVersionManager } from "../src/agent/service.js";
+import { buildUnit, execWord } from "../src/agent/systemd.js";
 import { newPairCode, readState, redeemPairCode } from "../src/agent/pairing.js";
 import { main } from "../src/cli.js";
 import type { Host } from "../src/context.js";
@@ -93,7 +96,7 @@ describe("nocal agent install", () => {
 
   it("passes the dev app URL and extra origins to serve", async () => {
     const t = setup();
-    t.fetch.mockImplementation(async () => jsonResponse(200, {}));
+    t.fetch.mockImplementation(async () => jsonResponse(200, { companion: "nocal" }));
     expect(await main(["agent", "install", "--json", "--no-open", "--app-url", "http://localhost:5175", "--allow-origin", "https://x.nocal.app"], t.runtime)).toBe(0);
     const plist = readFileSync(join(t.home, "Library", "LaunchAgents", "app.nocal.agent.plist"), "utf8");
     expect(plist).toContain("<string>--app-url</string>\n    <string>http://localhost:5175</string>");
@@ -104,7 +107,7 @@ describe("nocal agent install", () => {
 
   it("passes the profile on, so the companion uses its settings", async () => {
     const t = setup({}, { NOCAL_PROFILE: "work" });
-    t.fetch.mockImplementation(async () => jsonResponse(200, {}));
+    t.fetch.mockImplementation(async () => jsonResponse(200, { companion: "nocal" }));
     expect(await main(["agent", "install", "--json", "--no-open", "--api-url", "https://api.example.test"], t.runtime)).toBe(0);
     const plist = readFileSync(join(t.home, "Library", "LaunchAgents", "app.nocal.agent.plist"), "utf8");
     expect(plist).toContain("<string>--api-url</string>\n    <string>https://api.example.test</string>\n    <string>--profile</string>\n    <string>work</string>\n    <string>agent</string>");
@@ -112,7 +115,7 @@ describe("nocal agent install", () => {
 
   it("leaves out --profile for the default profile", async () => {
     const t = setup();
-    t.fetch.mockImplementation(async () => jsonResponse(200, {}));
+    t.fetch.mockImplementation(async () => jsonResponse(200, { companion: "nocal" }));
     expect(await main(["agent", "install", "--json", "--no-open"], t.runtime)).toBe(0);
     expect(readFileSync(join(t.home, "Library", "LaunchAgents", "app.nocal.agent.plist"), "utf8")).not.toContain("--profile");
   });
@@ -134,7 +137,7 @@ describe("nocal agent install", () => {
 
   it("lets a person run it with NOCAL_AGENT=0", async () => {
     const t = setup({}, { CLAUDECODE: "1", NOCAL_AGENT: "0" });
-    t.fetch.mockImplementation(async () => jsonResponse(200, {}));
+    t.fetch.mockImplementation(async () => jsonResponse(200, { companion: "nocal" }));
     expect(await main(["agent", "install", "--json", "--no-open"], t.runtime)).toBe(0);
   });
 
@@ -147,11 +150,11 @@ describe("nocal agent install", () => {
     expect(JSON.parse(t.stderr.text)).toMatchObject({ error: { code: "install_failed" } });
   });
 
-  it("falls back to serve off macOS", async () => {
-    const t = setup({ platform: "linux" });
+  it("falls back to serve where nocal has no login service", async () => {
+    const t = setup({ platform: "freebsd" });
     expect(await main(["agent", "install", "--json", "--no-open", "--port", "5194"], t.runtime)).toBe(0);
     expect(t.exec).not.toHaveBeenCalled();
-    expect(t.stderr.text).toContain("macOS only");
+    expect(t.stderr.text).toContain("works on macOS, Linux and Windows");
     expect(JSON.parse(t.stdout.text)).toMatchObject({ url: "http://127.0.0.1:5194", port: 5194, pair_url: null });
   });
 });
@@ -159,7 +162,7 @@ describe("nocal agent install", () => {
 describe("nocal agent uninstall", () => {
   it("unloads and removes the LaunchAgent", async () => {
     const t = setup();
-    t.fetch.mockImplementation(async () => jsonResponse(200, {}));
+    t.fetch.mockImplementation(async () => jsonResponse(200, { companion: "nocal" }));
     await main(["agent", "install", "--json", "--no-open"], t.runtime);
     t.exec.mockClear();
     t.exec.mockImplementation(async () => ({ code: 0, stdout: "", stderr: "" }));
@@ -238,5 +241,266 @@ describe("nocal agent serve and pair", () => {
     const out = JSON.parse(t.stdout.text) as { pair_url: string; expires_at: string };
     expect(out.pair_url).toMatch(/^https:\/\/go\.nocal\.app\/#nocal-agent-pair=/);
     expect(out.expires_at).toBe(new Date(1_000_000 + 10 * 60 * 1000).toISOString());
+  });
+});
+
+describe("the systemd unit", () => {
+  it("quotes every word and escapes %, $, quotes and backslashes", () => {
+    expect(execWord('/a b/%h/$X/"q"\\z')).toBe('"/a b/%%h/$$X/\\"q\\"\\\\z"');
+    const unit = buildUnit({ programArguments: ["/usr/bin/node", "/x/index.js", "agent", "serve"], logFile: "/home/me/.local/state/nocal/nocal-agent.log", env: { PATH: "/usr/bin:/bin" } });
+    expect(unit).toContain('ExecStart="/usr/bin/node" "/x/index.js" "agent" "serve"');
+    expect(unit).toContain('Environment="PATH=/usr/bin:/bin"');
+    expect(unit).toContain("Restart=on-failure");
+    expect(unit).toContain("WantedBy=default.target");
+    expect(unit).toContain("StandardOutput=append:/home/me/.local/state/nocal/nocal-agent.log");
+  });
+
+  it("refuses a line break", () => {
+    expect(() => buildUnit({ programArguments: ["/x\nExecStartPre=/bin/evil"], logFile: "/l", env: {} })).toThrow(/line break/);
+  });
+});
+
+describe("the Windows task", () => {
+  it("runs the companion hidden through wscript, and starts it again after a failure", () => {
+    const script = buildScript({
+      programArguments: ["C:\\Program Files\\nodejs\\node.exe", "C:\\x\\index.js", "agent", "serve", "--port", "47821"],
+      logFile: "C:\\Users\\me\\AppData\\Local\\nocal\\nocal-agent.log",
+      env: { NOCAL_CONFIG_DIR: "C:\\cfg" },
+    });
+    expect(script).toContain('env("NOCAL_CONFIG_DIR") = "C:\\cfg"');
+    expect(script).toContain(
+      'code = sh.Run("cmd.exe /d /s /c """"C:\\Program Files\\nodejs\\node.exe"" ""C:\\x\\index.js"" ""agent"" ""serve"" ""--port"" ""47821"" >> ""C:\\Users\\me\\AppData\\Local\\nocal\\nocal-agent.log"" 2>&1""", 0, True)',
+    );
+    expect(script).toContain("If code = 0 Then Exit Do");
+    expect(script).toContain("WScript.Sleep 10000");
+    const task = buildTaskXml({ user: "PC\\me", script: "C:\\a&b\\nocal-agent.vbs" });
+    expect(task).toMatch(/<LogonTrigger>\s*<Enabled>true<\/Enabled>\s*<UserId>PC\\me<\/UserId>/);
+    expect(task).toContain("<RunLevel>LeastPrivilege</RunLevel>");
+    expect(task).toContain("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>");
+    expect(task).toContain("<RestartOnFailure>");
+    expect(task).toContain("<Arguments>//B //Nologo &quot;C:\\a&amp;b\\nocal-agent.vbs&quot;</Arguments>");
+  });
+
+  it("refuses % and quotes, which cmd would read", () => {
+    expect(() => cmdWord("C:\\%PATH%")).toThrow();
+    expect(() => cmdWord('a"b')).toThrow();
+  });
+
+  it("finds the process that listens on the port, in any Windows language", () => {
+    const netstat = [
+      "  Proto  Local Address          Foreign Address        State           PID",
+      "  TCP    127.0.0.1:47821        0.0.0.0:0              ABHÖREN         4242",
+      "  TCP    127.0.0.1:47821        127.0.0.1:50000        ESTABLISHED     4242",
+      "  TCP    0.0.0.0:47821          0.0.0.0:0              LISTENING       99",
+      "  TCP    127.0.0.1:5000         0.0.0.0:0              LISTENING       7",
+    ].join("\r\n");
+    expect(listenerPids(netstat, 47821)).toEqual([4242]);
+  });
+});
+
+describe("service helpers", () => {
+  it("reads the installed port from a plist, a unit or a UTF-16 script", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nocal-port-"));
+    const plist = join(dir, "a.plist");
+    writeFileSync(plist, buildPlist({ programArguments: ["/n", "agent", "serve", "--port", "5190"], logFile: "/l", env: {} }));
+    const unit = join(dir, "a.service");
+    writeFileSync(unit, buildUnit({ programArguments: ["/n", "--port", "5191"], logFile: "/l", env: {} }));
+    const vbs = join(dir, "a.vbs");
+    const text = buildScript({ programArguments: ["C:\\n.exe", "--port", "5192"], logFile: "C:\\l", env: {} });
+    writeFileSync(vbs, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]));
+    return Promise.all([installedPort(plist), installedPort(unit), installedPort(vbs), installedPort(join(dir, "none"))]).then((ports) =>
+      expect(ports).toEqual([5190, 5191, 5192, undefined]),
+    );
+  });
+
+  it("names the Node version manager that owns a path", () => {
+    expect(nodeVersionManager("/Users/me/.nvm/versions/node/v22.1.0/bin/node")).toBe("nvm");
+    expect(nodeVersionManager("/Users/me/.local/share/fnm/node-versions/v22.1.0/installation/bin/node")).toBe("fnm");
+    expect(nodeVersionManager("/run/user/1000/fnm_multishells/123_456/bin/node")).toBe("fnm");
+    expect(nodeVersionManager("/Users/me/.volta/tools/image/node/22.1.0/bin/node")).toBe("Volta");
+    expect(nodeVersionManager("/Users/me/.asdf/installs/nodejs/22.1.0/bin/node")).toBe("asdf");
+    expect(nodeVersionManager("C:\\Users\\me\\AppData\\Roaming\\nvm\\v22.1.0\\node.exe")).toBe("nvm");
+    expect(nodeVersionManager("/opt/homebrew/bin/node")).toBeNull();
+    expect(nodeVersionManager("/Users/me/.local/bin/nocal")).toBeNull();
+  });
+});
+
+describe("nocal agent install on Linux", () => {
+  const unitFile = (home: string) => join(home, ".config", "systemd", "user", "nocal-agent.service");
+
+  it("writes a systemd user unit, enables it and starts it", async () => {
+    const t = setup({ platform: "linux", execPath: "/usr/bin/node", scriptPath: "/usr/lib/node_modules/@nocal/cli/dist/index.js" });
+    t.exec.mockImplementation(async () => ({ code: 0, stdout: "", stderr: "" }));
+    expect(await main(["agent", "install", "--json", "--no-open", "--profile", "work"], t.runtime)).toBe(0);
+    const unit = readFileSync(unitFile(t.home), "utf8");
+    expect(unit).toContain('ExecStart="/usr/bin/node" "/usr/lib/node_modules/@nocal/cli/dist/index.js" "--profile" "work" "agent" "serve" "--no-open" "--port" "47821"');
+    expect(unit).toContain(`Environment="NOCAL_CONFIG_DIR=${t.config}"`);
+    expect(unit).toContain('Environment="PATH=/opt/homebrew/bin:/usr/bin:/bin"');
+    expect(statSync(unitFile(t.home)).mode & 0o777).toBe(0o600);
+    expect(t.exec.mock.calls).toEqual([
+      ["systemctl", ["--user", "show-environment"]],
+      ["systemctl", ["--user", "daemon-reload"]],
+      ["systemctl", ["--user", "enable", "--now", "nocal-agent.service"]],
+    ]);
+    const out = JSON.parse(t.stdout.text) as Record<string, unknown>;
+    expect(out).toMatchObject({ installed: true, label: "nocal-agent.service", plist: null, service: "systemd", service_file: unitFile(t.home), running: true, node_version_manager: null });
+    expect(out.log).toBe(join(t.home, ".local", "state", "nocal", "nocal-agent.log"));
+  });
+
+  it("restarts the service when it replaces the unit", async () => {
+    const t = setup({ platform: "linux" });
+    t.exec.mockImplementation(async () => ({ code: 0, stdout: "", stderr: "" }));
+    await main(["agent", "install", "--json", "--no-open"], t.runtime);
+    t.exec.mockClear();
+    expect(await main(["agent", "install", "--json", "--no-open"], t.runtime)).toBe(0);
+    expect(t.exec.mock.calls.at(-1)).toEqual(["systemctl", ["--user", "restart", "nocal-agent.service"]]);
+  });
+
+  it("fails with install_failed when there is no systemd user session", async () => {
+    const t = setup({ platform: "linux" });
+    t.exec.mockImplementation(async () => ({ code: 1, stdout: "", stderr: "Failed to connect to bus: No medium found" }));
+    expect(await main(["agent", "install", "--json", "--no-open"], t.runtime)).toBe(1);
+    const err = JSON.parse(t.stderr.text) as { error: { code: string; message: string } };
+    expect(err.error.code).toBe("install_failed");
+    expect(err.error.message).toContain("Run `nocal agent serve` instead");
+    expect(existsSync(unitFile(t.home))).toBe(false);
+  });
+
+  it("warns when the stored Node path belongs to a version manager", async () => {
+    const t = setup({ platform: "linux", execPath: "/home/me/.nvm/versions/node/v22.1.0/bin/node", scriptPath: "/home/me/.nvm/versions/node/v22.1.0/lib/node_modules/@nocal/cli/dist/index.js" });
+    t.exec.mockImplementation(async () => ({ code: 0, stdout: "", stderr: "" }));
+    expect(await main(["agent", "install", "--json", "--no-open"], t.runtime)).toBe(0);
+    expect(JSON.parse(t.stdout.text)).toMatchObject({ node_version_manager: "nvm" });
+    expect(t.stderr.text).toContain("a Node.js that nvm manages");
+    expect(t.stderr.text).toContain("switching or removing that Node version can stop it from starting");
+    expect(t.stderr.text).toContain("install.sh");
+  });
+
+  it("uninstall disables the service and removes the unit", async () => {
+    const t = setup({ platform: "linux" });
+    t.exec.mockImplementation(async () => ({ code: 0, stdout: "", stderr: "" }));
+    await main(["agent", "install", "--json", "--no-open"], t.runtime);
+    t.exec.mockClear();
+    t.stdout.chunks.length = 0;
+    expect(await main(["agent", "uninstall", "--json"], t.runtime)).toBe(0);
+    expect(t.exec.mock.calls).toEqual([
+      ["systemctl", ["--user", "disable", "--now", "nocal-agent.service"]],
+      ["systemctl", ["--user", "daemon-reload"]],
+    ]);
+    expect(existsSync(unitFile(t.home))).toBe(false);
+    expect(JSON.parse(t.stdout.text)).toMatchObject({ uninstalled: true, plist: null, service: "systemd" });
+  });
+});
+
+describe("nocal agent install on Windows", () => {
+  function win(env: Record<string, string> = {}) {
+    const t = setup({ platform: "win32", execPath: "C:\\Users\\me\\.local\\bin\\nocal.exe", scriptPath: "B:\\~BUN\\root\\nocal" }, { USERNAME: "me", USERDOMAIN: "PC", ...env });
+    const local = join(t.home, "AppData", "Local", "nocal");
+    return { ...t, script: join(local, "nocal-agent.vbs"), xml: join(local, "nocal-agent-task.xml") };
+  }
+  const utf16 = (file: string) => readFileSync(file).subarray(2).toString("utf16le");
+
+  it("writes the script and task as UTF-16, creates the task and runs it", async () => {
+    const t = win();
+    t.exec.mockImplementation(async () => ({ code: 0, stdout: "", stderr: "" }));
+    expect(await main(["agent", "install", "--json", "--no-open"], t.runtime)).toBe(0);
+    expect([...readFileSync(t.script).subarray(0, 2)]).toEqual([0xff, 0xfe]);
+    const script = utf16(t.script);
+    expect(script).toContain('""C:\\Users\\me\\.local\\bin\\nocal.exe"" ""agent"" ""serve"" ""--no-open"" ""--port"" ""47821""');
+    // Windows keeps the user's own PATH.
+    expect(script).not.toContain('env("PATH")');
+    expect(utf16(t.xml)).toContain("<UserId>PC\\me</UserId>");
+    expect(t.exec.mock.calls).toEqual([
+      ["schtasks", ["/Create", "/XML", t.xml, "/TN", "nocal agent", "/F"]],
+      ["schtasks", ["/Run", "/TN", "nocal agent"]],
+    ]);
+    expect(JSON.parse(t.stdout.text)).toMatchObject({ label: "nocal agent", plist: null, service: "scheduled_task", service_file: t.script, running: true });
+  });
+
+  it("stops the old companion before it replaces the task", async () => {
+    const t = win();
+    t.exec.mockImplementation(async (command: string) => ({
+      code: 0,
+      stdout: command === "netstat" ? "  TCP    127.0.0.1:47821        0.0.0.0:0              LISTENING       4242\r\n" : "",
+      stderr: "",
+    }));
+    await main(["agent", "install", "--json", "--no-open"], t.runtime);
+    t.exec.mockClear();
+    expect(await main(["agent", "install", "--json", "--no-open"], t.runtime)).toBe(0);
+    expect(t.exec.mock.calls.slice(0, 3)).toEqual([
+      ["schtasks", ["/End", "/TN", "nocal agent"]],
+      ["netstat", ["-ano", "-p", "TCP"]],
+      ["taskkill", ["/PID", "4242", "/T", "/F"]],
+    ]);
+  });
+
+  it("does not stop a program that is not the companion", async () => {
+    const t = win();
+    t.exec.mockImplementation(async () => ({ code: 0, stdout: "  TCP    127.0.0.1:47821        0.0.0.0:0              LISTENING       4242\r\n", stderr: "" }));
+    await main(["agent", "install", "--json", "--no-open"], t.runtime);
+    t.fetch.mockImplementation(async () => jsonResponse(200, { other: true }));
+    t.exec.mockClear();
+    t.stdout.chunks.length = 0;
+    expect(await main(["agent", "uninstall", "--json"], t.runtime)).toBe(0);
+    expect(t.exec.mock.calls.map((c) => c[0])).toEqual(["schtasks", "schtasks"]);
+    expect(existsSync(t.script)).toBe(false);
+    expect(existsSync(t.xml)).toBe(false);
+    expect(JSON.parse(t.stdout.text)).toMatchObject({ uninstalled: true, service: "scheduled_task" });
+  });
+
+  it("fails with install_failed when schtasks refuses", async () => {
+    const t = win();
+    t.exec.mockImplementation(async (_c: string, args: readonly string[]) => ({ code: args[0] === "/Create" ? 1 : 0, stdout: "", stderr: "ERROR: Access is denied." }));
+    expect(await main(["agent", "install", "--json", "--no-open"], t.runtime)).toBe(1);
+    expect(JSON.parse(t.stderr.text)).toMatchObject({ error: { code: "install_failed" } });
+    expect(JSON.parse(t.stderr.text).error.message).toContain("Access is denied");
+  });
+});
+
+describe("nocal agent status", () => {
+  it("reports registered, running and paired, on the installed port", async () => {
+    const t = setup();
+    t.fetch.mockImplementation(async () => jsonResponse(200, { companion: "nocal", version: "0.1.0" }));
+    await main(["agent", "install", "--json", "--no-open", "--port", "5196"], t.runtime);
+    await redeemPairCode(t.config, await newPairCode(t.config, 0), "https://go.nocal.app", 1);
+    t.exec.mockImplementation(async () => ({ code: 0, stdout: "", stderr: "" }));
+    t.fetch.mockClear();
+    t.stdout.chunks.length = 0;
+    expect(await main(["agent", "status", "--json"], t.runtime)).toBe(0);
+    expect(JSON.parse(t.stdout.text)).toEqual({
+      registered: true,
+      service: "launchagent",
+      service_file: join(t.home, "Library", "LaunchAgents", "app.nocal.agent.plist"),
+      running: true,
+      url: "http://127.0.0.1:5196",
+      port: 5196,
+      version: "0.1.0",
+      paired: true,
+      pairings: 1,
+    });
+    expect(t.exec).toHaveBeenCalledWith("launchctl", ["print", "gui/501/app.nocal.agent"]);
+    expect(String(t.fetch.mock.calls[0]?.[0])).toBe("http://127.0.0.1:5196/v1/status");
+  });
+
+  it("says what to run when nothing is set up", async () => {
+    const t = setup();
+    t.exec.mockImplementation(async () => ({ code: 113, stdout: "", stderr: "" }));
+    t.fetch.mockImplementation(async () => {
+      throw new TypeError("fetch failed");
+    });
+    t.stdout.isTTY = true;
+    expect(await main(["agent", "status"], t.runtime)).toBe(0);
+    expect(t.stdout.text).toBe(
+      "Always on: no. Run `nocal agent install` to start it at login.\nRunning: no, nothing answers on http://127.0.0.1:47821.\nPaired: no. Run `nocal agent pair` to pair the web app.\n",
+    );
+  });
+
+  it("checks systemd on Linux, and an AI agent may run it", async () => {
+    const t = setup({ platform: "linux" }, { CLAUDECODE: "1" });
+    t.exec.mockImplementation(async () => ({ code: 1, stdout: "", stderr: "" }));
+    t.fetch.mockImplementation(async () => jsonResponse(200, { companion: "nocal" }));
+    expect(await main(["agent", "status", "--json"], t.runtime)).toBe(0);
+    expect(t.exec.mock.calls).toEqual([["systemctl", ["--user", "is-enabled", "nocal-agent.service"]]]);
+    expect(JSON.parse(t.stdout.text)).toMatchObject({ registered: false, service: "systemd", running: true, version: null });
   });
 });

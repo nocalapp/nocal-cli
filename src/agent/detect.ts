@@ -174,3 +174,11 @@ export async function checkHarness(id: HarnessId, locator: Locator = defaultLoca
 export function detect(locator: Locator = defaultLocator): Promise<LocalHarness[]> {
   return Promise.all(HARNESS_IDS.map((id) => checkHarness(id, locator)));
 }
+
+/**
+ * The CLIs found in `dirs`, by file alone: no `--version` or login check, so
+ * it is quick. `nocal setup` uses it to decide whether to offer the companion.
+ */
+export function installedHarnesses(dirs: readonly string[]): HarnessId[] {
+  return HARNESS_IDS.filter((id) => whichIn(HARNESS_PROGRAMS[id], dirs) !== null);
+}

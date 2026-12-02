@@ -152,6 +152,30 @@ The generated commands need nocal API 4.2.0 or later.
   `install` or `uninstall` (`agent_not_allowed`). Each run is an AI agent's
   run (`NOCAL_AGENT=1`). New error codes `port_in_use` and `install_failed`
   exit 1. Needs nocal API 4.2.0 or later.
+- `nocal agent install` keeps the companion always on in Linux and Windows
+  too. On Linux it writes a systemd user service
+  (`~/.config/systemd/user/nocal-agent.service`, `Restart=on-failure`,
+  `WantedBy=default.target`) and runs `systemctl --user daemon-reload` and
+  `enable --now`. With no systemd user session (containers, WSL1) it fails
+  with `install_failed` and says to run `nocal agent serve`. On Windows it
+  creates a per-user Scheduled Task, `nocal agent`, with no admin: it starts
+  at logon, runs the companion with no window through `wscript.exe`, and
+  starts it again after a failure. `uninstall` removes either one. The
+  `install` and `uninstall` JSON gain `service` (`launchagent`, `systemd`
+  or `scheduled_task`) and `service_file`; `plist` is `null` off macOS.
+  `install` also gains `node_version_manager`, and warns with `!` when the
+  Node.js it stores lives in an nvm, fnm, Volta, asdf or mise folder.
+- `nocal agent status [--port]`: whether the companion starts at login,
+  answers on its port, and has a paired browser. `--json` prints
+  `{"registered","service","service_file","running","url","port","version","paired","pairings"}`.
+- `nocal setup` offers the companion: when Claude Code, Codex or Gemini CLI
+  is on PATH, it asks "Let the nocal web app use Claude Code on this
+  computer?" after the skill question. Enter means yes: it runs `nocal agent
+  install` and pairs. It does not ask when the companion is on, from npx, or
+  with `--no-agent`. Without a terminal, `run` lists `nocal agent install`.
+  `--yes` prints the command and does not set it up; `--agent` always
+  includes the step, and `--yes --agent` sets it up without asking. The
+  setup JSON gains `agent_companion`.
 - `nocal week start [--copy-previous] [--week <date>]`: create your weekly
   note for a week, blank (the default) or copied from your nearest earlier
   weekly note with text. Prints the note plus `week_start`, `template`,

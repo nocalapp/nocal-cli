@@ -1,0 +1,212 @@
+/**
+ * The always-on companion, one way per OS: a LaunchAgent on macOS, a systemd
+ * user service on Linux and a Scheduled Task on Windows. Every outside call
+ * goes through `exec`, so tests pass a fake and never touch launchctl,
+ * systemctl or schtasks.
+ */
+import { access, mkdir, readFile, rm } from "node:fs/promises";
+import { dirname } from "node:path";
+import type { Env } from "../config.js";
+import { writePrivateText } from "../private-file.js";
+import { LAUNCH_AGENT_LABEL, buildPlist, guiDomain, loadLaunchAgent, logPath, plistPath, unloadLaunchAgent, type Exec } from "./launchagent.js";
+import { buildScript, buildTaskXml, listenerPids, scriptPath, taskLogPath, TASK_NAME, taskUser, taskXmlPath, utf16 } from "./schtasks.js";
+import { SYSTEMD_UNIT, buildUnit, systemdLogPath, unitPath } from "./systemd.js";
+
+/** How the companion stays on. Public contract (the `service` field): add values only. */
+export type ServiceKind = "launchagent" | "systemd" | "scheduled_task";
+
+export interface ServiceSpec {
+  /** The full command: node and the CLI's script (or the binary), then `agent serve ...`. */
+  programArguments: readonly string[];
+  /** Environment for the companion, such as PATH and NOCAL_CONFIG_DIR. */
+  env: Readonly<Record<string, string>>;
+}
+
+export interface ServiceDeps {
+  home: string;
+  env: Env;
+  uid: number;
+  exec: Exec;
+  /** True when the nocal companion answers on 127.0.0.1:`port`. Windows uses it before it stops a process. */
+  isCompanion: (port: number) => Promise<boolean>;
+}
+
+export interface Service {
+  kind: ServiceKind;
+  /** The LaunchAgent label, the systemd unit or the task name. */
+  label: string;
+  /** The file that defines the service: the plist, the unit or the task's script. */
+  file: string;
+  log: string;
+  /** Write the files, register the service and start it (or restart it). Throws with a message for the person. */
+  install(spec: ServiceSpec): Promise<void>;
+  /** Stop the service and remove its files. True when it was registered or its file was there. */
+  uninstall(): Promise<boolean>;
+  /** True when the OS knows the service. */
+  registered(): Promise<boolean>;
+}
+
+/** No systemd user session: containers, WSL1 and some minimal systems. Install fails with this. */
+export class NoSystemdError extends Error {}
+
+const exists = (file: string) =>
+  access(file).then(
+    () => true,
+    () => false,
+  );
+
+/** The `--port` the service file passes to `agent serve`, or undefined. */
+export async function installedPort(file: string): Promise<number | undefined> {
+  const bytes = await readFile(file).catch(() => undefined);
+  if (!bytes) return undefined;
+  // The Windows script is UTF-16 with a byte order mark.
+  const text = bytes[0] === 0xff && bytes[1] === 0xfe ? bytes.subarray(2).toString("utf16le") : bytes.toString("utf8");
+  const match = /--port(?:<\/string>\s*<string>|"*\s+"*)(\d{4,5})\b/.exec(text);
+  return match ? Number(match[1]) : undefined;
+}
+
+const why = (r: { code: number; stdout: string; stderr: string }) => (r.stderr || r.stdout).trim() || `exit ${r.code}`;
+
+function launchAgent(d: ServiceDeps): Service {
+  const file = plistPath(d.home);
+  const log = logPath(d.home);
+  return {
+    kind: "launchagent",
+    label: LAUNCH_AGENT_LABEL,
+    file,
+    log,
+    async install(spec) {
+      await mkdir(dirname(log), { recursive: true });
+      await writePrivateText(file, buildPlist({ programArguments: spec.programArguments, logFile: log, env: spec.env }));
+      await loadLaunchAgent(d.exec, d.uid, file);
+    },
+    async uninstall() {
+      const wasLoaded = await unloadLaunchAgent(d.exec, d.uid);
+      const hadFile = await exists(file);
+      await rm(file, { force: true });
+      return wasLoaded || hadFile;
+    },
+    async registered() {
+      return (await d.exec("launchctl", ["print", `${guiDomain(d.uid)}/${LAUNCH_AGENT_LABEL}`])).code === 0;
+    },
+  };
+}
+
+function systemd(d: ServiceDeps): Service {
+  const file = unitPath(d.home, d.env);
+  const log = systemdLogPath(d.home, d.env);
+  const systemctl = (...args: string[]) => d.exec("systemctl", ["--user", ...args]);
+  return {
+    kind: "systemd",
+    label: SYSTEMD_UNIT,
+    file,
+    log,
+    async install(spec) {
+      // Is there a systemd user session to register with?
+      const session = await systemctl("show-environment");
+      if (session.code !== 0) {
+        throw new NoSystemdError(
+          `There is no systemd user session here (${why(session)}), so the companion can't start at login. This is common in containers and WSL1. Run \`nocal agent serve\` instead, and keep that terminal open.`,
+        );
+      }
+      const replacing = await exists(file);
+      const unit = buildUnit({ programArguments: spec.programArguments, logFile: log, env: spec.env });
+      await mkdir(dirname(log), { recursive: true });
+      await writePrivateText(file, unit);
+      for (const args of [["daemon-reload"], ["enable", "--now", SYSTEMD_UNIT], ...(replacing ? [["restart", SYSTEMD_UNIT]] : [])]) {
+        const result = await systemctl(...args);
+        if (result.code !== 0) throw new Error(`systemctl --user ${args.join(" ")} failed: ${why(result)}`);
+      }
+    },
+    async uninstall() {
+      const disabled = (await systemctl("disable", "--now", SYSTEMD_UNIT)).code === 0;
+      const hadFile = await exists(file);
+      await rm(file, { force: true });
+      if (hadFile) await systemctl("daemon-reload");
+      return disabled || hadFile;
+    },
+    async registered() {
+      return (await systemctl("is-enabled", SYSTEMD_UNIT)).code === 0;
+    },
+  };
+}
+
+function scheduledTask(d: ServiceDeps): Service {
+  const file = scriptPath(d.home, d.env);
+  const xmlFile = taskXmlPath(d.home, d.env);
+  const log = taskLogPath(d.home, d.env);
+  const schtasks = (...args: string[]) => d.exec("schtasks", args);
+
+  /**
+   * End the task, then stop the companion it started. Ending the task stops
+   * wscript, not the program it runs, so find the process on the port and
+   * stop it, but only when the nocal companion answers there.
+   */
+  async function stop(): Promise<void> {
+    const port = await installedPort(file);
+    await schtasks("/End", "/TN", TASK_NAME);
+    if (port === undefined || !(await d.isCompanion(port))) return;
+    const netstat = await d.exec("netstat", ["-ano", "-p", "TCP"]);
+    for (const pid of listenerPids(netstat.stdout, port)) await d.exec("taskkill", ["/PID", String(pid), "/T", "/F"]);
+  }
+
+  return {
+    kind: "scheduled_task",
+    label: TASK_NAME,
+    file,
+    log,
+    async install(spec) {
+      const user = taskUser(d.env);
+      const script = buildScript({ programArguments: spec.programArguments, logFile: log, env: spec.env });
+      const task = buildTaskXml({ user, script: file });
+      if (await exists(file)) await stop();
+      await writePrivateText(file, utf16(script));
+      await writePrivateText(xmlFile, utf16(task));
+      const created = await schtasks("/Create", "/XML", xmlFile, "/TN", TASK_NAME, "/F");
+      if (created.code !== 0) throw new Error(`schtasks /Create failed: ${why(created)}`);
+      const started = await schtasks("/Run", "/TN", TASK_NAME);
+      if (started.code !== 0) throw new Error(`schtasks /Run failed: ${why(started)}`);
+    },
+    async uninstall() {
+      const hadFile = await exists(file);
+      await stop();
+      const deleted = (await schtasks("/Delete", "/TN", TASK_NAME, "/F")).code === 0;
+      await rm(file, { force: true });
+      await rm(xmlFile, { force: true });
+      return deleted || hadFile;
+    },
+    async registered() {
+      return (await schtasks("/Query", "/TN", TASK_NAME)).code === 0;
+    },
+  };
+}
+
+/** The always-on service for this OS, or null where nocal has none. */
+export function serviceFor(platform: NodeJS.Platform, deps: ServiceDeps): Service | null {
+  if (platform === "darwin") return launchAgent(deps);
+  if (platform === "linux") return systemd(deps);
+  if (platform === "win32") return scheduledTask(deps);
+  return null;
+}
+
+/** Names for people. */
+export const SERVICE_NAMES: Readonly<Record<ServiceKind, string>> = {
+  launchagent: "LaunchAgent",
+  systemd: "systemd user service",
+  scheduled_task: "Scheduled Task",
+};
+
+/**
+ * The Node version manager that owns `path`, or null. A service that runs a
+ * Node from one of these breaks when the person switches or removes that
+ * Node version.
+ */
+export function nodeVersionManager(path: string): string | null {
+  const p = path.replace(/\\/g, "/");
+  if (/\/\.nvm\/versions\/|\/nvm\/v\d/i.test(p)) return "nvm";
+  if (/\/fnm\/node-versions\/|fnm_multishells|\/\.fnm\//i.test(p)) return "fnm";
+  if (/\/\.volta\/tools\//i.test(p)) return "Volta";
+  if (/\/\.asdf\/installs\//i.test(p)) return "asdf";
+  if (/\/mise\/installs\//i.test(p)) return "mise";
+  return null;
+}

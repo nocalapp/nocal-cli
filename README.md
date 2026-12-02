@@ -84,7 +84,7 @@ For an npm install, run `npm uninstall -g @nocal/cli`.
 nocal setup
 ```
 
-At a terminal, setup asks up to five questions. Press Enter to skip one.
+At a terminal, setup asks up to six questions. Press Enter to skip one.
 Each answer is saved at once.
 
 1. **Sign in.** It runs the browser login (`nocal login`), or says you are
@@ -104,10 +104,20 @@ Each answer is saved at once.
    longer matches its hash, you edited it: setup says your edits will be
    replaced before it asks. A linked folder is left as it is. Skills for
    Codex and Gemini CLI come later.
+4. **The web app's agent.** When Claude Code, Codex or Gemini CLI is on
+   your PATH, setup asks "Let the nocal web app use Claude Code on this
+   computer?" (with the CLIs it found). Enter means yes: it runs the same
+   steps as `nocal agent install`, so the agent companion starts at login,
+   then it opens nocal in your browser to pair it (see "Local agent for the
+   web app"). Setup does not ask when the companion is on already, or when
+   it runs from npx.
 
 Without a terminal (a pipe, CI, `--json`, or an AI agent's run), setup asks
 nothing. It prints the commands to run instead, and `--json` prints
-`{"asked":false,"run":[...],"signed_in","completions","skill","installed"}`.
+`{"asked":false,"run":[...],"signed_in","completions","skill","installed","agent_companion"}`.
+When a coding-agent CLI is installed, `run` lists `nocal agent install`
+(not in an AI agent's run). `agent_companion` is true when this run set up
+the companion.
 From npx, `run` starts with `npm install -g @nocal/cli@<version>`, and
 `--yes` runs that install too. `installed` is true when this run installed
 nocal with npm.
@@ -117,6 +127,12 @@ nocal with npm.
 | `--yes` | Do every step without asking. It never edits an rc file: it prints the line to add. It leaves a skill you edited, and with `CI` set it does not sign in. An AI agent may not use it (`agent_not_allowed`). |
 | `--no-completions` | Skip tab completion. |
 | `--no-skill` | Skip the Claude Code skill. |
+| `--no-agent` | Skip the agent companion question. |
+| `--agent` | Always include the agent companion step, even when no coding-agent CLI is found. With `--yes`, set it up without asking. An installer that opts in to the companion runs `nocal setup --agent`. |
+
+`--yes` alone does not set up the agent companion, because it opens a
+listener on `127.0.0.1`: it prints `nocal agent install` instead. Pass
+`--yes --agent` to opt in.
 
 ### Update
 
@@ -866,25 +882,54 @@ for it; nocal's cloud AI is not used. A browser cannot start programs, so
 `nocal agent` runs a small companion server on `127.0.0.1` that the web app
 talks to. It needs nocal API 4.2.0 or later.
 
-Set it up once on a Mac:
+Set it up once (`nocal setup` offers it too):
 
 ```sh
 nocal agent install
 ```
 
-This writes a LaunchAgent (`~/Library/LaunchAgents/app.nocal.agent.plist`)
-that starts the companion at login and keeps it running, with its log in
-`~/Library/Logs/nocal-agent.log`. Then it opens nocal in your browser to pair
-it. In nocal, Settings, Agent engine shows "Connected".
+This makes the companion start at login and keeps it running (see "Always
+on" below). Then it opens nocal in your browser to pair it. In nocal,
+Settings, Agent engine shows "Connected". Check it any time:
 
-`install` passes `--profile` and `--api-url` on to the LaunchAgent, so the
+```sh
+nocal agent status
+```
+
+`install` passes `--profile` and `--api-url` on to the service, so the
 companion uses the same profile's settings (such as its `api_url`). There is
-one LaunchAgent: a second `install` replaces the first.
+one service: a second `install` replaces the first. `install` refuses to run
+from npx, pnpm dlx, yarn dlx or bunx, because that cache can be deleted.
+
+### Always on
+
+| System | What `install` sets up | Log |
+| --- | --- | --- |
+| macOS | A LaunchAgent, `~/Library/LaunchAgents/app.nocal.agent.plist`. It starts at login (`RunAtLoad`), and launchd starts it again if it stops (`KeepAlive`). | `~/Library/Logs/nocal-agent.log` |
+| Linux | A systemd user service, `~/.config/systemd/user/nocal-agent.service` (`$XDG_CONFIG_HOME` if set). It starts when you log in (`WantedBy=default.target`), and systemd starts it again if it fails (`Restart=on-failure`). `install` runs `systemctl --user daemon-reload` and `systemctl --user enable --now nocal-agent.service`. | `~/.local/state/nocal/nocal-agent.log` (`$XDG_STATE_HOME` if set) |
+| Windows | A Scheduled Task for your account only, named `nocal agent`, with your normal rights (no admin). It starts at logon and runs `%LOCALAPPDATA%\nocal\nocal-agent.vbs` with `wscript.exe`, so no window shows. The script starts the companion again 10 seconds after it fails. `install` creates the task with `schtasks /Create /XML` and starts it at once. | `%LOCALAPPDATA%\nocal\nocal-agent.log` |
+
+Notes:
+
+- Linux needs a systemd user session. In a container or WSL1 there is none:
+  `install` fails with `install_failed`. Run `nocal agent serve` instead and
+  keep that terminal open.
+- On Linux the service runs while you are logged in. To keep it on when you
+  are logged out (a server, say), run `loginctl enable-linger` once
+  yourself. `install` does not.
+- The service runs the `nocal` it was installed from. The one-file binary
+  from the install script stays at the same path. An npm install runs your
+  current Node.js; when that Node.js lives in a version manager's folder
+  (nvm, fnm, Volta, asdf or mise), `install` warns you: switching or
+  removing that Node version can stop the service from starting. Install
+  the binary, or run `nocal agent install` again after you switch.
+- `nocal agent uninstall` stops the service and removes its files.
 
 | Command | What it does |
 | --- | --- |
-| `nocal agent install` | Keep the companion always on (macOS LaunchAgent) and pair the web app. On other systems it runs `serve` in the terminal. An AI agent may not run it. |
-| `nocal agent uninstall` | Stop the companion, remove its LaunchAgent (macOS) and unpair every browser. `--keep-pairing` keeps the pairings. An AI agent may not run it. |
+| `nocal agent install` | Keep the companion always on (a LaunchAgent on macOS, a systemd user service on Linux, a Scheduled Task on Windows) and pair the web app. On other systems it runs `serve` in the terminal. An AI agent may not run it. |
+| `nocal agent uninstall` | Stop the companion, remove its service and unpair every browser. `--keep-pairing` keeps the pairings. An AI agent may not run it. |
+| `nocal agent status` | Show whether the companion starts at login, whether it answers on its port, and whether a browser is paired. `--port` checks another port; by default it reads the installed port. |
 | `nocal agent serve` | Run the companion in this terminal until Ctrl-C. On the first start it opens the pair link. |
 | `nocal agent pair` | Make a new one-time pair link, for example for another browser. |
 | `nocal agent unpair` | Unpair every browser and drop any open pair code. |
@@ -1043,7 +1088,7 @@ Scripts and agents can rely on this:
    | `agent_not_allowed` | 2 | An AI agent ran `nocal update`, `nocal setup --yes`, `nocal agent install` or `nocal agent uninstall`. Only the user runs those. Nothing was changed. |
    | `update_failed` | 1 | `nocal update` could not check or put the new nocal in place: no build for this computer, a checksum that does not match, a new build that did not run, a source checkout, or a `nocal` that is a symlink or can't be written. Nothing was changed. |
    | `port_in_use` | 1 | `nocal agent serve` or `install`: another program has the port. Pass `--port`. |
-   | `install_failed` | 1 | `nocal agent install` could not set up the LaunchAgent, or nocal runs from the npx cache. |
+   | `install_failed` | 1 | `nocal agent install` could not set up the service (launchctl, systemctl or schtasks failed, or Linux has no systemd user session), or nocal runs from the npx cache. |
    | `error` | 1 | An unexpected error. |
 
    The `message` comes from the API's error body. The CLI reads both of the
@@ -1079,7 +1124,7 @@ Scripts and agents can rely on this:
 | `nocal config list` | `{"profile","values":{"api_url","output","org","timeout"}}` (a key that is not set is `null`) |
 | `nocal config get`, `set`, `unset` | `{"profile","key","value"}` (`value` is `null` when not set, and always after `unset`) |
 | `nocal completion` | A shell script, not JSON. |
-| `nocal setup` | `{"asked","run":[...],"signed_in","completions","skill","installed"}` (`completions` and `skill` are the paths this run wrote, or `null`; `installed` is true when this run installed nocal with npm, from npx) |
+| `nocal setup` | `{"asked","run":[...],"signed_in","completions","skill","installed","agent_companion"}` (`completions` and `skill` are the paths this run wrote, or `null`; `installed` is true when this run installed nocal with npm, from npx; `agent_companion` is true when this run set up the agent companion) |
 | `nocal update` | `{"version","was","updated","method"}` (`method` is `binary` or `npm`) |
 | `nocal notes list` | `{"items":[note],"next"}` |
 | `nocal notes get` | `note` plus `"content_markdown"` |
@@ -1109,8 +1154,9 @@ Scripts and agents can rely on this:
 | `nocal proposals list` | `{"items":[proposal],"next":null,"truncated"}` (`truncated` is `true` when the API returned its cap of 50) |
 | `nocal proposals get` | `proposal` |
 | `nocal agent serve` | `{"url","port","allowed_origins","pair_url"}`, printed once when it listens (`pair_url` may be `null`) |
-| `nocal agent install` | `{"installed","label","plist","log","port","running","pair_url"}` (on macOS; elsewhere the `serve` output) |
-| `nocal agent uninstall` | `{"uninstalled","plist","pairings_removed"}` |
+| `nocal agent install` | `{"installed","label","plist","log","port","running","pair_url","service","service_file","node_version_manager"}`. `service` is `launchagent`, `systemd` or `scheduled_task`; `plist` is `null` off macOS; `node_version_manager` is `nvm`, `fnm`, `Volta`, `asdf`, `mise` or `null`. On a system with no service, the `serve` output. |
+| `nocal agent uninstall` | `{"uninstalled","plist","pairings_removed","service","service_file"}` |
+| `nocal agent status` | `{"registered","service","service_file","running","url","port","version","paired","pairings"}` (`service`, `service_file` and `version` may be `null`) |
 | `nocal agent unpair` | `{"pairings_removed"}` |
 | `nocal agent pair` | `{"pair_url","expires_at"}` |
 

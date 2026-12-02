@@ -3,8 +3,10 @@ import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpat
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Command } from "commander";
+import { extraDirs, installedHarnesses } from "../agent/detect.js";
+import { HARNESS_NAMES, type HarnessId } from "../agent/types.js";
 import { agentRun } from "../agent-run.js";
-import { nodeHost, type CommandContext, type Host } from "../context.js";
+import { agentRuntime, nodeHost, type CommandContext, type GlobalOptions, type Host } from "../context.js";
 import type { Env } from "../config.js";
 import { stripControl } from "../errors.js";
 import { SKILL_FILES } from "../skill-files.js";
@@ -12,6 +14,7 @@ import { Pen } from "../style.js";
 import { agentNotAllowed, dirOnPath, installMethod, npmGlobalBin, npmInstall } from "../update.js";
 import { VERSION } from "../version.js";
 import { completionScript, type Shell } from "./completion.js";
+import { companionRegistered, companionService, installCompanion, type CompanionInstalled } from "./agent.js";
 import { browserLogin, type LoginOutput } from "./login.js";
 import type { CommandModule } from "./types.js";
 
@@ -29,6 +32,8 @@ export interface SetupOutput {
   skill: string | null;
   /** True when this run installed nocal with npm (setup ran from npx). */
   installed: boolean;
+  /** True when this run set up the always-on agent companion (`nocal agent install`). */
+  agent_companion: boolean;
 }
 
 /** The commands that end the setup. */
@@ -40,6 +45,59 @@ const WITH_TOKEN = "nocal login --with-token < token.txt";
 export interface SetupDeps {
   /** The browser login. Default: the one `nocal login` runs. */
   login: (ctx: CommandContext) => Promise<LoginOutput>;
+  /** The coding-agent CLIs on PATH. Default: a quick file check (`installedHarnesses`). */
+  harnesses: (env: Env, host: Host) => Promise<HarnessId[]>;
+}
+
+const AGENT_INSTALL = "nocal agent install";
+
+/** The CLIs on PATH and in the usual install folders. */
+async function harnessesOnPath(env: Env, host: Host): Promise<HarnessId[]> {
+  const dirs = (env.PATH ?? "").split(host.platform === "win32" ? ";" : ":").filter(Boolean);
+  return installedHarnesses([...dirs, ...extraDirs(host.home)]);
+}
+
+/** "Claude Code", "Claude Code and Codex", "Claude Code, Codex and Gemini CLI". */
+export function harnessNames(ids: readonly HarnessId[], joiner = "and"): string {
+  const names = ids.map((id) => HARNESS_NAMES[id]);
+  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} ${joiner} ${names[names.length - 1]}`;
+}
+
+/** What setup does about the agent companion. */
+interface CompanionPlan {
+  /** Offer it: a CLI is on PATH, or `--agent`. */
+  offer: boolean;
+  /** It starts at login already. */
+  on: boolean;
+  /** The question's subject: the CLIs found, or all three. */
+  names: string;
+}
+
+async function companionPlan(ctx: CommandContext, host: Host, options: SetupOptions, fromNpx: boolean, deps: SetupDeps): Promise<CompanionPlan> {
+  const none: CompanionPlan = { offer: false, on: false, names: "" };
+  // An npx run can't install it: its cache can be deleted.
+  if (options.agent === false || fromNpx) return none;
+  const agent = agentRuntime(ctx.runtime.agent);
+  if (!companionService(ctx, agent, host)) return none;
+  const found = await deps.harnesses(ctx.runtime.env, host);
+  if (found.length === 0 && options.agent !== true) return none;
+  const on = await companionRegistered(ctx, agent, host);
+  return { offer: true, on, names: found.length ? harnessNames(found) : harnessNames(["claude_code", "codex", "gemini_cli"], "or") };
+}
+
+/** `nocal agent install`, as setup runs it. Throws a CliError when it fails. */
+function setUpCompanion(program: Command, ctx: CommandContext, host: Host): Promise<CompanionInstalled> {
+  const agent = agentRuntime(ctx.runtime.agent);
+  const service = companionService(ctx, agent, host)!;
+  return installCompanion(ctx, { open: false }, agent, host, service, program.opts<GlobalOptions>());
+}
+
+interface SetupOptions {
+  yes?: boolean;
+  completions: boolean;
+  skill: boolean;
+  /** `--agent` (true), `--no-agent` (false) or neither. */
+  agent?: boolean;
 }
 
 /** The person at the terminal: questions go out, typed lines come back. */
@@ -316,10 +374,13 @@ async function signedInAs(ctx: CommandContext): Promise<string | null | undefine
   }
 }
 
-const NUMBERS = ["No questions", "One question", "Two questions", "Three questions", "Four questions", "Five questions"];
+const NUMBERS = ["No questions", "One question", "Two questions", "Three questions", "Four questions", "Five questions", "Six questions"];
 
-export function makeSetupCommand(deps: Partial<SetupDeps> = {}): CommandModule {
-  const login = deps.login ?? ((ctx: CommandContext) => browserLogin(ctx, true));
+export function makeSetupCommand(partial: Partial<SetupDeps> = {}): CommandModule {
+  const deps: SetupDeps = {
+    login: partial.login ?? ((ctx: CommandContext) => browserLogin(ctx, true)),
+    harnesses: partial.harnesses ?? harnessesOnPath,
+  };
   return (program, ctx) => {
     program
       .command("setup")
@@ -327,10 +388,12 @@ export function makeSetupCommand(deps: Partial<SetupDeps> = {}): CommandModule {
       .option("--yes", "Do every step without asking (never edits a shell rc file)")
       .option("--no-completions", "Skip tab completion")
       .option("--no-skill", "Skip the Claude Code skill")
+      .option("--agent", "Always set up the agent companion for the nocal web app, even with --yes")
+      .option("--no-agent", "Skip the agent companion")
       .addHelpText(
         "after",
         `
-At a terminal, setup asks up to five questions. Press Enter to skip one.
+At a terminal, setup asks up to six questions. Press Enter to skip one.
 Each answer is saved at once.
 
   1. Sign in with your browser (nocal login).
@@ -338,26 +401,26 @@ Each answer is saved at once.
   3. Add the line that loads it to your shell's rc file (zsh and bash).
   4. Copy the nocal agent skill to ~/.claude/skills/nocal for Claude Code.
      If you edited the skill, setup says so: your edits will be replaced.
+  5. When Claude Code, Codex or Gemini CLI is installed: let the nocal web
+     app use it (nocal agent install, then pair). Enter means yes.
 
 Without a terminal it asks nothing: it prints the commands to run instead.
 --yes does every step without asking, but never edits an rc file: it
 prints the line to add. It leaves a skill you edited, and with CI set it
-does not sign in. An AI agent may not run setup --yes.`,
+does not sign in. It does not set up the agent companion, which listens
+on 127.0.0.1, unless you also pass --agent. An AI agent may not run
+setup --yes.`,
       )
-      .action(async (options: { yes?: boolean; completions: boolean; skill: boolean }) => {
-        await runSetup(program, ctx, options, login);
+      .action(async (options: SetupOptions) => {
+        await runSetup(program, ctx, options, deps);
       });
   };
 }
 
 export const setupCommand = makeSetupCommand();
 
-async function runSetup(
-  program: Command,
-  ctx: CommandContext,
-  options: { yes?: boolean; completions: boolean; skill: boolean },
-  login: SetupDeps["login"],
-): Promise<void> {
+async function runSetup(program: Command, ctx: CommandContext, options: SetupOptions, deps: SetupDeps): Promise<void> {
+  const login = deps.login;
   const { runtime } = ctx;
   const out = ctx.output();
   const json = out.mode === "json";
@@ -366,10 +429,12 @@ async function runSetup(
   const browser = browserLikely(env, host.platform);
   const plan = options.completions ? completionPlan(env, host.home, host.platform) : undefined;
   const dir = skillDir(env, host.home);
-  const result: SetupOutput = { asked: false, run: [], signed_in: false, completions: null, skill: null, installed: false };
+  const result: SetupOutput = { asked: false, run: [], signed_in: false, completions: null, skill: null, installed: false, agent_companion: false };
   let who = await signedInAs(ctx);
   // From npx, nocal is not installed yet: the first step installs it.
   const fromNpx = installMethod(host) === "npx";
+  // An AI agent never sets up the companion, so don't look.
+  const companion = agentRun(env) ? { offer: false, on: false, names: "" } : await companionPlan(ctx, host, options, fromNpx, deps);
 
   if (!options.yes && !canAsk(ctx, json)) {
     // No person to ask: say what to run instead.
@@ -377,6 +442,7 @@ async function runSetup(
     if (fromNpx) result.run.push(npmInstall());
     if (!result.signed_in) result.run.push(browser ? "nocal login" : WITH_TOKEN);
     if (options.completions || options.skill) result.run.push("nocal setup --yes");
+    if (companion.offer && !companion.on) result.run.push(AGENT_INSTALL);
     out.result(result, (r) =>
       [
         "Setup asks questions, so it needs a terminal. Here, run these:",
@@ -387,7 +453,9 @@ async function runSetup(
             ? "  nocal login              # sign in with your browser"
             : c === WITH_TOKEN
               ? `  ${WITH_TOKEN}   # sign in with a token, with no browser`
-              : "  nocal setup --yes        # tab completion and the Claude Code skill, no questions",
+              : c === AGENT_INSTALL
+                ? `  ${AGENT_INSTALL}      # let the nocal web app use ${companion.names} on this computer`
+                : "  nocal setup --yes        # tab completion and the Claude Code skill, no questions",
         ),
       ].join("\n"),
     );
@@ -447,6 +515,22 @@ async function runSetup(
         notes.push("Claude Code is not set up here (no ~/.claude). Skipped the skill.");
       }
     }
+    if (companion.offer && !companion.on) {
+      if (options.agent) {
+        try {
+          const done = await setUpCompanion(program, ctx, host);
+          result.agent_companion = true;
+          if (done.warning) notes.push(done.warning);
+          if (!(browser && (await runtime.openBrowser(done.pairUrl)))) {
+            notes.push(`Open this link in your browser to pair nocal (it works once, for 10 minutes): ${done.pairUrl}`);
+          }
+        } catch (err) {
+          notes.push(`Did not set up the agent companion: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      } else {
+        notes.push(`To let the nocal web app use ${companion.names} on this computer, run: ${AGENT_INSTALL}`);
+      }
+    }
     result.signed_in = who !== undefined;
     for (const note of notes) out.note(note);
     const pen = Pen.for(runtime.stdout, env);
@@ -456,6 +540,7 @@ async function runSetup(
         r.signed_in ? pen.ok("Signed in.") : pen.caution("Not signed in."),
         ...(r.completions ? [pen.ok(`Wrote ${tilde(r.completions, host.home)}.`)] : []),
         ...(r.skill ? [pen.ok(`Installed the nocal skill in ${tilde(r.skill, host.home)}.`)] : []),
+        ...(r.agent_companion ? [pen.ok("The nocal agent companion is on. It starts at login.")] : []),
       ].join("\n"),
     );
     return;
@@ -465,7 +550,7 @@ async function runSetup(
   const pen = Pen.for(runtime.stdout, env);
   const person = terminalAsk(runtime.stdin, runtime.stdout, pen);
   try {
-    await questions(program, ctx, { person, pen, host, plan, dir, browser, who, fromNpx, wantSkill: options.skill, wantCompletions: options.completions, login });
+    await questions(program, ctx, { person, pen, host, plan, dir, browser, who, fromNpx, wantSkill: options.skill, wantCompletions: options.completions, login, companion });
   } finally {
     person.close();
   }
@@ -486,6 +571,7 @@ async function questions(
     wantSkill: boolean;
     wantCompletions: boolean;
     login: SetupDeps["login"];
+    companion: CompanionPlan;
   },
 ): Promise<void> {
   const { person, pen, host, dir } = s;
@@ -500,7 +586,8 @@ async function questions(
     (s.who === undefined && s.browser ? 1 : 0) +
     (plan && !completionCurrent ? 1 : 0) +
     (rcNeeded ? 1 : 0) +
-    (state === "missing" || state === "old" || state === "modified" ? 1 : 0);
+    (state === "missing" || state === "old" || state === "modified" ? 1 : 0) +
+    (s.companion.offer && !s.companion.on ? 1 : 0);
   person.tell(pen.title("Set up nocal", count ? `${NUMBERS[count]}. Press Enter to skip one.` : "Nothing to ask: you are set up."));
   let more = true;
   let installed = !s.fromNpx;
@@ -617,6 +704,38 @@ async function questions(
       }
     }
     if (more) person.tell(pen.note("Skills for Codex and Gemini CLI come later."));
+  }
+
+  // 4. The agent companion, for the nocal web app.
+  if (more && s.companion.offer) {
+    if (s.companion.on) {
+      person.tell(pen.ok("The nocal agent companion is on. See: nocal agent status"));
+    } else {
+      const yes = await askYes(
+        person,
+        `Let the nocal web app use ${s.companion.names} on this computer?`,
+        "Starts the nocal agent companion at login (127.0.0.1 only), then pairs your browser. Press Enter for yes, or type n to skip.",
+        "yes",
+      );
+      if (yes === null) more = false;
+      else if (yes) {
+        try {
+          const done = await setUpCompanion(program, ctx, host);
+          person.tell(pen.ok("The nocal agent companion is on. It starts at login."));
+          if (done.warning) person.tell(pen.caution(done.warning));
+          if (s.browser && (await ctx.runtime.openBrowser(done.pairUrl))) {
+            person.tell(pen.note("Opened nocal in your browser to pair it."));
+          } else {
+            person.tell(pen.note("Open this link in your browser to pair nocal (it works once, for 10 minutes):"));
+            person.tell(`  ${done.pairUrl}`);
+          }
+        } catch (err) {
+          person.tell(pen.fail(err instanceof Error ? stripControl(err.message) : String(err)));
+        }
+      } else {
+        person.tell(pen.note(`Set it up later with: ${AGENT_INSTALL}`));
+      }
+    }
   }
 
   person.tell(`\n${pen.bold("Try it")}`);

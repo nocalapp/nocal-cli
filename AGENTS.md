@@ -147,8 +147,8 @@ The loopback login tests talk to a local server on 127.0.0.1 only.
 | `src/commands/team.ts` | `team list` (read only), with `--org` advice on `organization_required`. |
 | `src/commands/needs-you.ts` | `needs-you list` and `needs-you dismiss`. |
 | `src/commands/proposals.ts` | `proposals list` and `proposals get` (read only; never approve or reject). |
-| `src/commands/agent.ts` | `agent serve`, `install`, `uninstall`, `pair` and `unpair`: the local agent companion and its macOS LaunchAgent. |
-| `src/agent/` | The companion: HTTP server and its checks (`server.ts`, `origins.ts`), pairing (`pairing.ts`), the per-CLI flags and stream parsers (`claude.ts`, `codex.ts`, `gemini.ts`, picked in `harness.ts`), detection (`detect.ts`), the run process (`runner.ts`) and the LaunchAgent plist (`launchagent.ts`). |
+| `src/commands/agent.ts` | `agent serve`, `install`, `uninstall`, `status`, `pair` and `unpair`: the local agent companion and its always-on service. `installCompanion()` is shared with `nocal setup`. |
+| `src/agent/` | The companion: HTTP server and its checks (`server.ts`, `origins.ts`), pairing (`pairing.ts`), the per-CLI flags and stream parsers (`claude.ts`, `codex.ts`, `gemini.ts`, picked in `harness.ts`), detection (`detect.ts`), the run process (`runner.ts`), and the always-on service per OS (`service.ts`): the macOS LaunchAgent (`launchagent.ts`), the systemd user unit (`systemd.ts`) and the Windows Scheduled Task (`schtasks.ts`). Every outside call goes through `AgentRuntime.exec`, so tests fake it. |
 | `src/request.ts` | The typed request helper, keyed on the generated `paths` type. |
 | `src/paging.ts` | `--limit` and `--cursor`, the versioned cursor token, and the `{items, next}` list shape. |
 | `src/dates.ts` | Parses `--from` and `--to` (dates are local days), and one-day flags such as `--week`. |
@@ -162,7 +162,7 @@ The loopback login tests talk to a local server on 127.0.0.1 only.
 | `src/output.ts` | JSON or text output, and errors on stderr. |
 | `src/errors.ts` | Exit codes, error codes, `CliError`, `SilentExit`, the `conflict` error, and the terminal text cleaners. |
 | `src/version.ts` | The CLI version and User-Agent. |
-| `src/commands/setup.ts` | `setup`: sign in, tab completion and the Claude Code skill, as questions at a terminal; the commands to run without one. |
+| `src/commands/setup.ts` | `setup`: sign in, tab completion, the Claude Code skill and the agent companion, as questions at a terminal; the commands to run without one. |
 | `src/commands/update.ts` | `update`: replace the one-file binary (checksum, then a `--version` run, then a rename), or update an npm install with npm. |
 | `src/update.ts` | The update helpers and the update notice (every 4 hours, in the background; `update-check.json`). |
 | `src/style.ts` | `Pen`: the marks (`✓`, `!`, `✗`, `›`, `$`) and colours for setup, update and the notice. Colour only at a terminal, off with NO_COLOR or TERM=dumb. |
