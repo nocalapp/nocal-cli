@@ -23,7 +23,7 @@ export const HARNESS_NAMES: Readonly<Record<HarnessId, string>> = {
 export const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,63}$/;
 
 /**
- * The model aliases each CLI offers, for `nocal ask --agents`. Any name that
+ * The model aliases each CLI offers, for `nocal agent engines`. Any name that
  * fits `MODEL_RE` is passed on, so a full model id works too.
  */
 export const MODEL_ALIASES: Readonly<Record<HarnessId, readonly string[]>> = {

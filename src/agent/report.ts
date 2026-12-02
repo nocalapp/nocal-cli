@@ -35,8 +35,14 @@ export function finishFor(event: Extract<LocalAgentEvent, { type: "done" }>, mod
 
 /** The most texts one report may carry (the API's limit). */
 export const MAX_TEXTS_PER_REPORT = 20;
-/** How long `flush` waits for the last reports once the run ended. */
-export const FLUSH_MS = 5_000;
+/** The longest one report may take. Reports are small; a hung API must not hold the CLI. */
+export const REPORT_TIMEOUT_MS = 10_000;
+/**
+ * How long `flush` waits for the last reports once the run ended: longer
+ * than one report's timeout, so a slow but working API still gets the
+ * finish. A second Ctrl-C stops the wait at once.
+ */
+export const FLUSH_MS = REPORT_TIMEOUT_MS + 2_000;
 
 /**
  * Sends reports in order, one at a time. Calls `stop` when the API says the

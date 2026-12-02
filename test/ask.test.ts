@@ -57,11 +57,16 @@ interface Setup {
   interrupt?: boolean;
   /** Close stdout's reader this many ms after the run starts. */
   brokenPipe?: number;
+  /** Close stdout's reader at the first write to stdout. */
+  pipeBreaksOnWrite?: boolean;
+  /** Call the interrupt every this many ms (Ctrl-C again and again). */
+  interruptEvery?: number;
 }
 
 function run(argv: string[], handler: FetchHandler, setup: Setup = {}) {
   const fetch = mockFetch(handler);
   const checked: HarnessId[] = [];
+  let breakPipe: (() => void) | null = null;
   const agent: Partial<AgentRuntime> = {
     checkHarness: async (id) => {
       checked.push(id);
@@ -70,11 +75,18 @@ function run(argv: string[], handler: FetchHandler, setup: Setup = {}) {
     locateHarness: async () => ({ ok: true, program: process.execPath, args: [FAKE], pathEnv: process.env.PATH ?? "" }),
     onInterrupt: (stop) => {
       if (setup.interrupt) setTimeout(stop, 50);
+      if (setup.interruptEvery) {
+        const timer = setInterval(stop, setup.interruptEvery);
+        return () => clearInterval(timer);
+      }
       return () => undefined;
     },
     onBrokenPipe: (stop) => {
       if (setup.brokenPipe !== undefined) setTimeout(stop, setup.brokenPipe);
-      return () => undefined;
+      breakPipe = stop;
+      return () => {
+        breakPipe = null;
+      };
     },
   };
   const env = fakeRuntime({
@@ -83,6 +95,14 @@ function run(argv: string[], handler: FetchHandler, setup: Setup = {}) {
     tty: setup.tty ?? false,
     agent,
   });
+  if (setup.pipeBreaksOnWrite) {
+    const write = env.stdout.write.bind(env.stdout);
+    env.stdout.write = (chunk: string) => {
+      write(chunk);
+      breakPipe?.();
+      return true;
+    };
+  }
   return { ...env, fetch, checked, code: main(argv, env.runtime) };
 }
 
@@ -424,6 +444,55 @@ describe("nocal ask", () => {
     expect(await r.code).toBe(0);
     expect(r.stderr.text).toBe("");
     expect(a.reports.at(-1)?.body).toMatchObject({ finish: { status: "cancelled" } });
+  });
+
+  it("a second Ctrl-C while the last report hangs exits at once", async () => {
+    vi.stubEnv("FAKE_CLAUDE_MODE", "hang");
+    const t0 = Date.now();
+    const r = run(["ask", "--json", "hi"], (url) => {
+      if (url.pathname === "/agent/runs/local/") return jsonResponse(201, started());
+      return new Promise<Response>(() => undefined);
+    }, { interruptEvery: 100 });
+    expect(await r.code).toBe(1);
+    expect(JSON.parse(r.stderr.text).error.code).toBe("run_cancelled");
+    // The flush would wait 12 s without the second Ctrl-C.
+    expect(Date.now() - t0).toBeLessThan(6_000);
+  });
+
+  it("prints nothing more after stdout's reader goes away", async () => {
+    const r = run(["ask", "hi"], api().handler, { pipeBreaksOnWrite: true, tty: true });
+    expect(await r.code).toBe(0);
+    expect(r.stdout.text).toBe("First.\n");
+  });
+
+  it("the 401 check never refreshes a saved login", async () => {
+    const calls: URL[] = [];
+    const fetch = mockFetch((url) => {
+      calls.push(url);
+      if (url.pathname === "/agent/runs/local/") return jsonResponse(401, { detail: "Invalid token." });
+      if (url.pathname === "/agent/runs/") return jsonResponse(200, { runs: [], has_more: false });
+      return jsonResponse(200, { access_token: "new", refresh_token: "r2", expires_in: 3600 });
+    });
+    const env = fakeRuntime({
+      env: { NOCAL_CONFIG_DIR: configDir },
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      agent: {
+        checkHarness: async (id) => harness(id),
+        locateHarness: async () => ({ ok: true, program: process.execPath, args: [FAKE], pathEnv: "" }),
+        onInterrupt: () => () => undefined,
+      },
+    });
+    await env.store.set("https://api.nocal.app", {
+      access_token: "a",
+      token_type: "Bearer",
+      refresh_token: "r",
+      expires_at: 9_999_999_999_999,
+      scope: "agent:run",
+      auth_url: "https://auth.nocal.app",
+    } as never);
+    expect(await main(["ask", "--json", "hi"], env.runtime)).toBe(4);
+    expect(calls.map((u) => u.pathname)).toEqual(["/agent/runs/local/", "/agent/runs/", "/agent/runs/local/"]);
+    expect(calls.every((u) => u.hostname === "api.nocal.app")).toBe(true);
   });
 
   describe("inside an agent", () => {

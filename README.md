@@ -743,7 +743,7 @@ Notes:
 - Ctrl-C, closing the terminal, or closing stdout's reader (such as
   `| head -1`) stops the engine and marks the run cancelled. A second
   Ctrl-C while the last report goes out stops waiting for it. The CLI waits
-  at most 5 seconds for the last reports.
+  at most 12 seconds for the last reports.
 - `nocal ask` needs the `agent:run` scope. A login saved before the API
   added it gets `insufficient_scope`: run `nocal login` once.
 - A person or a coding agent, such as Claude Code, may run `nocal ask`. A

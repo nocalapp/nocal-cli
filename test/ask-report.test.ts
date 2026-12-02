@@ -102,6 +102,8 @@ describe("RunReporter", () => {
     expect(bodies).toEqual([{}]);
     release();
     await r.flush();
+    // Without the in-flight check, the beats queued during the hang go out now.
+    expect(bodies).toEqual([{}]);
   });
 
   it("flush gives up after its deadline, and at once when abandoned", async () => {
@@ -143,9 +145,72 @@ describe("signals and broken pipes", () => {
     const end = deferBrokenPipe(stop);
     stream.emit("error", Object.assign(new Error("pipe"), { code: "EPIPE" }));
     expect(stop).toHaveBeenCalledTimes(1);
+    // A closed terminal (EIO after SIGHUP) stops the run too.
+    stream.emit("error", Object.assign(new Error("io"), { code: "EIO" }));
+    expect(stop).toHaveBeenCalledTimes(2);
     expect(exit).not.toHaveBeenCalled();
     end();
     stream.emit("error", Object.assign(new Error("pipe"), { code: "EPIPE" }));
     expect(exit).toHaveBeenCalledWith(0);
+  });
+});
+
+describe("runAsk report shutdown", () => {
+  it("aborts the run token client's requests when the flush times out", async () => {
+    const { runAsk } = await import("../src/agent/ask.js");
+    const { ApiClient } = await import("../src/http.js");
+    const { fixedTokenSession } = await import("../src/auth/session.js");
+    const { mkdtempSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    vi.stubEnv("FAKE_CLAUDE_MODE", "ok");
+    const fetch = mockFetch((url) => {
+      if (url.pathname === "/agent/runs/local/") {
+        return jsonResponse(201, {
+          run_id: RUN,
+          run_token: TOKEN,
+          mcp_url: "https://api.nocal.app/mcp",
+          system_prompt: "s",
+          first_message: "m",
+          budget_seconds: 30,
+          done: false,
+          conversation_id: RUN,
+          previous_run_id: null,
+        });
+      }
+      return new Promise<Response>(() => undefined);
+    }) as unknown as typeof globalThis.fetch;
+    const base = { baseUrl: "https://api.nocal.app", fetch, userAgent: "t", timeoutMs: 30_000 };
+    let reportSignal: AbortSignal | undefined;
+    const dir = mkdtempSync(join(tmpdir(), "nocal-askrun-"));
+    const warn = vi.fn();
+    const t0 = Date.now();
+    try {
+      const out = await runAsk(
+        { question: "q", harness: "claude_code", model: null, previousRunId: null },
+        {
+          api: new ApiClient({ ...base, session: fixedTokenSession("user", "env") }),
+          apiUrl: "https://api.nocal.app",
+          runApi: (token, signal) => {
+            reportSignal = signal;
+            return runTokenClient(base, token, signal);
+          },
+          launch: { program: process.execPath, args: [new URL("./fixtures/fake-claude.mjs", import.meta.url).pathname], pathEnv: process.env.PATH ?? "" },
+          runsDir: dir,
+          onInterrupt: () => () => undefined,
+          onBrokenPipe: () => () => undefined,
+          onText: () => undefined,
+          warn,
+          flushMs: 50,
+        },
+      );
+      expect(out.answer).toBe("First.\n\nSecond.");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      vi.unstubAllEnvs();
+    }
+    expect(Date.now() - t0).toBeLessThan(5_000);
+    expect(reportSignal?.aborted).toBe(true);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("may be incomplete"));
   });
 });

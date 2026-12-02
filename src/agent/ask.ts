@@ -14,7 +14,7 @@ import { ApiClient, errorDetail } from "../http.js";
 import { request } from "../request.js";
 import type { Located } from "./detect.js";
 import { HARNESSES } from "./harness.js";
-import { RunReporter, finishFor } from "./report.js";
+import { REPORT_TIMEOUT_MS, RunReporter, finishFor } from "./report.js";
 import { runLocalAgent } from "./runner.js";
 import { validateStart } from "./server.js";
 import {
@@ -299,8 +299,6 @@ export interface AskDeps {
   flushMs?: number;
 }
 
-/** The longest a report may take. Reports are small; a hung API must not hold the CLI. */
-const REPORT_TIMEOUT_MS = 10_000;
 
 /** The API client a run token reports with: no refresh, never the user's login. */
 export function runTokenClient(
@@ -480,7 +478,7 @@ export class BrokenPipe extends Error {
   }
 }
 
-// ---------------------------------------------------------------- --test
+// ---------------------------------------------------------------- nocal agent test
 
 /** `nocal agent test --json` output. Public contract: add fields only. */
 export interface AgentTestOutput {

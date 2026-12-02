@@ -376,11 +376,12 @@ export function exitQuietlyOnBrokenPipe(
 ): void {
   for (const stream of streams) {
     stream.on("error", (err) => {
+      // EIO: the terminal went away (after SIGHUP). Only a run stops for it.
+      if (brokenPipeHandler && (err.code === "EPIPE" || err.code === "EIO")) {
+        brokenPipeHandler();
+        return;
+      }
       if (err.code === "EPIPE") {
-        if (brokenPipeHandler) {
-          brokenPipeHandler();
-          return;
-        }
         exit(currentExitCode());
         return;
       }
