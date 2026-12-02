@@ -47,7 +47,11 @@ export interface CompanionOptions {
   version: string;
   detect: () => Promise<LocalHarness[]>;
   /** The CLI's path and the PATH it runs with; null when it is not installed. */
-  locate: (harness: HarnessId) => Promise<{ program: string; pathEnv: string } | null>;
+  /**
+   * How to start the CLI, `{ unrunnable }` when it is installed but can't be
+   * started without a shell (see program.ts), or null when it is missing.
+   */
+  locate: (harness: HarnessId) => Promise<{ program: string; args?: string[]; pathEnv: string } | { unrunnable: string } | null>;
   now?: () => number;
   maxRuns?: number;
   killGraceMs?: number;
@@ -240,6 +244,7 @@ export function startCompanion(options: CompanionOptions): Promise<Companion> {
     if (running.size >= maxRuns) throw new HttpError(409, "busy", "Another local run is still running.");
     const located = await options.locate(run.harness);
     if (!located) throw new HttpError(424, "harness_missing", "harness_missing: the CLI is not installed.");
+    if ("unrunnable" in located) throw new HttpError(424, "harness_missing", `harness_missing: ${located.unrunnable}`);
     // Checked again: `locate` waited.
     if (running.size >= maxRuns) throw new HttpError(409, "busy", "Another local run is still running.");
     const controller = new AbortController();

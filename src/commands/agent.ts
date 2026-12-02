@@ -1,6 +1,7 @@
 import { delimiter, join } from "node:path";
 import type { Command } from "commander";
-import { detect, searchDirs, whichIn } from "../agent/detect.js";
+import { detect, localLocateOptions, searchDirs } from "../agent/detect.js";
+import { locateProgram } from "../agent/program.js";
 import { selfCommand } from "../agent/launchagent.js";
 import { DEFAULT_ALLOWED_ORIGINS, DEFAULT_COMPANION_PORT, PRODUCTION_APP_ORIGIN, parseOrigin } from "../agent/origins.js";
 import { PAIR_CODE_TTL_MS, newPairCode, pairUrl, readState, revokeAll } from "../agent/pairing.js";
@@ -152,8 +153,10 @@ async function serve(ctx: CommandContext, flags: ServeFlags, agent: AgentRuntime
 
   const locate = async (harness: keyof typeof HARNESS_PROGRAMS) => {
     const dirs = await searchDirs(ctx.runtime.env as NodeJS.ProcessEnv);
-    const program = whichIn(HARNESS_PROGRAMS[harness], dirs);
-    return program ? { program, pathEnv: dirs.join(delimiter) } : null;
+    const found = locateProgram(HARNESS_PROGRAMS[harness], dirs, localLocateOptions(ctx.runtime.env as NodeJS.ProcessEnv));
+    if (!found) return null;
+    if (!found.ok) return { unrunnable: found.why };
+    return { program: found.launch.program, args: found.launch.args, pathEnv: dirs.join(delimiter) };
   };
   let companion;
   try {

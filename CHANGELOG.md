@@ -165,6 +165,12 @@ The generated commands need nocal API 4.2.0 or later.
   or `scheduled_task`) and `service_file`; `plist` is `null` off macOS.
   `install` also gains `node_version_manager`, and warns with `!` when the
   Node.js it stores lives in an nvm, fnm, Volta, asdf or mise folder.
+- On Windows, the companion finds Claude Code, Codex and Gemini CLI
+  through Path and PATHEXT and starts them with no shell: a real `.exe`
+  first, else `node` with the JavaScript file an npm `.cmd` or `.ps1` shim
+  launches. A shim it can't read shows as installed but not runnable.
+  A stopped run ends its whole process tree (`taskkill /T`), and the CLI
+  opens no console window.
 - `nocal agent status [--port]`: whether the companion starts at login,
   answers on its port, and has a paired browser. `--json` prints
   `{"registered","service","service_file","running","url","port","version","paired","pairings"}`.

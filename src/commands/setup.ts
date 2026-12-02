@@ -54,7 +54,7 @@ const AGENT_INSTALL = "nocal agent install";
 /** The CLIs on PATH and in the usual install folders. */
 async function harnessesOnPath(env: Env, host: Host): Promise<HarnessId[]> {
   const dirs = (env.PATH ?? "").split(host.platform === "win32" ? ";" : ":").filter(Boolean);
-  return installedHarnesses([...dirs, ...extraDirs(host.home)]);
+  return installedHarnesses([...dirs, ...extraDirs(host.home)], { platform: host.platform, pathext: env.PATHEXT });
 }
 
 /** "Claude Code", "Claude Code and Codex", "Claude Code, Codex and Gemini CLI". */

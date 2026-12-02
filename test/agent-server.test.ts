@@ -84,7 +84,10 @@ describe("companion server", () => {
   let logLines: string[];
   let pairCode: string;
 
+  let located: Awaited<ReturnType<Parameters<typeof startCompanion>[0]["locate"]>>;
+
   beforeEach(async () => {
+    located = { program: FAKE, pathEnv: process.env.PATH ?? "" };
     config = mkdtempSync(join(tmpdir(), "nocal-companion-"));
     runsDir = join(mkdtempSync(join(tmpdir(), "nocal-runs-")), "runs");
     out = join(config, "fake-out.json");
@@ -99,7 +102,7 @@ describe("companion server", () => {
       runsDir,
       version: "0.0.0-test",
       detect: async () => [{ id: "claude_code", name: "Claude Code", path: FAKE, version: "2.1.333", loggedIn: true, problems: [] }],
-      locate: async () => ({ program: FAKE, pathEnv: process.env.PATH ?? "" }),
+      locate: async () => located,
       killGraceMs: 500,
       log: (line) => logLines.push(line),
     });
@@ -155,6 +158,21 @@ describe("companion server", () => {
     expect(JSON.parse(wrong.body)).toMatchObject({ error: { code: "pair_refused" } });
     const form = await call("POST", "/v1/pair", { headers: { "Content-Type": "text/plain" }, body: { code: "x" } });
     expect(form.status).toBe(415);
+  });
+
+  it("starts node with the entry file first, as for an npm shim on Windows", async () => {
+    located = { program: process.execPath, args: [FAKE], pathEnv: process.env.PATH ?? "" };
+    const res = await call("POST", "/v1/runs", { headers: auth(), body: runBody("run-node") });
+    expect(events(res.body).at(-1)).toMatchObject({ type: "done", ok: true, resultText: "Second." });
+    const seen = JSON.parse(readFileSync(out, "utf8")) as { args: string[] };
+    expect(seen.args).toContain("--strict-mcp-config");
+  });
+
+  it("refuses a CLI it can't start without a shell, and says why", async () => {
+    located = { unrunnable: "C:\\npm\\claude.cmd is not an npm shim nocal can read, and nocal never starts a CLI through a shell." };
+    const res = await call("POST", "/v1/runs", { headers: auth(), body: runBody("run-shim") });
+    expect(res.status).toBe(424);
+    expect(JSON.parse(res.body)).toMatchObject({ error: { code: "harness_missing", message: expect.stringContaining("never starts a CLI through a shell") } });
   });
 
   it("runs the CLI with the safe flags and streams its events", async () => {

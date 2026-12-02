@@ -923,6 +923,15 @@ Notes:
   (nvm, fnm, Volta, asdf or mise), `install` warns you: switching or
   removing that Node version can stop the service from starting. Install
   the binary, or run `nocal agent install` again after you switch.
+- On Windows, the companion never starts a CLI through a shell
+  (`cmd.exe` or PowerShell), because a shell would read the prompts as
+  commands. It prefers a real `.exe` on your Path (such as the one the
+  native Claude Code installer puts in `~\.local\bin`). For an npm install
+  it reads the `.cmd` or `.ps1` shim to find the JavaScript file it
+  launches, and starts `node` with that file directly: the `node.exe` next
+  to the shim, the Node.js the companion runs on, or `node.exe` on your
+  Path. If it can't find that file, or no `node.exe`, the CLI shows as
+  installed but not runnable, with the reason.
 - `nocal agent uninstall` stops the service and removes its files.
 
 | Command | What it does |

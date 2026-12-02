@@ -5,10 +5,11 @@
 import { execFile } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 import { parseCodexLoggedIn } from "./codex.js";
 import { geminiLoggedIn } from "./gemini.js";
 import { HARNESSES } from "./harness.js";
+import { locateProgram, type Launch, type LocateOptions } from "./program.js";
 import { HARNESS_IDS, HARNESS_NAMES, HARNESS_PROGRAMS, type HarnessId, type LocalHarness } from "./types.js";
 
 /** How long one detection command (`--version`, `auth status`) may take. */
@@ -127,6 +128,18 @@ export interface Locator {
   home?: string | null;
   /** The env, for checks that read a CLI's auth vars. */
   env?: NodeJS.ProcessEnv;
+  /** How to find a program on Windows (see program.ts). Defaults to this machine. */
+  locate?: LocateOptions;
+}
+
+/**
+ * This machine's way to find a program: its platform, PATHEXT, and the node
+ * that runs an npm shim's JavaScript (this process's node, else node.exe on
+ * PATH; a one-file nocal is not node).
+ */
+export function localLocateOptions(env: NodeJS.ProcessEnv = process.env): LocateOptions {
+  const self = /^node(\.exe)?$/i.test(basename(process.execPath)) ? process.execPath : undefined;
+  return { platform: process.platform, pathext: env.PATHEXT, ...(self ? { nodePath: self } : {}) };
 }
 
 export const defaultLocator: Locator = { dirs: () => searchDirs() };
@@ -134,16 +147,16 @@ export const defaultLocator: Locator = { dirs: () => searchDirs() };
 /** Whether the CLI at `path` is logged in. Null when the check could not tell. */
 async function checkLogin(
   id: HarnessId,
-  path: string,
+  launch: Launch,
   pathEnv: string,
   locator: Locator,
 ): Promise<boolean | null> {
   if (id === "claude_code") {
-    const auth = await output(path, ["auth", "status", "--json"], { pathEnv, limitMs: CHECK_LIMIT_MS });
+    const auth = await output(launch.program, [...launch.args, "auth", "status", "--json"], { pathEnv, limitMs: CHECK_LIMIT_MS });
     return auth ? parseLoggedIn(auth.stdout) : null;
   }
   if (id === "codex") {
-    const status = await output(path, ["login", "status"], { pathEnv, limitMs: CHECK_LIMIT_MS });
+    const status = await output(launch.program, [...launch.args, "login", "status"], { pathEnv, limitMs: CHECK_LIMIT_MS });
     return status ? parseCodexLoggedIn(status.ok, `${status.stdout}\n${status.stderr}`) : null;
   }
   // Gemini CLI has no status command; read its settings and env.
@@ -154,16 +167,21 @@ async function checkLogin(
 export async function checkHarness(id: HarnessId, locator: Locator = defaultLocator): Promise<LocalHarness> {
   const name = HARNESS_NAMES[id];
   const dirs = await locator.dirs();
-  const path = whichIn(HARNESS_PROGRAMS[id], dirs);
-  const found: LocalHarness = { id, name, path, version: null, loggedIn: null, problems: [] };
-  if (!path) {
+  const located = locateProgram(HARNESS_PROGRAMS[id], dirs, locator.locate ?? localLocateOptions(locator.env));
+  const found: LocalHarness = { id, name, path: located?.path ?? null, version: null, loggedIn: null, problems: [] };
+  if (!located) {
     found.problems.push({ text: `${name} is not installed.`, fix: HARNESSES[id].installFix });
     return found;
   }
+  if (!located.ok) {
+    found.problems.push({ text: `${name} is installed, but nocal can't start it: ${located.why}`, fix: HARNESSES[id].installFix });
+    return found;
+  }
+  const launch = located.launch;
   const pathEnv = dirs.join(delimiter);
   const [version, loggedIn] = await Promise.all([
-    output(path, ["--version"], { pathEnv, limitMs: CHECK_LIMIT_MS }),
-    checkLogin(id, path, pathEnv, locator),
+    output(launch.program, [...launch.args, "--version"], { pathEnv, limitMs: CHECK_LIMIT_MS }),
+    checkLogin(id, launch, pathEnv, locator),
   ]);
   found.version = version ? parseVersion(version.stdout) : null;
   found.loggedIn = loggedIn;
@@ -179,6 +197,6 @@ export function detect(locator: Locator = defaultLocator): Promise<LocalHarness[
  * The CLIs found in `dirs`, by file alone: no `--version` or login check, so
  * it is quick. `nocal setup` uses it to decide whether to offer the companion.
  */
-export function installedHarnesses(dirs: readonly string[]): HarnessId[] {
-  return HARNESS_IDS.filter((id) => whichIn(HARNESS_PROGRAMS[id], dirs) !== null);
+export function installedHarnesses(dirs: readonly string[], options: LocateOptions = {}): HarnessId[] {
+  return HARNESS_IDS.filter((id) => locateProgram(HARNESS_PROGRAMS[id], dirs, { nodePath: null, ...options }) !== null);
 }

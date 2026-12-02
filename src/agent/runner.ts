@@ -4,7 +4,7 @@
  * It runs the CLI the same way the nocal desktop app does.
  */
 import { spawn } from "node:child_process";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -22,6 +22,8 @@ const PID_FILE = "pid";
 /** Where a run happens and with what. Tests point it at a fake CLI. */
 export interface RunSetup {
   program: string;
+  /** Arguments before the CLI's own: on Windows, the JavaScript file node runs for an npm shim (see program.ts). */
+  args?: string[];
   pathEnv: string;
   /** The folder that holds one private folder per run. */
   baseDir: string;
@@ -40,6 +42,16 @@ export function tail(lines: readonly string[], n: number): string {
 }
 
 function signalGroup(pgid: number, signal: NodeJS.Signals): void {
+  if (process.platform === "win32") {
+    // Windows has no process groups: stop the process and its children.
+    // execFile runs taskkill.exe itself, with no shell.
+    try {
+      execFile("taskkill", ["/PID", String(pgid), "/T", "/F"], { windowsHide: true }, () => undefined);
+    } catch {
+      // taskkill did not start.
+    }
+    return;
+  }
   try {
     process.kill(-pgid, signal);
   } catch {
@@ -108,7 +120,11 @@ async function runIn(
   await harness.writeFiles(req, dir);
   const parser = harness.parser(req);
 
-  const child = spawn(setup.program, harness.args(req, dir), {
+  // Never through a shell: the prompts would be read as shell text.
+  const child = spawn(setup.program, [...(setup.args ?? []), ...harness.args(req, dir)], {
+    shell: false,
+    // Windows: no console window for the CLI.
+    windowsHide: true,
     cwd: dir,
     env: childEnv(setup.pathEnv, process.env, harness.env(req, dir)),
     stdio: ["pipe", "pipe", "pipe"],
