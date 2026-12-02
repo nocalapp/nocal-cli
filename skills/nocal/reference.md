@@ -42,6 +42,11 @@ appear. Ignore fields you do not know. A missing value is `null`.
 | `nocal login` | `{"logged_in":true,"api_url","user"}` (`user` may be `null`) |
 | `nocal config list` | `{"profile","values":{"api_url","output","org","timeout"}}` (unset keys are `null`) |
 | `nocal config get` | `{"profile","key","value"}` (`value` is `null` when not set) |
+| `nocal ask` | `{"run_id","conversation_id","previous_run_id","agent","model","status","answer"}` (`previous_run_id` and `model` may be `null`) |
+| `nocal ask --agents` | `{"items":[{"agent","flag","name","installed","logged_in","ready","path","version","models":[...],"problems":[{"text","fix"}]}],"next":null}` |
+| `nocal ask --test` | `{"agent","name","ok","seconds","answer","error","error_code"}` |
+| `nocal chats list` | `{"items":[{"conversation_id","title","agent","model","last_run_id","last_started_at"}],"next"}` |
+| `nocal chats get` | `{"conversation_id","turns":[{"run_id","question","answer","status","error_code","agent","model","started_at","finished_at"}]}` (oldest first) |
 
 `nocal api` prints the API's own response body. It does not follow these
 shapes. With `--paginate` it prints one body per line; with `--output
@@ -336,11 +341,24 @@ Error codes (exit code in brackets): `usage` (2), `approve_requires_nocal` (2),
 (3), `api_error` (4), `insufficient_scope` (4), `not_available_to_apps` (4),
 `organization_required` (4), `network_error` (5), `conflict` (6),
 `weekly_note_exists` (6), `agent_not_allowed` (2), `update_failed` (1),
-`port_in_use` (1), `install_failed` (1), `error` (1). More may be added.
+`port_in_use` (1), `install_failed` (1), `harness_missing` (1),
+`harness_not_logged_in` (1), `harness_failed` (1), `budget_exceeded` (1),
+`run_cancelled` (1), `agent_runs_not_entitled` (4), `run_in_progress` (4),
+`rate_limited` (4), `invalid_previous_run_id` (4), `error` (1). More may be
+added.
 
 - `agent_not_allowed`: an AI agent ran `nocal update`, `nocal setup --yes`,
   `nocal agent install` or `nocal agent uninstall`. Only the user runs
-  those. Nothing was changed. Give the user the command.
+  those. Nothing was changed. Give the user the command. Also `nocal ask`
+  inside a nocal agent run (`NOCAL_AGENT` or `NOCAL_RUN_TOKEN` is set).
+- `harness_missing`, `harness_not_logged_in`, `harness_failed`: `nocal ask`
+  could not use the user's Claude Code, Codex or Gemini CLI. The message
+  names the fix. `budget_exceeded`: the run passed its time limit.
+  `run_cancelled`: the run was stopped. These errors carry `run_id` and
+  `conversation_id` once a run was started.
+- `run_in_progress`: `run_id` names the running run.
+- `invalid_previous_run_id`: the conversation can't be continued; ask
+  without `--continue` or `--chat`.
 - `port_in_use`: `nocal agent serve`, `install`, `pair` or `setup` found
   another program on the agent companion's port. Nothing was registered.
   Tell the user to close that program or pass `--port`, and to check with
@@ -353,7 +371,8 @@ Error codes (exit code in brackets): `usage` (2), `approve_requires_nocal` (2),
   path, or `/mcp`. The CLI never approves or rejects agent proposals;
   nothing was sent. Give the user the `review_url` and ask them to decide in
   nocal.
-- `insufficient_scope`: HTTP 403 "Missing required scope". Run `nocal login`
+- `insufficient_scope`: HTTP 403 "Missing required scope", or the agent
+  body with `missing_scopes`. Run `nocal login`
   at most once for the same missing scope. If the error repeats after that,
   use the nocal app.
 - `not_available_to_apps`: HTTP 403; the endpoint takes no OAuth tokens.

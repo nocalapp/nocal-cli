@@ -9,6 +9,8 @@ import { ApiClient } from "./http.js";
 import { Output, resolveOutputMode, type OutStream } from "./output.js";
 import { userAgent } from "./version.js";
 import type { Exec } from "./agent/service.js";
+import { checkHarness, locateHarness, type Located } from "./agent/detect.js";
+import type { HarnessId, LocalHarness } from "./agent/types.js";
 import { ConfigFile, configPath, resolveProfileName, type ProfileConfig, type Settings } from "./config-file.js";
 
 /** Everything the CLI touches in the outside world. Tests pass fakes. */
@@ -50,6 +52,12 @@ export interface AgentRuntime {
   untilStopped: () => Promise<void>;
   /** How long `nocal agent install` waits for the companion to answer. */
   answerWaitMs: number;
+  /** `nocal ask`: checks one CLI (installed, version, logged in). */
+  checkHarness: (id: HarnessId) => Promise<LocalHarness>;
+  /** `nocal ask`: how to start one CLI. See `locateHarness` in detect.ts. */
+  locateHarness: (id: HarnessId) => Promise<Located>;
+  /** `nocal ask`: calls `stop` on Ctrl-C (or SIGTERM). Returns a function that stops listening. */
+  onInterrupt: (stop: () => void) => () => void;
 }
 
 /** This nocal's own files, and how to run another program. */
@@ -269,6 +277,16 @@ export function agentRuntime(overrides: Partial<AgentRuntime> = {}): AgentRuntim
         process.once("SIGTERM", () => resolve());
       }),
     answerWaitMs: 10_000,
+    checkHarness: (id) => checkHarness(id),
+    locateHarness: (id) => locateHarness(id),
+    onInterrupt: (stop) => {
+      process.on("SIGINT", stop);
+      process.on("SIGTERM", stop);
+      return () => {
+        process.off("SIGINT", stop);
+        process.off("SIGTERM", stop);
+      };
+    },
     ...overrides,
   };
 }

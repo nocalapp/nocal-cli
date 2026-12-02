@@ -16,6 +16,22 @@ export const HARNESS_NAMES: Readonly<Record<HarnessId, string>> = {
   gemini_cli: "Gemini CLI",
 };
 
+/**
+ * A model name a run may pass to the CLI: an alias (`sonnet`) or a model id.
+ * The API checks the same pattern.
+ */
+export const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,63}$/;
+
+/**
+ * The model aliases each CLI offers, for `nocal ask --agents`. Any name that
+ * fits `MODEL_RE` is passed on, so a full model id works too.
+ */
+export const MODEL_ALIASES: Readonly<Record<HarnessId, readonly string[]>> = {
+  claude_code: ["sonnet", "opus", "haiku"],
+  codex: [],
+  gemini_cli: ["pro", "flash", "flash-lite"],
+};
+
 export interface HarnessProblem {
   text: string;
   /** What to do about it. */

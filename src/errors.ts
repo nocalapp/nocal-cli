@@ -65,7 +65,25 @@ export type ErrorCode =
    * session, this OS has no service, or nocal runs from the npx cache.
    * Anything it registered was removed. Exit 1.
    */
-  | "install_failed";
+  | "install_failed"
+  /** `nocal ask`: the coding-agent CLI is not installed, or nocal can't start it. The message names the fix. Exit 1. */
+  | "harness_missing"
+  /** `nocal ask`: the coding-agent CLI is not logged in. The message names the fix. Exit 1. */
+  | "harness_not_logged_in"
+  /** `nocal ask`: the coding-agent CLI failed or stopped without an answer. Exit 1. */
+  | "harness_failed"
+  /** `nocal ask`: the run passed its time limit. Exit 1. */
+  | "budget_exceeded"
+  /** `nocal ask`: the run was stopped (Ctrl-C, or a stop from another device). Exit 1. */
+  | "run_cancelled"
+  /** `nocal ask`: the API keeps agent runs for Full Access or a paid team seat (HTTP 402). Exit 4. */
+  | "agent_runs_not_entitled"
+  /** `nocal ask`: another agent run is still running (HTTP 409). The error has its `run_id`. Exit 4. */
+  | "run_in_progress"
+  /** Too many requests (HTTP 429). Try again later. Exit 4. */
+  | "rate_limited"
+  /** `nocal ask --continue` or `--chat`: the conversation can't be continued. Start a fresh ask. Exit 4. */
+  | "invalid_previous_run_id";
 
 export interface CliErrorOptions {
   code: ErrorCode;

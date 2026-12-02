@@ -122,6 +122,13 @@ Use Node.js 22 or later (see `.nvmrc`).
 Tests must not make real network calls. Mock `fetch` (see `test/helpers.ts`).
 The loopback login tests talk to a local server on 127.0.0.1 only.
 
+`test/harness-golden.test.ts` compares each CLI's flags, env, run files and
+stream parser cases with `test/fixtures/local-agent/harness-golden.json`.
+The nocal desktop app tests its own port against a copy of that file. After
+a deliberate change in `src/agent/`, write it again with
+`UPDATE_GOLDEN=1 npx vitest run test/harness-golden.test.ts`, review the
+diff, and give the desktop app the new copy.
+
 ## Layout
 
 | Path | What it holds |
@@ -150,6 +157,10 @@ The loopback login tests talk to a local server on 127.0.0.1 only.
 | `src/commands/proposals.ts` | `proposals list` and `proposals get` (read only; never approve or reject). |
 | `src/commands/agent.ts` | `agent serve`, `install`, `uninstall`, `status`, `pair` and `unpair`: the local agent companion and its always-on service. `installCompanion()` is shared with `nocal setup`. |
 | `src/agent/` | The companion: HTTP server and its checks (`server.ts`, `origins.ts`), pairing (`pairing.ts`), the per-CLI flags and stream parsers (`claude.ts`, `codex.ts`, `gemini.ts`, picked in `harness.ts`), detection (`detect.ts`), the run process (`runner.ts`), and the always-on service per OS (`service.ts`): the macOS LaunchAgent (`launchagent.ts`), the systemd user unit (`systemd.ts`) and the Windows Scheduled Task (`schtasks.ts`). `xml.ts` escapes text for the plist and the task XML. Every command the service code runs (launchctl, systemctl, schtasks, netstat, taskkill) goes through `AgentRuntime.exec`, so tests fake it. CLI runs (`runner.ts`) use `spawn` directly. |
+| `src/commands/ask.ts` | `ask`: run nocal's agent through the user's own Claude Code, Codex or Gemini CLI (`--agent`, `--model`, `--continue`, `--chat`, `--agents`, `--test`). Refuses inside a nocal agent run (`agent_not_allowed`). |
+| `src/commands/chats.ts` | `chats list` and `chats get`: `nocal ask` conversations, grouped from the runs list. |
+| `src/agent/ask.ts` | The ask flow: pick a ready CLI, start the run (`POST /agent/runs/local/`), run it with `runner.ts`, map start errors, and the conversation lookups. `RunFieldsNext` hand-types the fields newer than the vendored schema; drop it after the next `sync:schema`. |
+| `src/agent/report.ts` | `RunReporter`: posts an ask run's text, heartbeat and finish to `/agent/runs/{id}/report/` with the run token. |
 | `src/request.ts` | The typed request helper, keyed on the generated `paths` type. |
 | `src/paging.ts` | `--limit` and `--cursor`, the versioned cursor token, and the `{items, next}` list shape. |
 | `src/dates.ts` | Parses `--from` and `--to` (dates are local days), and one-day flags such as `--week`. |

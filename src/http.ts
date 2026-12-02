@@ -192,13 +192,16 @@ export class ApiClient {
         { code: "not_available_to_apps", exitCode: ExitCode.Api, status: 403, details },
       );
     }
-    if (!detail.startsWith(MISSING_SCOPE_PREFIX)) return undefined;
+    // Two shapes: a DRF detail "Missing required scope: a b", or the flat
+    // agent body {"error_code":"insufficient_scope","missing_scopes":[...]}.
+    const flat = firstApiError(details)?.code === "insufficient_scope" ? scopeList(details) : undefined;
+    if (!flat && !detail.startsWith(MISSING_SCOPE_PREFIX)) return undefined;
     const { session } = this.options;
     let fix: string;
     if (session.source === "env") {
       fix = "Use a NOCAL_TOKEN with that scope, or unset NOCAL_TOKEN and run `nocal login`.";
     } else {
-      const missing = detail.slice(MISSING_SCOPE_PREFIX.length).trim().split(/\s+/).filter(Boolean);
+      const missing = flat ?? detail.slice(MISSING_SCOPE_PREFIX.length).trim().split(/\s+/).filter(Boolean);
       const granted = await session.grantedScopes?.().catch(() => undefined);
       // The server, not the CLI, decides the scopes a login gets, and it may
       // widen them later. A refresh keeps the original grant. So a saved
@@ -211,7 +214,7 @@ export class ApiClient {
         ? `Your saved nocal login does not include ${missing.join(" ")}. Run \`nocal login\` once to pick up newer permissions. If this error comes back after a new login, the nocal CLI cannot do this. Use the nocal app for it.`
         : "Run `nocal login` again to get the current scopes.";
     }
-    return new CliError(`HTTP 403: ${detail}. ${fix}`, {
+    return new CliError(`HTTP 403: ${detail.replace(/\.+$/, "")}. ${fix}`, {
       code: "insufficient_scope",
       exitCode: ExitCode.Api,
       status: 403,
@@ -255,6 +258,12 @@ export class ApiClient {
 const OAUTH_NOT_AVAILABLE = "This endpoint is not available to OAuth clients.";
 /** An OAuth token without a scope the view needs; the scopes follow. */
 const MISSING_SCOPE_PREFIX = "Missing required scope:";
+
+/** `missing_scopes` of a flat agent error body, or an empty list. */
+function scopeList(details: unknown): string[] {
+  const value = (details as { missing_scopes?: unknown } | undefined)?.missing_scopes;
+  return Array.isArray(value) ? value.filter((s): s is string => typeof s === "string" && s !== "") : [];
+}
 
 /**
  * "HTTP 400: <message> Add -f organization_id=<id> ... Choices: <id>
