@@ -214,5 +214,3 @@ function formHeaders(userAgent: string): Record<string, string> {
     "User-Agent": userAgent,
   };
 }
-
-

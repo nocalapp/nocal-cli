@@ -112,7 +112,7 @@ describe("nocal agent install", () => {
   });
 
   it("refuses a port another program holds, and registers nothing", async () => {
-    for (const listener of ["other", "impostor"] as const) {
+    for (const listener of ["other", "impostor", "hung"] as const) {
       const t = setup({}, {}, { listener });
       expect(await main(["agent", "install", "--json"], t.runtime)).toBe(1);
       const err = JSON.parse(t.stderr.text) as { error: { code: string; message: string } };
@@ -355,7 +355,7 @@ describe("nocal agent serve and pair", () => {
   });
 
   it("does not open the link when another program holds the port", async () => {
-    for (const listener of ["other", "impostor"] as const) {
+    for (const listener of ["other", "impostor", "hung"] as const) {
       const t = setup({}, {}, { listener });
       expect(await main(["agent", "pair", "--json"], t.runtime)).toBe(1);
       expect(JSON.parse(t.stderr.text)).toMatchObject({ error: { code: "port_in_use" } });
@@ -482,6 +482,7 @@ describe("nocal agent install on Linux", () => {
     expect(statSync(unitFile(t.home)).mode & 0o777).toBe(0o600);
     expect(t.exec.mock.calls).toEqual([
       ["systemctl", ["--user", "show-environment"]],
+      ["systemctl", ["--user", "reset-failed", "nocal-agent.service"]],
       ["systemctl", ["--user", "daemon-reload"]],
       ["systemctl", ["--user", "enable", "--now", "nocal-agent.service"]],
     ]);
@@ -496,6 +497,17 @@ describe("nocal agent install on Linux", () => {
       pair_url: expect.any(String),
       node_version_manager: null,
     });
+  });
+
+  it("clears a start limit hit before it starts the service again", async () => {
+    const t = setup({ platform: "linux" });
+    await main(["agent", "install", "--json", "--no-open"], t.runtime);
+    t.reset();
+    expect(await main(["agent", "install", "--json", "--no-open"], t.runtime)).toBe(0);
+    const verbs = t.exec.mock.calls.map(([, args]) => args[1]);
+    expect(verbs.indexOf("reset-failed")).toBeGreaterThan(-1);
+    expect(verbs.indexOf("reset-failed")).toBeLessThan(verbs.indexOf("enable"));
+    expect(verbs.indexOf("reset-failed")).toBeLessThan(verbs.indexOf("restart"));
   });
 
   it("restarts the service when it replaces the unit", async () => {

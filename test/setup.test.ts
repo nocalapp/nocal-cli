@@ -38,6 +38,8 @@ function setup(
     harnesses?: HarnessId[];
     /** True when the companion's LaunchAgent is loaded and answering already. */
     registered?: boolean;
+    /** The port in that LaunchAgent. Default: 47821. */
+    registeredPort?: number;
     /** The rest of the fake service manager and port. */
     world?: Partial<World>;
   } = {},
@@ -62,7 +64,7 @@ function setup(
     mkdirSync(join(home, "Library", "LaunchAgents"), { recursive: true });
     writeFileSync(
       join(home, "Library", "LaunchAgents", "app.nocal.agent.plist"),
-      "<string>agent</string>\n<string>serve</string>\n<string>--service</string>\n<string>--port</string>\n<string>47821</string>\n",
+      `<string>agent</string>\n<string>serve</string>\n<string>--service</string>\n<string>--port</string>\n<string>${options.registeredPort ?? 47821}</string>\n`,
     );
   }
   const { world, exec, fetch } = companionWorld(config, 1_000_000, { registered: options.registered ?? false, listener: options.registered ? "ours" : "none", ...options.world });
@@ -495,6 +497,16 @@ describe("nocal setup and the agent companion", () => {
     // It answered, so it was kept as it is.
     expect(bootstrapped(t)).toBe(false);
     expect(t.opened).toHaveLength(1);
+  });
+
+  it("keeps the port of a companion installed with --port", async () => {
+    for (const listener of ["ours", "none"] as const) {
+      const t = setup({ answers: ["", "", ""], harnesses: ["claude_code"], registered: true, registeredPort: 5199, world: { listener } });
+      expect(await t.run(["setup"])).toBe(0);
+      expect(t.opened).toEqual([expect.stringMatching(/&nocal-agent-port=5199$/)]);
+      for (const [url] of (t.runtime.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls) expect(String(url)).toMatch(/^http:\/\/127\.0\.0\.1:5199\//);
+      if (listener === "none") expect(readFileSync(join(t.home, "Library", "LaunchAgents", "app.nocal.agent.plist"), "utf8")).toContain("<string>--port</string>\n    <string>5199</string>");
+    }
   });
 
   it("starts the companion again when it is registered but does not answer", async () => {

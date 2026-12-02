@@ -128,7 +128,7 @@ Each answer is saved at once.
 When the companion is set up already, setup does not ask. It checks that
 the companion answers (and starts it again when it does not), then opens a
 new pair link. So running `nocal setup --agent` again always ends with a
-link that works. That is why setup asks up to five questions.
+link that works.
 
 Without a terminal (a pipe, CI, `--json`, or an AI agent's run), setup asks
 nothing. It prints the commands to run instead, and `--json` prints

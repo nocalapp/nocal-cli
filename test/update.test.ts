@@ -370,6 +370,8 @@ describe("nocal update (binary)", () => {
       expect(await main(["update", "--json"], t.runtime, { modules: [updateCommand] })).toBe(0);
       expect(calls).toEqual([
         ["systemctl", "--user", "is-enabled", "nocal-agent.service"],
+        // A start limit hit earlier would block the restart.
+        ["systemctl", "--user", "reset-failed", "nocal-agent.service"],
         ["systemctl", "--user", "restart", "nocal-agent.service"],
       ]);
       expect(JSON.parse(t.stdout.text)).toMatchObject({ updated: true });

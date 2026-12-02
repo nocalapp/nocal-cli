@@ -165,7 +165,15 @@ async function openPair(ctx: CommandContext, url: string, open: boolean): Promis
 }
 
 /** `GET /v1/status` on the port, as the web app. Null when nothing answers. */
-async function getStatus(ctx: CommandContext, port: number, query = ""): Promise<{ ok: boolean; body: Record<string, unknown> } | null> {
+/**
+ * GET /v1/status on `port`. Null when nothing listens; `hung` when something
+ * took the connection but did not answer in time.
+ */
+async function getStatus(
+  ctx: CommandContext,
+  port: number,
+  query = "",
+): Promise<{ ok: boolean; body: Record<string, unknown>; hung?: true } | null> {
   try {
     const res = await ctx.runtime.fetch(`http://127.0.0.1:${port}/v1/status${query}`, {
       headers: { Origin: PRODUCTION_APP_ORIGIN },
@@ -173,7 +181,8 @@ async function getStatus(ctx: CommandContext, port: number, query = ""): Promise
     });
     const body: unknown = await res.json().catch(() => null);
     return { ok: res.ok, body: isRecord(body) ? body : {} };
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") return { ok: false, body: {}, hung: true };
     return null;
   }
 }
@@ -189,7 +198,7 @@ async function probeCompanion(ctx: CommandContext, port: number): Promise<string
  * Who listens on `port`, checked the way the web app checks before it sends
  * a pair code: `ours` only when the listener proves it holds pair code
  * `code` (`pairProofs`, see pairing.ts). `other` when something else answers,
- * `none` when nothing does.
+ * or holds the connection without an answer; `none` when nothing listens.
  */
 export async function checkListener(ctx: CommandContext, port: number, code: string): Promise<"ours" | "other" | "none"> {
   const nonce = randomBytes(16).toString("base64url");

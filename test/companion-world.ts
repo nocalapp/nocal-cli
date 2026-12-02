@@ -12,9 +12,9 @@ export interface World {
    * Who answers on the port: nothing; this nocal's companion (it reads the
    * same state file, so it gives the pair-code proof); another program (an
    * HTTP 404); or an impostor that says it is a nocal companion but has no
-   * proof.
+   * proof; or a program that takes the connection and never answers.
    */
-  listener: "none" | "ours" | "other" | "impostor";
+  listener: "none" | "ours" | "other" | "impostor" | "hung";
   /** The OS knows the service. */
   registered: boolean;
   /** Starting the service brings the companion up. False: it never answers. */
@@ -90,6 +90,7 @@ export function companionWorld(configDir: string, now: number, start: Partial<Wo
   const fetch = mockFetch(async (url) => {
     if (url.hostname !== "127.0.0.1" || url.pathname !== "/v1/status") throw new Error(`unexpected fetch: ${url.toString()}`);
     if (world.listener === "none") throw new TypeError("fetch failed");
+    if (world.listener === "hung") throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
     if (world.listener === "other") return jsonResponse(404, { detail: "Not found" });
     if (world.listener === "impostor") return jsonResponse(200, { companion: "nocal", version: "9.9.9", paired: false, pairProofs: [] });
     const pairNonce = url.searchParams.get("pairNonce");

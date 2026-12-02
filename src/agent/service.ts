@@ -152,6 +152,8 @@ function systemd(d: ServiceDeps): Service {
       const unit = buildUnit({ programArguments: spec.programArguments, logFile: log, env: spec.env });
       await mkdir(dirname(log), { recursive: true });
       await writePrivateText(file, unit);
+      // Clear a start limit hit earlier (StartLimitBurst), or systemd refuses to start it for 5 minutes.
+      await systemctl("reset-failed", SYSTEMD_UNIT);
       for (const args of [["daemon-reload"], ["enable", "--now", SYSTEMD_UNIT], ...(replacing ? [["restart", SYSTEMD_UNIT]] : [])]) {
         const result = await systemctl(...args);
         if (result.code !== 0) throw new Error(`systemctl --user ${args.join(" ")} failed: ${why(result)}`);
@@ -168,6 +170,7 @@ function systemd(d: ServiceDeps): Service {
       return (await systemctl("is-enabled", SYSTEMD_UNIT)).code === 0;
     },
     async restart() {
+      await systemctl("reset-failed", SYSTEMD_UNIT);
       const result = await systemctl("restart", SYSTEMD_UNIT);
       if (result.code !== 0) throw new Error(`systemctl --user restart failed: ${why(result)}`);
     },

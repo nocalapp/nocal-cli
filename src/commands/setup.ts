@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Command } from "commander";
 import { extraDirs, installedHarnesses } from "../agent/detect.js";
+import { installedPort } from "../agent/service.js";
 import { HARNESS_NAMES, type HarnessId } from "../agent/types.js";
 import { agentRun } from "../agent-run.js";
 import { agentRuntime, nodeHost, type CommandContext, type GlobalOptions, type Host } from "../context.js";
@@ -103,9 +104,13 @@ type Say = (kind: "ok" | "caution" | "note" | "fail", text: string) => void;
 async function setUpCompanion(program: Command, ctx: CommandContext, host: Host, plan: CompanionPlan, browser: boolean, say: Say): Promise<boolean> {
   const agent = agentRuntime(ctx.runtime.agent);
   const service = companionService(ctx, agent, host)!;
+  // Keep the port of a companion that is set up already (`install --port N`).
+  const port = plan.on ? await installedPort(service.file) : undefined;
   let done;
   try {
-    done = await installCompanion(ctx, { open: false }, host, service, program.opts<GlobalOptions>(), { reuse: true });
+    done = await installCompanion(ctx, { open: false, port: port === undefined ? undefined : String(port) }, host, service, program.opts<GlobalOptions>(), {
+      reuse: true,
+    });
   } catch (err) {
     say("fail", `Did not set up the agent companion: ${err instanceof Error ? stripControl(err.message) : String(err)}`);
     return false;
