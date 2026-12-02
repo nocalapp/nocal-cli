@@ -16,20 +16,23 @@ The generated commands need nocal API 4.2.0 or later.
 ### Added
 
 - `nocal ask "<question>"` asks nocal's agent and runs it through your own
-  Claude Code, Codex or Gemini CLI, headless (`--agent`, `--model`). The
+  Claude Code, Codex or Gemini CLI, headless (`--engine`, `--model`). The
   answer streams to stdout; `--json` prints
-  `{"run_id","conversation_id","previous_run_id","agent","model","status","answer"}`.
-  `--continue` and `--chat <conversation_id>` follow up a conversation.
-  `--agents` lists the CLIs and their models; `--test` checks that a CLI
-  runs headless without calling nocal. `nocal chats list` and
-  `nocal chats get <conversation_id>` show your conversations. New error
-  codes: `harness_missing`, `harness_not_logged_in`, `harness_failed`,
-  `budget_exceeded`, `run_cancelled` (exit 1), `agent_runs_not_entitled`,
-  `run_in_progress`, `rate_limited`, `invalid_previous_run_id` (exit 4).
-  `insufficient_scope` now also reads the agent API's flat error body. It
-  needs the nocal API release after 4.2.0 and the `agent:run` scope: run
-  `nocal login` once. It refuses to run inside a nocal agent run
-  (`agent_not_allowed`).
+  `{"run_id","conversation_id","previous_run_id","executor","model","status","answer"}`.
+  `--continue` and `--conversation <conversation_id>` follow up a
+  conversation, also one started in the nocal app. `nocal agent engines`
+  lists the engines and their models; `nocal agent test` checks that an
+  engine runs headless without calling nocal. `nocal conversations list`
+  and `nocal conversations get <conversation_id>` show your conversations.
+  New error codes: `harness_missing`, `harness_not_logged_in`,
+  `harness_failed`, `budget_exceeded`, `run_cancelled` (exit 1),
+  `agent_runs_not_entitled`, `run_in_progress`, `invalid_previous_run_id`,
+  `conversation_not_found` (exit 4). `insufficient_scope` now also reads
+  the agent API's flat error body. It needs the nocal API release after
+  4.2.0 and the `agent:run` scope: run `nocal login` once. It refuses to
+  run inside a nocal agent run (`agent_not_allowed`), which nocal now marks
+  with `NOCAL_AGENT_RUN=1`.
+- `rate_limited` (exit 4): any HTTP 429. It was `api_error` before.
 
 - Install with one command: `curl -fsSL https://nocal.app/install.sh | sh`,
   or `irm https://nocal.app/install.ps1 | iex` on Windows. It installs one

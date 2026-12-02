@@ -682,59 +682,77 @@ Event times in the output are the API's ISO 8601 strings, unchanged.
 
 ```sh
 nocal ask "What's on my calendar tomorrow?"
-nocal ask --continue "And on Friday?"           # follow up the last conversation
-nocal ask --chat <conversation-id> "Who is Sam?" # follow up one conversation
-nocal ask --agents                               # which CLIs are ready, and their models
-nocal ask --test                                 # check the CLI runs headless
-nocal chats list                                 # your recent conversations
-nocal chats get <conversation-id>                # one conversation, question and answer
+nocal ask --continue "And on Friday?"                   # follow up the last conversation
+nocal ask --conversation <conversation-id> "Who is Sam?" # follow up one conversation
+nocal agent engines                                      # which engines are ready, and their models
+nocal agent test                                         # check an engine runs headless
+nocal conversations list                                 # your recent conversations
+nocal conversations get <conversation-id>                # one conversation, question and answer
 ```
 
-`nocal ask` runs nocal's agent through a coding-agent CLI on this computer:
-Claude Code, Codex or Gemini CLI, run headless with your own login for it.
-The model runs in that CLI. Its only tools are nocal's, through nocal's MCP
+`nocal ask` runs nocal's agent through an engine on this computer: Claude
+Code, Codex or Gemini CLI, run headless with your own login for it. The
+model runs in that engine. Its only tools are nocal's, through nocal's MCP
 server, with a token that works for this one run. Your nocal login is not
 passed to it. The nocal CLI never calls nocal's cloud AI.
 
-1. The CLI picks a ready CLI: `--agent claude`, `codex` or `gemini`, or by
-   default the first ready one in that order. Pick the model with
-   `--model <name>`, such as `sonnet`; `nocal ask --agents` lists each
-   CLI's model names. Leave it out for the CLI's own default.
-2. It asks the API to start the run (`POST /agent/runs/local/`), then runs
-   the CLI with the prompts the API sends.
-3. The answer goes to stdout as it arrives. At a terminal, a progress line
-   goes to stderr. At the end, the conversation id goes to stderr.
-4. The answer is saved to your run history, as for the app's runs.
+1. The CLI picks a ready engine: `--engine claude`, `codex` or `gemini`,
+   or by default the first ready one in that order. Pick the model with
+   `--model <name>`, such as `sonnet`; `nocal agent engines` lists each
+   engine's model names. Leave it out for the engine's own default.
+2. It asks the API to start the run (`POST /agent/runs/local/`). It checks
+   the answer as the companion checks a start request: the MCP URL must be
+   the API's own `/mcp`, the run token must look like one, and the time
+   budget must be from 1 to 1800 seconds. If a check fails, nothing runs,
+   the run is reported failed, and it exits 4.
+3. It runs the engine with the prompts the API sends. The answer goes to
+   stdout as it arrives. At a terminal, a progress line goes to stderr. At
+   the end, the conversation id goes to stderr.
+4. The answer is saved to your run history, as for the app's runs. A text
+   that can't be saved at once goes with the next report; if some are still
+   not saved at the end, the CLI warns that the saved answer may be
+   incomplete.
 
-Follow-ups: `--continue` follows up your newest ask; `--chat <id>` follows
-up a conversation from `nocal chats list`. The API puts the earlier turns
-into the prompt, so any CLI can continue any conversation. If the API does
-not take the follow-up (an older API), the CLI warns on stderr that the
-earlier turns were not included.
+Follow-ups: `--continue` follows up your newest ask; `--conversation <id>`
+follows up a conversation from `nocal conversations list`. The API puts the
+earlier turns into the prompt, so any engine can continue any
+conversation, including one you started in the nocal app. The follow-up
+runs on this computer. If the API does not take the follow-up (an older
+API), the CLI warns on stderr that the earlier turns were not included.
 
 `--json` prints one object when the run ends:
-`{"run_id","conversation_id","previous_run_id","agent","model","status","answer"}`.
-`agent` is `claude_code`, `codex` or `gemini_cli`. A failed run prints an
+`{"run_id","conversation_id","previous_run_id","executor","model","status","answer"}`.
+`executor` is `claude_code`, `codex` or `gemini_cli`. A failed run prints an
 error instead (see the error codes); the error has `run_id` and
 `conversation_id`.
 
-`--test` runs the CLI exactly as an ask does, with one tiny prompt and no
-nocal server (its MCP URL points to a closed local port). It costs one
-small model call. It prints `{"agent","name","ok","seconds","answer","error","error_code"}`.
+`nocal agent test` runs an engine exactly as an ask does, with one tiny
+prompt and no nocal server (its MCP URL points to a closed local port). It
+costs one small model call. With `--json` it prints
+`{"executor","name","ok","seconds","answer","error","error_code"}`, also
+when the test fails; a failed test exits 1.
 
-`nocal chats list` groups your recent ask runs by conversation. Each page
-reads up to 200 runs, so a long conversation may show on two pages.
+`nocal conversations list` groups your recent asks by conversation: the
+asks from `nocal ask` and the ones you made in the nocal app (`executor`
+is `cloud`). Each page reads up to 200 runs. A conversation shows once,
+on the page of its newest turn. `nocal conversations get` reads up to 200
+turns.
 
 Notes:
 
-- Ctrl-C stops the CLI and marks the run cancelled.
+- Ctrl-C, closing the terminal, or closing stdout's reader (such as
+  `| head -1`) stops the engine and marks the run cancelled. A second
+  Ctrl-C while the last report goes out stops waiting for it. The CLI waits
+  at most 5 seconds for the last reports.
 - `nocal ask` needs the `agent:run` scope. A login saved before the API
   added it gets `insufficient_scope`: run `nocal login` once.
-- A coding agent, such as Claude Code, may run `nocal ask`. A nocal agent
-  run may not: inside one (`NOCAL_AGENT` or `NOCAL_RUN_TOKEN` is set), it
-  exits 2 with `agent_not_allowed`.
+- A person or a coding agent, such as Claude Code, may run `nocal ask`. A
+  nocal agent run may not: inside one (`NOCAL_AGENT_RUN` or
+  `NOCAL_RUN_TOKEN` is set), it exits 2 with `agent_not_allowed`.
 - Each run gets its own private folder in `ask-runs` under the config
-  folder, deleted when the run ends.
+  folder, deleted when the run ends. If nocal was killed, the next
+  `nocal ask` or `nocal agent test` removes the folders of runs whose
+  nocal process is gone. It leaves runs from other terminals alone.
 
 ## Working on and your team
 
@@ -1041,6 +1059,8 @@ Notes:
 | `nocal agent serve` | Run the companion in this terminal until Ctrl-C. On the first start it opens the pair link. |
 | `nocal agent pair` | Make a new one-time pair link, for example for another browser. It opens the link only when this nocal's companion answers on the port. When another program has the port, it fails with `port_in_use`; when nothing answers, it prints the link and says to start the companion. |
 | `nocal agent unpair` | Unpair every browser and drop any open pair code. |
+| `nocal agent engines` | List the engines `nocal ask` can use (Claude Code, Codex, Gemini CLI): installed, logged in, ready, and their models. `--engine` lists one. |
+| `nocal agent test` | Check that an engine runs headless with one tiny prompt. It never calls nocal. `--engine` and `--model` pick the engine and model. |
 
 Flags for `install`, `serve` and `pair`:
 
@@ -1109,7 +1129,9 @@ How it stays safe:
     set `GEMINI_API_KEY` in your shell instead.
 - Each run sets `NOCAL_AGENT=1`, so a `nocal` command inside the run counts
   as an AI agent's: it gets no update notice and cannot run `nocal update`
-  or `nocal setup --yes`. The run does not get `NOCAL_TOKEN`.
+  or `nocal setup --yes`. It also sets `NOCAL_AGENT_RUN=1`, so `nocal ask`
+  inside the run refuses to start a run inside a run. The run does not get
+  `NOCAL_TOKEN`.
 - One run at a time. A run stops at its time budget, on Stop, or when the
   page goes away. A run that does not exit is ended a second after its
   budget plus the kill grace.
@@ -1139,7 +1161,8 @@ runs.
 | `NOCAL_TIMEOUT` | Seconds to wait for each HTTP request, from 0.001 to 2147483.647. Default: 30. File uploads and downloads wait at least 10 minutes. |
 | `NOCAL_NO_UPDATE_CHECK` | Set to `1` to turn off the update notice (`0` keeps it on). |
 | `NOCAL_UPDATE_SITE` | Where `nocal update` and the notice get builds. Default: `https://nocal.app`. Plain `http` works only for loopback hosts. |
-| `NOCAL_AGENT` | Set it when an AI agent runs nocal. The agent then gets no update notice, and may not run `nocal update` or `nocal setup --yes`. nocal's own agent runs set it, so `nocal ask` refuses to run while it is set. |
+| `NOCAL_AGENT` | Set it when an AI agent runs nocal. The agent then gets no update notice, and may not run `nocal update` or `nocal setup --yes`. |
+| `NOCAL_AGENT_RUN` | nocal sets it in its own agent runs (the companion's and `nocal ask`'s). Do not set it yourself: `nocal ask` and `nocal agent test` refuse to run while it is set. |
 
 A flag wins over its environment variable, the variable wins over the
 profile's setting in `config.json`, and that wins over the default. Each
@@ -1212,7 +1235,7 @@ Scripts and agents can rely on this:
    | `cancelled` | 1 | You answered no when the command asked. Nothing was sent. |
    | `not_available_yet` | 2 | A reserved command the CLI cannot run yet: the API or the CLI's login does not allow it. `reason` is `no_oauth_scope`, `not_in_cli_cap` or `knox_only`. The message names what to use instead (`nocal api` with a first-party token, or the nocal app). Nothing was sent. |
    | `command_removed` | 2 | A command that was removed. The message names what to use instead. Nothing was sent. |
-   | `agent_not_allowed` | 2 | An AI agent ran `nocal update`, `nocal setup --yes`, `nocal agent install` or `nocal agent uninstall`. Only the user runs those. Nothing was changed. Also `nocal ask` inside a nocal agent run (`NOCAL_AGENT` or `NOCAL_RUN_TOKEN` is set). |
+   | `agent_not_allowed` | 2 | An AI agent ran `nocal update`, `nocal setup --yes`, `nocal agent install` or `nocal agent uninstall`. Only the user runs those. Nothing was changed. Also `nocal ask` or `nocal agent test` inside a nocal agent run (`NOCAL_AGENT_RUN` or `NOCAL_RUN_TOKEN` is set). |
    | `update_failed` | 1 | `nocal update` could not check or put the new nocal in place: no build for this computer, a checksum that does not match, a new build that did not run, a source checkout, or a `nocal` that is a symlink or can't be written. Nothing was changed. |
    | `port_in_use` | 1 | `nocal agent serve`, `install`, `pair` or `setup`: another program has the companion's port, or `nocal agent serve` runs in a terminal. Close it, or pass `--port`. Nothing was registered. |
    | `install_failed` | 1 | `nocal agent install` could not set up the service: launchctl, systemctl or schtasks failed, Linux has no systemd user session, the system has no service nocal knows, or nocal runs from the npx cache. What it registered was removed. The message says what to do. |
@@ -1223,8 +1246,9 @@ Scripts and agents can rely on this:
    | `run_cancelled` | 1 | `nocal ask`: the run was stopped, by Ctrl-C or from another device. |
    | `agent_runs_not_entitled` | 4 | `nocal ask`: agent runs need Full Access or a paid team seat (HTTP 402). |
    | `run_in_progress` | 4 | `nocal ask`: another agent run is still running (HTTP 409). The error has its `run_id`; stop it with `nocal runs cancel <run_id>`. |
-   | `rate_limited` | 4 | Too many requests (HTTP 429). Try again later. |
-   | `invalid_previous_run_id` | 4 | `nocal ask --continue` or `--chat`: the conversation can't be continued. Ask again without them to start a new one. |
+   | `rate_limited` | 4 | Too many requests (HTTP 429), from any command. Try again later. Before this release, a 429 was `api_error`. |
+   | `invalid_previous_run_id` | 4 | `nocal ask --continue` or `--conversation`: the conversation can't be continued. Ask again without them to start a new one. |
+   | `conversation_not_found` | 4 | `nocal ask --conversation` or `nocal conversations get`: no conversation has that id. |
    | `error` | 1 | An unexpected error. |
 
    The `message` comes from the API's error body. The CLI reads both of the
@@ -1295,11 +1319,11 @@ Scripts and agents can rely on this:
 | `nocal agent status` | `{"registered","service","service_name","service_file","log_file","running","url","port","version","paired","pairings"}` (`service`, `service_name`, `service_file`, `log_file` and `version` may be `null`) |
 | `nocal agent unpair` | `{"pairings_removed"}` |
 | `nocal agent pair` | `{"pair_url","expires_at"}` |
-| `nocal ask` | `{"run_id","conversation_id","previous_run_id","agent","model","status","answer"}` (`previous_run_id` and `model` may be `null`; `status` is `completed`) |
-| `nocal ask --agents` | `{"items":[{"agent","flag","name","installed","logged_in","ready","path","version","models":[...],"problems":[{"text","fix"}]}],"next":null}` (`logged_in`, `path` and `version` may be `null`) |
-| `nocal ask --test` | `{"agent","name","ok","seconds","answer","error","error_code"}` |
-| `nocal chats list` | `{"items":[{"conversation_id","title","agent","model","last_run_id","last_started_at"}],"next"}` (`agent` and `model` are `null` on an older API) |
-| `nocal chats get` | `{"conversation_id","turns":[{"run_id","question","answer","status","error_code","agent","model","started_at","finished_at"}]}` (oldest first) |
+| `nocal ask` | `{"run_id","conversation_id","previous_run_id","executor","model","status","answer"}` (`previous_run_id` and `model` may be `null`; `status` is `completed`) |
+| `nocal agent engines` | `{"items":[{"executor","flag","name","installed","logged_in","ready","path","version","models":[...],"problems":[{"text","fix"}]}],"next":null}` (`logged_in`, `path` and `version` may be `null`) |
+| `nocal agent test` | `{"executor","name","ok","seconds","answer","error","error_code"}` (also on a failed test, which exits 1) |
+| `nocal conversations list` | `{"items":[{"conversation_id","title","executor","model","last_run_id","last_started_at"}],"next"}` (`executor` is `claude_code`, `codex`, `gemini_cli` or `cloud`; `executor` and `model` are `null` on an older API) |
+| `nocal conversations get` | `{"conversation_id","turns":[{"run_id","question","answer","status","error_code","executor","model","started_at","finished_at"}]}` (oldest first) |
 
 The objects in that table:
 
@@ -1413,10 +1437,11 @@ with a message that says so.
 `nocal agent` needs nocal API 4.2.0 or later, which lets the web app start
 a local agent run.
 
-`nocal ask` and `nocal chats` need the nocal API release after 4.2.0: it
-lets the CLI start a local run with its OAuth login (`agent:run`) and adds
-follow-ups and conversations. On 4.2.0, `nocal ask` exits 3 (the API takes
-only the app's login there) and `nocal chats get` exits 4. A `NOCAL_TOKEN`
+`nocal ask` and `nocal conversations` need the nocal API release after
+4.2.0: it lets the CLI start a local run with its OAuth login
+(`agent:run`) and adds follow-ups and conversations. On 4.2.0, `nocal ask`
+exits 4 with a message that the API needs a newer release (the API takes
+only the app's login there), and `nocal conversations get` exits 4. A `NOCAL_TOKEN`
 that is a nocal app token works with `nocal ask` on 4.2.0, without
 follow-ups.
 

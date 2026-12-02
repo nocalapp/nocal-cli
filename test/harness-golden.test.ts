@@ -148,7 +148,7 @@ async function build() {
     geminiSettingsWithAuth: geminiSettings(REQUEST, "oauth-personal"),
     childEnv: {
       removes: ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "NOCAL_TOKEN"].filter((k) => !(k in env)),
-      sets: { NOCAL_AGENT: env.NOCAL_AGENT },
+      sets: { NOCAL_AGENT: env.NOCAL_AGENT, NOCAL_AGENT_RUN: env.NOCAL_AGENT_RUN },
     },
     errorCodes: ERROR_TEXTS.map((text) => ({ text, code: errorCode(text) })),
     runIds: Object.fromEntries(["run-1", "a_B-9", "", "../x", "a b", "x".repeat(65)].map((id) => [id, safeRunId(id)])),

@@ -16,6 +16,7 @@ import type { Located } from "./detect.js";
 import { HARNESSES } from "./harness.js";
 import { RunReporter, finishFor } from "./report.js";
 import { runLocalAgent } from "./runner.js";
+import { validateStart } from "./server.js";
 import {
   CODE_BUDGET,
   CODE_MISSING,
@@ -49,13 +50,13 @@ interface RunListNext {
   has_more: boolean;
 }
 
-/** `--agent` values: the short name, the harness id, or the id with a dash. */
-export const AGENT_FLAGS: Readonly<Record<HarnessId, string>> = { claude_code: "claude", codex: "codex", gemini_cli: "gemini" };
+/** `--engine` values: the short name, the executor id, or the id with a dash. */
+export const ENGINE_FLAGS: Readonly<Record<HarnessId, string>> = { claude_code: "claude", codex: "codex", gemini_cli: "gemini" };
 
-export function parseAgent(value: string): HarnessId {
+export function parseEngine(value: string): HarnessId {
   const v = value.trim().toLowerCase().replace(/-/g, "_");
-  for (const id of HARNESS_IDS) if (v === id || v === AGENT_FLAGS[id]) return id;
-  throw usageError(`--agent must be claude, codex or gemini: ${value}`);
+  for (const id of HARNESS_IDS) if (v === id || v === ENGINE_FLAGS[id]) return id;
+  throw usageError(`--engine must be claude, codex or gemini: ${value}`);
 }
 
 export function parseModel(value: string | undefined): string | null {
@@ -123,13 +124,35 @@ export function launchOf(id: HarnessId, located: Located): { program: string; ar
 
 // ---------------------------------------------------------------- history
 
-/** How many pages of runs `--continue` and `nocal chats list` read at most. */
+/** How many pages of runs `--continue`, `--conversation` and `nocal conversations` read at most. */
 export const MAX_RUN_PAGES = 4;
 export const RUN_PAGE = 50;
 
 export async function listRuns(api: ApiClient, before?: string): Promise<RunListNext> {
   const page = await request(api, "get", "/agent/runs/", { query: { limit: RUN_PAGE, ...(before ? { before } : {}) } });
   return page as RunListNext;
+}
+
+/** The error for a conversation id that matches no ask. */
+export function conversationNotFound(id: string): CliError {
+  return new CliError(`No conversation has id ${id}. List them with \`nocal conversations list\`.`, {
+    code: "conversation_not_found",
+    exitCode: ExitCode.Api,
+  });
+}
+
+/** Runs `work` on each item, at most `limit` at a time, keeping the order. */
+export async function mapLimit<T, R>(items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await work(items[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
 }
 
 /** A run's conversation: its `conversation_id`, or its own id (an older API, or a first ask). */
@@ -150,31 +173,46 @@ export async function latestAsk(api: ApiClient): Promise<RunListItemNext | null>
   return null;
 }
 
-/**
- * One conversation's runs, newest first. Null when this API can't list a
- * conversation (an older API ignores `conversation_id` and sends no
- * `conversation_id` on its runs).
- */
-export async function conversationRuns(api: ApiClient, conversationId: string): Promise<RunListItemNext[] | null> {
-  // The `conversation_id` filter is not in the 4.2.0 schema yet (see the TODO above).
+/** One page of a conversation's runs, newest first. The filter is not in the 4.2.0 schema yet (see the TODO above). */
+async function conversationPage(api: ApiClient, conversationId: string, limit: number, before?: string): Promise<RunListNext> {
   const page = await api.requestJson<RunListNext>({
     method: "GET",
     path: "/agent/runs/",
-    query: [
-      ["conversation_id", conversationId],
-      ["limit", String(RUN_PAGE)],
-    ],
+    query: [["conversation_id", conversationId], ["limit", String(limit)], ...(before ? [["before", before] as [string, string]] : [])],
   });
-  const runs = Array.isArray(page?.runs) ? page.runs : [];
-  if (runs.length > 0 && !runs.some((r) => "conversation_id" in r)) return null;
+  return { runs: Array.isArray(page?.runs) ? page.runs : [], has_more: Boolean(page?.has_more) };
+}
+
+/**
+ * One conversation's runs, newest first, following pages up to
+ * `MAX_RUN_PAGES` (200 runs). Null when this API can't list a conversation
+ * (an older API ignores `conversation_id` and sends no `conversation_id` on
+ * its runs).
+ */
+export async function conversationRuns(api: ApiClient, conversationId: string): Promise<RunListItemNext[] | null> {
+  const runs: RunListItemNext[] = [];
+  let before: string | undefined;
+  for (let i = 0; i < MAX_RUN_PAGES; i++) {
+    const page = await conversationPage(api, conversationId, RUN_PAGE, before);
+    if (i === 0 && page.runs.length > 0 && !page.runs.some((r) => "conversation_id" in r)) return null;
+    runs.push(...page.runs);
+    if (!page.has_more || page.runs.length === 0) break;
+    before = page.runs[page.runs.length - 1]!.id;
+  }
   return runs.filter((r) => r.kind === "ask" && conversationOf(r) === conversationId);
+}
+
+/** The id of a conversation's newest turn, from one run of the filtered list. Null when there is none. */
+export async function newestTurnId(api: ApiClient, conversationId: string): Promise<string | null> {
+  const page = await conversationPage(api, conversationId, 1);
+  return page.runs[0]?.id ?? null;
 }
 
 // ---------------------------------------------------------------- start errors
 
 const START_ADVICE: Record<string, (message: string, details: Record<string, unknown>) => string> = {
   invalid_previous_run_id: (m) =>
-    `This conversation can't be continued: ${m} Ask again without --continue or --chat to start a new conversation.`,
+    `This conversation can't be continued: ${m} Ask again without --continue or --conversation to start a new conversation.`,
   agent_runs_not_entitled: (m) => `${m} nocal agent runs need Full Access or a paid team seat.`,
   run_in_progress: (_m, d) => {
     const id = typeof d.run_id === "string" ? d.run_id : null;
@@ -183,8 +221,8 @@ const START_ADVICE: Record<string, (message: string, details: Record<string, unk
       : "Another nocal agent run is still running. Wait for it to end, or stop it with `nocal runs cancel <run_id>`.";
   },
   rate_limited: () => "Too many agent runs in a short time. Try again in a minute.",
-  executor_not_available: (m) => `${m} This nocal API can't run asks through that CLI. Try another --agent.`,
-  kind_not_available: (m) => `${m} This nocal API can't run asks through that CLI. Try another --agent.`,
+  executor_not_available: (m) => `${m} This nocal API can't run asks through that CLI. Try another --engine.`,
+  kind_not_available: (m) => `${m} This nocal API can't run asks through that CLI. Try another --engine.`,
   invalid_model: (m) => `${m} Pass a model name such as sonnet, or leave out --model.`,
   message_required: () => "Ask a question: nocal ask \"<question>\".",
   message_too_long: (m) => `${m} Ask a shorter question.`,
@@ -197,13 +235,7 @@ const OWN_CODES = new Set(["invalid_previous_run_id", "agent_runs_not_entitled",
 /** The CliError for a refused start: each API error code gets its own message. */
 export function startError(err: unknown): unknown {
   if (!(err instanceof CliError)) return err;
-  if (err.code === "auth_required" && err.status === 401) {
-    return new CliError(
-      `${err.message} If you are logged in, this nocal API may not take \`nocal ask\` yet: it needs a newer nocal API.`,
-      { code: err.code, exitCode: err.exitCode, status: 401, ...(err.details !== undefined ? { details: err.details } : {}), cause: err },
-    );
-  }
-  if (err.code !== "api_error") return err;
+  if (err.code !== "api_error" && err.code !== "rate_limited") return err;
   const item = firstApiError(err.details);
   const code = typeof item?.code === "string" ? item.code : undefined;
   const advice = code ? START_ADVICE[code] : undefined;
@@ -227,12 +259,12 @@ export function startError(err: unknown): unknown {
 /** `nocal ask --json` output. Public contract: add fields only. */
 export interface AskOutput {
   run_id: string;
-  /** The conversation: pass it to `--chat` to follow up. */
+  /** The conversation: pass it to `--conversation` to follow up. */
   conversation_id: string;
   /** The ask this run followed up, or null. */
   previous_run_id: string | null;
-  /** The CLI that ran it: `claude_code`, `codex` or `gemini_cli`. */
-  agent: HarnessId;
+  /** The engine that ran it, as the API names it: `claude_code`, `codex` or `gemini_cli`. */
+  executor: HarnessId;
   /** The model the CLI reported, else the `--model` asked for, else null. */
   model: string | null;
   /** Always `completed`: a failed run exits with an error instead. */
@@ -250,37 +282,76 @@ export interface AskRequest {
 
 export interface AskDeps {
   api: ApiClient;
-  /** An API client for the run token (report only). */
-  runApi: (runToken: string) => ApiClient;
+  /** The API URL: the start answer's MCP URL must be on it. */
+  apiUrl: string;
+  /** An API client for the run token (report only). `signal` aborts its requests. */
+  runApi: (runToken: string, signal: AbortSignal) => ApiClient;
   launch: { program: string; args: string[]; pathEnv: string };
   runsDir: string;
   onInterrupt: (stop: () => void) => () => void;
+  /** Calls `stop` when stdout's reader goes away. */
+  onBrokenPipe: (stop: () => void) => () => void;
   /** Each text block as it arrives. */
   onText: (text: string) => void;
   /** A warning for stderr. */
   warn: (text: string) => void;
   heartbeatMs?: number;
+  flushMs?: number;
 }
 
+/** The longest a report may take. Reports are small; a hung API must not hold the CLI. */
+const REPORT_TIMEOUT_MS = 10_000;
+
 /** The API client a run token reports with: no refresh, never the user's login. */
-export function runTokenClient(base: { baseUrl: string; fetch: typeof fetch; userAgent: string; timeoutMs: number }, token: string): ApiClient {
-  return new ApiClient({ ...base, session: fixedTokenSession(token, "env") });
+export function runTokenClient(
+  base: { baseUrl: string; fetch: typeof fetch; userAgent: string; timeoutMs: number },
+  token: string,
+  signal?: AbortSignal,
+): ApiClient {
+  return new ApiClient({
+    ...base,
+    timeoutMs: Math.min(base.timeoutMs, REPORT_TIMEOUT_MS),
+    session: fixedTokenSession(token, "env"),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+const START_PATH = "/agent/runs/local/";
+
+/**
+ * Starts the run. On a 401, tells a login problem from an API that takes
+ * only the app's login on this route (API 4.2.0): it reads one run with the
+ * same login, which refreshes it if needed, then tries the start once more.
+ * The start itself never refreshes, so an old API costs no refresh.
+ */
+async function startRun(api: ApiClient, json: Record<string, unknown>): Promise<LocalRunStartedNext> {
+  // `input.previous_run_id` is not in the 4.2.0 schema yet (see the TODO above).
+  const start = () => api.requestJson<LocalRunStartedNext>({ method: "POST", path: START_PATH, json, noRefresh: true });
+  try {
+    return await start();
+  } catch (err) {
+    if (!(err instanceof CliError) || err.status !== 401) throw startError(err);
+  }
+  // Throws the login's own error (exit 3) when the login is the problem.
+  await api.requestJson({ method: "GET", path: "/agent/runs/", query: [["limit", "1"]] });
+  try {
+    return await start();
+  } catch (err) {
+    if (!(err instanceof CliError) || err.status !== 401) throw startError(err);
+    throw new CliError("This nocal API can't run `nocal ask` yet: it needs a newer nocal API release. Your login is fine.", {
+      code: "api_error",
+      exitCode: ExitCode.Api,
+      status: 401,
+      ...(err.details !== undefined ? { details: err.details } : {}),
+      cause: err,
+    });
+  }
 }
 
 export async function runAsk(req: AskRequest, deps: AskDeps): Promise<AskOutput> {
   const input: Record<string, unknown> = { message: req.question };
   if (req.previousRunId) input.previous_run_id = req.previousRunId;
-  let started: LocalRunStartedNext;
-  try {
-    // `input.previous_run_id` is not in the 4.2.0 schema yet (see the TODO above).
-    started = await deps.api.requestJson<LocalRunStartedNext>({
-      method: "POST",
-      path: "/agent/runs/local/",
-      json: { kind: "ask", input, executor: req.harness, ...(req.model ? { model: req.model } : {}) },
-    });
-  } catch (err) {
-    throw startError(err);
-  }
+  const started = await startRun(deps.api, { kind: "ask", input, executor: req.harness, ...(req.model ? { model: req.model } : {}) });
   const runId = started.run_id;
   const previous = started.previous_run_id ?? null;
   if (req.previousRunId && !previous) {
@@ -290,8 +361,9 @@ export async function runAsk(req: AskRequest, deps: AskDeps): Promise<AskOutput>
     run_id: runId,
     conversation_id: started.conversation_id || runId,
     previous_run_id: previous,
-    agent: req.harness,
+    executor: req.harness,
   };
+  const fields = { run_id: runId, conversation_id: base.conversation_id };
 
   if (started.done) {
     // nocal answered without a model (a quick answer); nothing to run.
@@ -302,22 +374,57 @@ export async function runAsk(req: AskRequest, deps: AskDeps): Promise<AskOutput>
   }
 
   const controller = new AbortController();
-  const stop = () => controller.abort();
-  const reporter = new RunReporter(deps.runApi(started.run_token), runId, stop, deps.heartbeatMs);
-  const unlisten = deps.onInterrupt(stop);
-  const run: StartRequest = {
-    runId,
-    harness: req.harness,
-    model: req.model,
-    systemPrompt: started.system_prompt,
-    firstMessage: started.first_message,
-    mcpUrl: started.mcp_url,
-    runToken: started.run_token,
-    budgetSeconds: started.budget_seconds,
+  const reportsEnd = new AbortController();
+  let ended = false;
+  const stop = () => {
+    // A second Ctrl-C while the last reports go out: stop waiting for them.
+    if (ended) reporter.abandonFlush();
+    controller.abort();
   };
+  const reporter = new RunReporter(deps.runApi(started.run_token, reportsEnd.signal), runId, stop, deps.heartbeatMs, deps.flushMs);
+
+  // The same checks the companion makes on the web app's request: the MCP
+  // URL is the API's own, the token looks like a run token, the budget is
+  // sane. The CLI runs with what is checked here.
+  let run: StartRequest;
+  try {
+    run = validateStart(
+      {
+        runId,
+        harness: req.harness,
+        model: req.model,
+        systemPrompt: started.system_prompt,
+        firstMessage: started.first_message,
+        mcpUrl: started.mcp_url,
+        runToken: started.run_token,
+        budgetSeconds: started.budget_seconds,
+      },
+      [deps.apiUrl],
+    );
+  } catch (error) {
+    const why = (error as Error).message;
+    reporter.finish({ status: "failed", error_code: "harness_failed", message: `The CLI refused the run: ${why}`, input_tokens: 0, output_tokens: 0 });
+    await reporter.flush();
+    reportsEnd.abort();
+    throw new CliError(`The nocal API sent a run this CLI will not start: ${why} Nothing was run.`, {
+      code: "api_error",
+      exitCode: ExitCode.Api,
+      fields,
+    });
+  }
+
+  const unlisten = deps.onInterrupt(stop);
+  let pipeBroken = false;
+  const unlistenPipe = deps.onBrokenPipe(() => {
+    pipeBroken = true;
+    controller.abort();
+  });
   const texts: string[] = [];
   let model: string | null = req.model;
   let done: Extract<LocalAgentEvent, { type: "done" }> | null = null;
+  const show = (text: string) => {
+    if (!pipeBroken) deps.onText(text);
+  };
   try {
     reporter.startHeartbeat();
     await runLocalAgent(run, { ...deps.launch, baseDir: deps.runsDir }, controller.signal, (event) => {
@@ -325,25 +432,29 @@ export async function runAsk(req: AskRequest, deps: AskDeps): Promise<AskOutput>
         model = event.model ?? model;
       } else if (event.type === "text") {
         texts.push(event.text);
-        deps.onText(event.text);
+        show(event.text);
         reporter.text(event.text);
       } else if (event.type === "done") {
         done = event;
         // A CLI that gave only a result line still has an answer.
         if (event.ok && texts.length === 0 && event.resultText?.trim()) {
           texts.push(event.resultText);
-          deps.onText(event.resultText);
+          show(event.resultText);
           reporter.text(event.resultText);
         }
         reporter.finish(finishFor(event, model));
       }
     });
+    ended = true;
     await reporter.flush();
   } finally {
+    // Ends any report still on its way, so the CLI can exit.
+    reportsEnd.abort();
     unlisten();
+    unlistenPipe();
   }
   const end = done as Extract<LocalAgentEvent, { type: "done" }> | null;
-  const fields = { run_id: runId, conversation_id: base.conversation_id };
+  if (pipeBroken) throw new BrokenPipe();
   if (!end || !end.ok) {
     const error = end?.error ?? "The run ended without an answer.";
     const name = HARNESS_NAMES[req.harness];
@@ -354,15 +465,27 @@ export async function runAsk(req: AskRequest, deps: AskDeps): Promise<AskOutput>
     }
     throw harnessError("harness_failed", `${name} failed: ${error.trim()}`, fields);
   }
-  if (!reporter.finished) deps.warn("nocal could not save this answer to your run history. The answer above is complete.");
+  if (reporter.unsent > 0) {
+    deps.warn("nocal could not save all of this answer to your run history, so the saved answer may be incomplete. The answer above is complete.");
+  } else if (!reporter.finished) {
+    deps.warn("nocal could not save this answer to your run history. The answer above is complete.");
+  }
   return { ...base, model, status: "completed", answer: texts.join("\n\n") };
+}
+
+/** stdout's reader went away mid-run: the run was stopped and reported; exit quietly. */
+export class BrokenPipe extends Error {
+  constructor() {
+    super("stdout closed");
+  }
 }
 
 // ---------------------------------------------------------------- --test
 
-/** `nocal ask --test --json` output. Public contract: add fields only. */
-export interface AskTestOutput {
-  agent: HarnessId;
+/** `nocal agent test --json` output. Public contract: add fields only. */
+export interface AgentTestOutput {
+  /** The engine tested: `claude_code`, `codex` or `gemini_cli`. */
+  executor: HarnessId;
   name: string;
   ok: boolean;
   seconds: number;
@@ -370,6 +493,7 @@ export interface AskTestOutput {
   answer: string | null;
   /** Why it failed, or null. */
   error: string | null;
+  /** `harness_not_logged_in`, `harness_failed`, `budget_exceeded` or `run_cancelled`; null when it passed. */
   error_code: string | null;
 }
 
@@ -389,7 +513,7 @@ export async function testHarness(
   runsDir: string,
   now: () => number,
   onInterrupt: (stop: () => void) => () => void,
-): Promise<AskTestOutput> {
+): Promise<AgentTestOutput> {
   const controller = new AbortController();
   const unlisten = onInterrupt(() => controller.abort());
   const start = now();
@@ -419,13 +543,14 @@ export async function testHarness(
   }
   const end = done as Extract<LocalAgentEvent, { type: "done" }> | null;
   const answer = texts.join("\n\n").trim() || end?.resultText?.trim() || null;
+  const code = end?.errorCode === CODE_STOPPED ? "run_cancelled" : (end?.errorCode ?? "harness_failed");
   return {
-    agent: harness,
+    executor: harness,
     name: HARNESS_NAMES[harness],
     ok: Boolean(end?.ok),
     seconds: Math.round((now() - start) / 100) / 10,
     answer,
-    error: end?.ok ? null : (end?.error ?? "The CLI ended without an answer."),
-    error_code: end?.ok ? null : (end?.errorCode ?? "harness_failed"),
+    error: end?.ok ? null : end?.errorCode === CODE_STOPPED ? "The test was stopped." : (end?.error ?? "The CLI ended without an answer."),
+    error_code: end?.ok ? null : code,
   };
 }

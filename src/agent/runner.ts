@@ -74,7 +74,10 @@ export function childEnv(pathEnv: string, env: NodeJS.ProcessEnv, extra: Record<
   // Marks the run as an AI agent's (see agent-run.ts), even when the
   // companion was started with NOCAL_AGENT=0. A nocal command the CLI runs
   // gets no update notice and may not run `nocal update` or `setup --yes`.
-  return { ...next, ...extra, NOCAL_AGENT: "1" };
+  // NOCAL_AGENT_RUN marks a nocal agent run only (people and other agents
+  // never set it), so `nocal ask` inside a run can refuse to start a run
+  // inside a run.
+  return { ...next, ...extra, NOCAL_AGENT: "1", NOCAL_AGENT_RUN: "1" };
 }
 
 /**
@@ -134,7 +137,9 @@ async function runIn(
     child.once("error", reject);
   });
   const pgid = child.pid!;
-  await writePrivateText(join(dir, PID_FILE), `${pgid}\n${setup.program}\n`);
+  // The CLI's process group, the program, and the nocal process that owns
+  // the run (the start-up sweep keeps a run whose owner still runs).
+  await writePrivateText(join(dir, PID_FILE), `${pgid}\n${setup.program}\n${process.pid}\n`);
 
   // The first message, then EOF, so the CLI answers once and exits.
   child.stdin.on("error", () => undefined);
@@ -241,6 +246,26 @@ async function runIn(
   onEvent(last);
 }
 
+/** True while a process with this pid runs (EPERM: it runs as another user). */
+export function processAlive(pid: number): boolean {
+  if (pid === process.pid) return true;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** A run folder made in the last minute: its run may still be starting. */
+function folderIsNew(dir: string): boolean {
+  try {
+    return Date.now() - lstatSync(dir).mtimeMs < 60_000;
+  } catch {
+    return false;
+  }
+}
+
 /** A process's working folder, from `lsof`. Null when it cannot tell. */
 function processCwd(pid: number): string | null {
   try {
@@ -266,7 +291,9 @@ function realDir(dir: string): string {
 
 /**
  * Stops runs an earlier companion left behind (it was killed), and deletes
- * their folders. The process check is POSIX only (`ps`, `lsof`, process
+ * their folders. With `keepLiveOwner` (the `nocal ask` folder), it skips a
+ * run whose owning nocal process still runs, so a sweep never stops another
+ * terminal's live run. The process check is POSIX only (`ps`, `lsof`, process
  * groups); on Windows it deletes the folders it can. A group is killed only while its leader still has the run's
  * folder in its command line or as its working folder, since pids get reused.
  *
@@ -274,7 +301,7 @@ function realDir(dir: string): string {
  * this user owns with mode 0700, and it skips any entry that is not such a
  * folder. So another user cannot point the sweep at their own files.
  */
-export function stopLeftoverRuns(baseDir: string): number {
+export function stopLeftoverRuns(baseDir: string, options: { keepLiveOwner?: boolean } = {}): number {
   if (!ownPrivateDir(baseDir)) return 0;
   let entries: string[];
   try {
@@ -295,12 +322,19 @@ export function stopLeftoverRuns(baseDir: string): number {
     }
     if (!isOwnFolder) continue;
     let pid: number | null = null;
+    let owner: number | null = null;
     try {
-      const first = readFileSync(join(dir, PID_FILE), "utf8").split("\n")[0]?.trim() ?? "";
+      const lines = readFileSync(join(dir, PID_FILE), "utf8").split("\n");
+      const first = lines[0]?.trim() ?? "";
+      const third = lines[2]?.trim() ?? "";
       pid = /^\d+$/.test(first) ? Number(first) : null;
+      owner = /^\d+$/.test(third) ? Number(third) : null;
     } catch {
       pid = null;
     }
+    // `nocal ask` runs from many terminals at once: keep a run whose owner
+    // still runs, and a folder whose run has not written its pid file yet.
+    if (options.keepLiveOwner && (owner === null ? !pid && folderIsNew(dir) : processAlive(owner))) continue;
     if (pid) {
       let command = "";
       try {

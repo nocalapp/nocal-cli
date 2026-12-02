@@ -56,8 +56,14 @@ export interface AgentRuntime {
   checkHarness: (id: HarnessId) => Promise<LocalHarness>;
   /** `nocal ask`: how to start one CLI. See `locateHarness` in detect.ts. */
   locateHarness: (id: HarnessId) => Promise<Located>;
-  /** `nocal ask`: calls `stop` on Ctrl-C (or SIGTERM). Returns a function that stops listening. */
+  /** `nocal ask`: calls `stop` on Ctrl-C, SIGTERM or SIGHUP (the terminal closed). Returns a function that stops listening. */
   onInterrupt: (stop: () => void) => () => void;
+  /**
+   * `nocal ask`: calls `stop` when stdout's reader goes away (EPIPE), in
+   * place of exiting at once, so the run can stop and report. Returns a
+   * function that stops listening.
+   */
+  onBrokenPipe: (stop: () => void) => () => void;
 }
 
 /** This nocal's own files, and how to run another program. */
@@ -280,13 +286,13 @@ export function agentRuntime(overrides: Partial<AgentRuntime> = {}): AgentRuntim
     checkHarness: (id) => checkHarness(id),
     locateHarness: (id) => locateHarness(id),
     onInterrupt: (stop) => {
-      process.on("SIGINT", stop);
-      process.on("SIGTERM", stop);
+      const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+      for (const signal of signals) process.on(signal, stop);
       return () => {
-        process.off("SIGINT", stop);
-        process.off("SIGTERM", stop);
+        for (const signal of signals) process.off(signal, stop);
       };
     },
+    onBrokenPipe: (stop) => deferBrokenPipe(stop),
     ...overrides,
   };
 }
@@ -344,10 +350,24 @@ function openBrowser(url: string): Promise<boolean> {
   });
 }
 
+let brokenPipeHandler: (() => void) | null = null;
+
+/**
+ * While a run is active, a broken pipe calls `stop` instead of exiting at
+ * once (see `exitQuietlyOnBrokenPipe`). Returns a function that ends it.
+ */
+export function deferBrokenPipe(stop: () => void): () => void {
+  brokenPipeHandler = stop;
+  return () => {
+    if (brokenPipeHandler === stop) brokenPipeHandler = null;
+  };
+}
+
 /**
  * When the reader of a pipe goes away (`nocal ... | head -1`), writes fail
  * with EPIPE. Exit quietly with the current exit code instead of crashing
- * with a stack trace. Other stream errors are rethrown.
+ * with a stack trace, or, while a run is active, stop the run first (see
+ * `deferBrokenPipe`). Other stream errors are rethrown.
  */
 export function exitQuietlyOnBrokenPipe(
   streams: Array<{ on(event: "error", listener: (err: NodeJS.ErrnoException) => void): unknown }>,
@@ -357,6 +377,10 @@ export function exitQuietlyOnBrokenPipe(
   for (const stream of streams) {
     stream.on("error", (err) => {
       if (err.code === "EPIPE") {
+        if (brokenPipeHandler) {
+          brokenPipeHandler();
+          return;
+        }
         exit(currentExitCode());
         return;
       }

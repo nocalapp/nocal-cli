@@ -37,6 +37,12 @@ export interface ApiRequest {
    */
   stream?: boolean;
   /**
+   * Do not refresh the login and retry on a 401. For a caller that checks
+   * the login another way first (`nocal ask` on an API that takes only the
+   * app's login on its start route).
+   */
+  noRefresh?: boolean;
+  /**
    * A file upload or download. The timeout is at least
    * `LONG_TIMEOUT_SECONDS`, since a big archive takes longer than the
    * default 30 seconds.
@@ -74,6 +80,8 @@ export interface ApiClientOptions {
   userAgent: string;
   /** Per-request timeout in milliseconds. Default: 30 seconds. */
   timeoutMs?: number;
+  /** Aborts every request of this client, such as the reports of a run that ended. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -125,7 +133,7 @@ export class ApiClient {
     const { session } = this.options;
     const token = await session.getAccessToken();
     let response = await this.send(url, req, token);
-    if (response.status === 401) {
+    if (response.status === 401 && !req.noRefresh) {
       const fresh = await session.refreshAfterUnauthorized(token);
       if (fresh) {
         // Release the first response before sending again.
@@ -244,7 +252,8 @@ export class ApiClient {
       headers[name] = value;
     }
     const base = this.options.timeoutMs ?? DEFAULT_TIMEOUT_SECONDS * 1000;
-    const signal = AbortSignal.timeout(req.long ? Math.max(base, LONG_TIMEOUT_SECONDS * 1000) : base);
+    const timeout = AbortSignal.timeout(req.long ? Math.max(base, LONG_TIMEOUT_SECONDS * 1000) : base);
+    const signal = this.options.signal ? AbortSignal.any([timeout, this.options.signal]) : timeout;
     try {
       return await this.options.fetch(url, { method: req.method, headers, body, signal });
     } catch (err) {

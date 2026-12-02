@@ -107,10 +107,11 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
 }
 
 // `nocal_run_` is the API's run-token prefix; `nrt_` is the pre-release spelling.
-const RUN_TOKEN_RE = /^(nocal_run_|nrt_)[A-Za-z0-9_-]{16,124}$/;
+export const RUN_TOKEN_RE = /^(nocal_run_|nrt_)[A-Za-z0-9_-]{16,124}$/;
 
 /**
- * Checks a start request field by field. Nothing in it reaches the CLI's
+ * Checks a start request field by field: the web app's (the companion) and
+ * the API's start answer (`nocal ask`). Nothing in it reaches the CLI's
  * command line except a plain model name and, for Codex, the MCP URL (only
  * nocal's own `/mcp`, quoted as a TOML string).
  */

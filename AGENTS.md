@@ -16,7 +16,14 @@ from the API. Keep its security checks (loopback bind, Host and Origin
 checks, pairing, the start request validation in `server.ts`) on every
 route. The model runs in the local CLI: never call nocal's cloud AI from
 the CLI. Each run sets `NOCAL_AGENT=1` (`childEnv` in `runner.ts`), so it
-counts as an AI agent's run (`src/agent-run.ts`).
+counts as an AI agent's run (`src/agent-run.ts`), and `NOCAL_AGENT_RUN=1`,
+which only nocal sets.
+
+The second exception: `nocal ask` (`src/agent/ask.ts`) starts a local run
+through the API and runs the same engines the same way, with the run token
+only. It checks the API's start answer with the companion's
+`validateStart`, and never calls nocal's cloud AI. It refuses to run
+inside a nocal agent run (`NOCAL_AGENT_RUN` or `NOCAL_RUN_TOKEN`).
 
 ## Rules
 
@@ -155,12 +162,12 @@ diff, and give the desktop app the new copy.
 | `src/commands/team.ts` | `team list` (read only), with `--org` advice on `organization_required`. |
 | `src/commands/needs-you.ts` | `needs-you list` and `needs-you dismiss`. |
 | `src/commands/proposals.ts` | `proposals list` and `proposals get` (read only; never approve or reject). |
-| `src/commands/agent.ts` | `agent serve`, `install`, `uninstall`, `status`, `pair` and `unpair`: the local agent companion and its always-on service. `installCompanion()` is shared with `nocal setup`. |
+| `src/commands/agent.ts` | `agent serve`, `install`, `uninstall`, `status`, `pair`, `unpair`, `engines` and `test`: the local agent companion and its always-on service, and the engines `nocal ask` uses. `installCompanion()` is shared with `nocal setup`. |
 | `src/agent/` | The companion: HTTP server and its checks (`server.ts`, `origins.ts`), pairing (`pairing.ts`), the per-CLI flags and stream parsers (`claude.ts`, `codex.ts`, `gemini.ts`, picked in `harness.ts`), detection (`detect.ts`), the run process (`runner.ts`), and the always-on service per OS (`service.ts`): the macOS LaunchAgent (`launchagent.ts`), the systemd user unit (`systemd.ts`) and the Windows Scheduled Task (`schtasks.ts`). `xml.ts` escapes text for the plist and the task XML. Every command the service code runs (launchctl, systemctl, schtasks, netstat, taskkill) goes through `AgentRuntime.exec`, so tests fake it. CLI runs (`runner.ts`) use `spawn` directly. |
-| `src/commands/ask.ts` | `ask`: run nocal's agent through the user's own Claude Code, Codex or Gemini CLI (`--agent`, `--model`, `--continue`, `--chat`, `--agents`, `--test`). Refuses inside a nocal agent run (`agent_not_allowed`). |
-| `src/commands/chats.ts` | `chats list` and `chats get`: `nocal ask` conversations, grouped from the runs list. |
+| `src/commands/ask.ts` | `ask`: run nocal's agent through the user's own Claude Code, Codex or Gemini CLI (`--engine`, `--model`, `--continue`, `--conversation`). Also `agent engines` and `agent test`, which `agent.ts` registers. Refuses inside a nocal agent run (`agent_not_allowed`). |
+| `src/commands/conversations.ts` | `conversations list` and `conversations get`: ask runs (local and from the app) grouped by conversation. |
 | `src/agent/ask.ts` | The ask flow: pick a ready CLI, start the run (`POST /agent/runs/local/`), run it with `runner.ts`, map start errors, and the conversation lookups. `RunFieldsNext` hand-types the fields newer than the vendored schema; drop it after the next `sync:schema`. |
-| `src/agent/report.ts` | `RunReporter`: posts an ask run's text, heartbeat and finish to `/agent/runs/{id}/report/` with the run token. |
+| `src/agent/report.ts` | `RunReporter`: posts an ask run's text, heartbeat and finish to `/agent/runs/{id}/report/` with the run token. Keeps unsent texts for the next report, skips a heartbeat while a report is on its way, and bounds the final flush. |
 | `src/request.ts` | The typed request helper, keyed on the generated `paths` type. |
 | `src/paging.ts` | `--limit` and `--cursor`, the versioned cursor token, and the `{items, next}` list shape. |
 | `src/dates.ts` | Parses `--from` and `--to` (dates are local days), and one-day flags such as `--week`. |

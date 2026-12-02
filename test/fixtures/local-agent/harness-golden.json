@@ -645,7 +645,8 @@
       "NOCAL_TOKEN"
     ],
     "sets": {
-      "NOCAL_AGENT": "1"
+      "NOCAL_AGENT": "1",
+      "NOCAL_AGENT_RUN": "1"
     }
   },
   "errorCodes": [

@@ -54,7 +54,7 @@ const tomlString = (value: string): string => JSON.stringify(value);
  * The CLI's arguments for one run in `dir`. The prompt goes on stdin (`-`).
  * Nothing here comes from the request except the MCP URL, which
  * `validateStart` limits to the nocal API, and the model, which it limits to
- * a plain name.
+ * a plain name. Both the companion and `nocal ask` check a run with it.
  */
 export function codexArgs(req: Pick<StartRequest, "model" | "mcpUrl">, dir: string): string[] {
   const args = [
