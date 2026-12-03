@@ -1,7 +1,7 @@
 //! `nocal api` (port of `src/commands/api.ts`): a raw request to the REST
 //! API, with the response body on stdout.
 
-use crate::args::{OptMap, OptMapExt};
+use crate::args::{Action, Arg, Cmd, Opt, OptMap, OptMapExt};
 use crate::body::{build_body, parse_field};
 use crate::context::Ctx;
 use crate::errors::{CliError, Result, api_error, strip_control, usage_error};
@@ -133,6 +133,59 @@ fn next_page_url(data: Option<&Value>) -> Option<Url> {
     let next = data?.get("next")?.as_str().filter(|s| !s.is_empty())?;
     let url = Url::parse(next).ok()?;
     matches!(url.scheme(), "https" | "http").then_some(url)
+}
+
+/// `nocal api <method> <path>` and its flags.
+pub fn command() -> Cmd {
+    let methods = HTTP_METHODS.join(", ");
+    Cmd::new("api", DESCRIPTION)
+        .arg(Arg::new("<method>", &format!("HTTP method: {methods}")))
+        .arg(Arg::new(
+            "<path>",
+            "API path, for example /me/ or /notes/search/",
+        ))
+        .option(
+            Opt::new(
+                "-F, --field <key=value>",
+                "Add a typed field (true, false, null and integers become JSON)",
+            )
+            .collect(),
+        )
+        .option(Opt::new("-f, --raw-field <key=value>", "Add a string field").collect())
+        .option(Opt::new(
+            "--input <file>",
+            "Read the request body from a file, or \"-\" for stdin",
+        ))
+        .option(
+            Opt::new(
+                "-H, --header <name:value>",
+                "Add a request header. Repeat for more. Not Authorization or Host",
+            )
+            .collect(),
+        )
+        .option(Opt::new(
+            "--paginate",
+            "GET only: follow each page's next link and print every page body, one JSON line each",
+        ))
+        .option(Opt::new(
+            "-i, --include",
+            "Print the HTTP status and response headers to stderr",
+        ))
+        .option(Opt::new(
+            "--output <file>",
+            "Write the response body to a file (for a zip or other file), or \"-\" for stdout",
+        ))
+        .after(AFTER_HELP)
+        .action(Action::Run(run_command))
+}
+
+fn run_command(ctx: &Ctx, args: &[Vec<String>], opts: &OptMap) -> Result<()> {
+    run(
+        ctx,
+        crate::args::arg(args, 0),
+        crate::args::arg(args, 1),
+        opts,
+    )
 }
 
 pub fn run(ctx: &Ctx, method: &str, path: &str, opts: &OptMap) -> Result<()> {

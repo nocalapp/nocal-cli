@@ -8,15 +8,15 @@
 
 use std::collections::HashMap;
 
-/// What a leaf command runs. `main` maps it to code.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A curated command's code: the context, the positional arguments (one
+/// list per declared argument) and the command's own options.
+pub type RunFn = fn(&crate::context::Ctx, &[Vec<String>], &OptMap) -> crate::errors::Result<()>;
+
+/// What a leaf command runs.
+#[derive(Debug, Clone, Copy)]
 pub enum Action {
-    Whoami,
-    Api,
-    ConfigList,
-    ConfigGet,
-    ConfigSet,
-    ConfigUnset,
+    /// A curated command. Each `commands/*.rs` builds its `Cmd` with this.
+    Run(RunFn),
     /// A generated command: index into the spec's commands.
     Spec(usize),
     /// A reserved name: index into the spec's blocked list.
@@ -954,9 +954,21 @@ pub fn terminal_width(fd: i32) -> usize {
     80
 }
 
+/// The first value of positional argument `i`, or "".
+pub fn arg(args: &[Vec<String>], i: usize) -> &str {
+    args.get(i)
+        .and_then(|v| v.first())
+        .map(String::as_str)
+        .unwrap_or("")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn noop(_: &crate::context::Ctx, _: &[Vec<String>], _: &OptMap) -> crate::errors::Result<()> {
+        Ok(())
+    }
 
     fn tree() -> Cmd {
         let mut root = Cmd::new("nocal", "Root.");
@@ -968,7 +980,7 @@ mod tests {
             Opt::new("--json", "Print JSON"),
             Opt::new("--profile <name>", "Profile"),
         ];
-        let whoami = Cmd::new("whoami", "Who.").action(Action::Whoami);
+        let whoami = Cmd::new("whoami", "Who.").action(Action::Run(noop));
         let api = Cmd::new("api", "Raw.")
             .arg(Arg::new("<method>", "Method"))
             .arg(Arg::new("<path>", "Path"))
@@ -976,10 +988,10 @@ mod tests {
             .option(Opt::new("-i, --include", "Head"))
             .option(Opt::new("--view <name>", "View").choices(&["a".into(), "b".into()]))
             .option(Opt::new("--limit <n>", "Limit"))
-            .action(Action::Api);
+            .action(Action::Run(noop));
         let get = Cmd::new("get", "Get.")
             .arg(Arg::new("<key>", "The setting").choices(&["api_url", "org"]))
-            .action(Action::ConfigGet);
+            .action(Action::Run(noop));
         let mut config = Cmd::new("config", "Config.");
         config.commands.push(get);
         let mut trash = Cmd::new("trash", "Trash.");

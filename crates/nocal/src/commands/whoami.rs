@@ -1,5 +1,6 @@
 //! `nocal whoami` (port of `src/commands/whoami.ts` and `user.ts`).
 
+use crate::args::{Action, Cmd, OptMap};
 use crate::context::Ctx;
 use crate::errors::Result;
 use crate::http::ApiRequest;
@@ -37,6 +38,11 @@ pub fn describe_user(user: &Value) -> String {
     } else {
         format!("{} <{login}>", name.join(" "))
     }
+}
+
+/// `nocal whoami`.
+pub fn command() -> Cmd {
+    Cmd::new("whoami", DESCRIPTION).action(Action::Run(|ctx, _, _: &OptMap| run(ctx)))
 }
 
 pub fn run(ctx: &Ctx) -> Result<()> {

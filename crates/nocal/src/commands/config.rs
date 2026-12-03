@@ -1,6 +1,9 @@
 //! `nocal config list|get|set|unset` (port of `src/commands/config.ts`).
 
-use crate::config_file::{CONFIG_KEYS, is_config_key, parse_config_value, unknown_key_error};
+use crate::args::{Action, Arg, Cmd, arg};
+use crate::config_file::{
+    CONFIG_KEY_HELP, CONFIG_KEYS, is_config_key, parse_config_value, unknown_key_error,
+};
 use crate::context::Ctx;
 use crate::errors::{Result, strip_control};
 use serde_json::{Map, Value, json};
@@ -27,6 +30,60 @@ fn key_text(r: &Value) -> String {
         Value::Null => String::new(),
         v => strip_control(&crate::js::to_js_string(v)),
     }
+}
+
+/// `nocal config` and its subcommands.
+pub fn command() -> Cmd {
+    let keys: Vec<&str> = CONFIG_KEYS.to_vec();
+    let key_lines: Vec<String> = CONFIG_KEY_HELP
+        .iter()
+        .map(|(k, h)| format!("  {k:<8} {h}"))
+        .collect();
+    let after = format!(
+        "
+Keys:
+{}
+
+Settings belong to a profile: --profile <name>, else NOCAL_PROFILE, else
+\"default\". Each profile also has its own saved logins (`nocal login --profile <name>`).
+A flag or environment variable wins over a saved setting.
+
+The file is config.json in the config directory: NOCAL_CONFIG_DIR, else
+$XDG_CONFIG_HOME/nocal, else ~/.config/nocal (%APPDATA%\\nocal on Windows).
+An unknown key exits 2.
+
+Examples:
+  nocal config set output json
+  nocal config set api_url https://staging.example.com --profile staging
+  nocal config get org
+  nocal config list --json",
+        key_lines.join("\n")
+    );
+    let key = || Arg::new("<key>", "The setting").choices(&keys);
+    let mut config = Cmd::new(
+        "config",
+        "Show and change CLI settings for a profile (config.json)",
+    )
+    .after(&after);
+    config.commands = vec![
+        Cmd::new("list", "List the settings of the profile")
+            .after("\nOutput: {\"profile\",\"values\":{\"api_url\",\"output\",\"org\",\"timeout\"}}. A key that is not set is null.")
+            .action(Action::Run(|ctx, _, _| list(ctx))),
+        Cmd::new("get", "Print one setting of the profile")
+            .arg(key())
+            .after("\nOutput: {\"profile\",\"key\",\"value\"}. value is null when the key is not set; text mode then prints an empty line.")
+            .action(Action::Run(|ctx, a, _| get(ctx, arg(a, 0)))),
+        Cmd::new("set", "Save one setting in the profile")
+            .arg(key())
+            .arg(Arg::new("<value>", "The value"))
+            .after("\nOutput: {\"profile\",\"key\",\"value\"}.")
+            .action(Action::Run(|ctx, a, _| set(ctx, arg(a, 0), arg(a, 1)))),
+        Cmd::new("unset", "Remove one setting from the profile")
+            .arg(key())
+            .after("\nOutput: {\"profile\",\"key\",\"value\":null}. Removing a key that is not set is not an error.")
+            .action(Action::Run(|ctx, a, _| unset(ctx, arg(a, 0)))),
+    ];
+    config
 }
 
 pub fn list(ctx: &Ctx) -> Result<()> {

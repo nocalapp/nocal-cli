@@ -24,7 +24,7 @@ pub mod paging;
 pub mod private_file;
 pub mod spec;
 
-use args::{Action, Arg, Cmd, Opt, Outcome};
+use args::{Action, Cmd, Opt, Outcome};
 use config::Env;
 use errors::{CliError, EXIT_OK, EXIT_USAGE, usage_error};
 use output::{Mode, Output, resolve_mode, stdout_is_tty, write_stderr, write_stdout};
@@ -80,85 +80,9 @@ pub fn program() -> Cmd {
     ];
     root.after_help.push(ROOT_AFTER_HELP.into());
 
-    root.commands
-        .push(Cmd::new("whoami", commands::whoami::DESCRIPTION).action(Action::Whoami));
-    let methods = http::HTTP_METHODS.join(", ");
-    root.commands.push(
-        Cmd::new("api", commands::api::DESCRIPTION)
-            .arg(Arg::new("<method>", &format!("HTTP method: {methods}")))
-            .arg(Arg::new("<path>", "API path, for example /me/ or /notes/search/"))
-            .option(Opt::new("-F, --field <key=value>", "Add a typed field (true, false, null and integers become JSON)").collect())
-            .option(Opt::new("-f, --raw-field <key=value>", "Add a string field").collect())
-            .option(Opt::new("--input <file>", "Read the request body from a file, or \"-\" for stdin"))
-            .option(Opt::new("-H, --header <name:value>", "Add a request header. Repeat for more. Not Authorization or Host").collect())
-            .option(Opt::new(
-                "--paginate",
-                "GET only: follow each page's next link and print every page body, one JSON line each",
-            ))
-            .option(Opt::new("-i, --include", "Print the HTTP status and response headers to stderr"))
-            .option(Opt::new(
-                "--output <file>",
-                "Write the response body to a file (for a zip or other file), or \"-\" for stdout",
-            ))
-            .after(commands::api::AFTER_HELP)
-            .action(Action::Api),
-    );
-    root.commands.push(config_command());
+    root.commands.extend(commands::all());
     spec::register(&mut root);
     root
-}
-
-fn config_command() -> Cmd {
-    let keys: Vec<&str> = config_file::CONFIG_KEYS.to_vec();
-    let key_lines: Vec<String> = config_file::CONFIG_KEY_HELP
-        .iter()
-        .map(|(k, h)| format!("  {k:<8} {h}"))
-        .collect();
-    let after = format!(
-        "
-Keys:
-{}
-
-Settings belong to a profile: --profile <name>, else NOCAL_PROFILE, else
-\"default\". Each profile also has its own saved logins (`nocal login --profile <name>`).
-A flag or environment variable wins over a saved setting.
-
-The file is config.json in the config directory: NOCAL_CONFIG_DIR, else
-$XDG_CONFIG_HOME/nocal, else ~/.config/nocal (%APPDATA%\\nocal on Windows).
-An unknown key exits 2.
-
-Examples:
-  nocal config set output json
-  nocal config set api_url https://staging.example.com --profile staging
-  nocal config get org
-  nocal config list --json",
-        key_lines.join("\n")
-    );
-    let key = || Arg::new("<key>", "The setting").choices(&keys);
-    let mut config = Cmd::new(
-        "config",
-        "Show and change CLI settings for a profile (config.json)",
-    )
-    .after(&after);
-    config.commands = vec![
-        Cmd::new("list", "List the settings of the profile")
-            .after("\nOutput: {\"profile\",\"values\":{\"api_url\",\"output\",\"org\",\"timeout\"}}. A key that is not set is null.")
-            .action(Action::ConfigList),
-        Cmd::new("get", "Print one setting of the profile")
-            .arg(key())
-            .after("\nOutput: {\"profile\",\"key\",\"value\"}. value is null when the key is not set; text mode then prints an empty line.")
-            .action(Action::ConfigGet),
-        Cmd::new("set", "Save one setting in the profile")
-            .arg(key())
-            .arg(Arg::new("<value>", "The value"))
-            .after("\nOutput: {\"profile\",\"key\",\"value\"}.")
-            .action(Action::ConfigSet),
-        Cmd::new("unset", "Remove one setting from the profile")
-            .arg(key())
-            .after("\nOutput: {\"profile\",\"key\",\"value\":null}. Removing a key that is not set is not an error.")
-            .action(Action::ConfigUnset),
-    ];
-    config
 }
 
 /// "error: unknown option '--x'\n(Did you mean --y?)" -> "Unknown option '--x' (Did you mean --y?)"
@@ -231,26 +155,14 @@ fn run_action(
     args: &[Vec<String>],
     opts: &args::OptMap,
 ) -> errors::Result<()> {
-    let arg = |i: usize| {
-        args.get(i)
-            .and_then(|v| v.first())
-            .map(String::as_str)
-            .unwrap_or("")
-    };
     match action {
-        Action::Whoami => commands::whoami::run(ctx),
-        Action::Api => commands::api::run(ctx, arg(0), arg(1), opts),
-        Action::ConfigList => commands::config::list(ctx),
-        Action::ConfigGet => commands::config::get(ctx, arg(0)),
-        Action::ConfigSet => commands::config::set(ctx, arg(0), arg(1)),
-        Action::ConfigUnset => commands::config::unset(ctx, arg(0)),
+        Action::Run(run) => run(ctx, args, opts),
         Action::Spec(i) => spec::run(ctx, i, args, opts),
         Action::Blocked(i) => Err(spec::not_available_yet(i)),
         Action::Removed(i) => Err(spec::command_removed(i)),
     }
 }
 
-/// Run the CLI with user arguments. Returns the exit code.
 pub fn run(argv: &[String], env: Env) -> i32 {
     let root = program();
     let error_output = || {

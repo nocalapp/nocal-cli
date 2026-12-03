@@ -24,8 +24,17 @@ use std::sync::OnceLock;
 
 const SPEC_JSON: &str = include_str!("../../../spec/commands.json");
 
+// Every struct denies unknown fields and every closed set of values is an
+// enum, so a new value in the spec fails `cargo test` (the spec loads in a
+// test) instead of falling through a default case.
+
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SpecFile {
+    #[serde(rename = "$about")]
+    pub about: String,
+    #[serde(rename = "schemaVersion")]
+    pub schema_version: String,
     pub nouns: Map<String, Value>,
     pub commands: Vec<CommandSpec>,
     pub blocked: Vec<BlockedSpec>,
@@ -33,7 +42,7 @@ pub struct SpecFile {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CommandSpec {
     pub operation_id: String,
     pub command: Vec<String>,
@@ -56,19 +65,47 @@ pub struct CommandSpec {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PathParam {
     pub name: String,
     pub description: Option<String>,
 }
 
+/// The value type of a flag. `File` is a multipart upload (a local path).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ValueType {
+    String,
+    Integer,
+    Number,
+    Boolean,
+    Array,
+    Object,
+    File,
+}
+
+impl ValueType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ValueType::String => "string",
+            ValueType::Integer => "integer",
+            ValueType::Number => "number",
+            ValueType::Boolean => "boolean",
+            ValueType::Array => "array",
+            ValueType::Object => "object",
+            ValueType::File => "file",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FieldSpec {
     pub name: String,
     pub flag: String,
     #[serde(rename = "type")]
-    pub kind: String,
-    pub item_type: Option<String>,
+    pub kind: ValueType,
+    pub item_type: Option<ValueType>,
     #[serde(default)]
     pub required: bool,
     #[serde(default)]
@@ -78,10 +115,17 @@ pub struct FieldSpec {
     pub choices: Option<Vec<String>>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ContentType {
+    Json,
+    Multipart,
+}
+
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BodySpec {
-    pub content_type: String,
+    pub content_type: ContentType,
     #[serde(default)]
     pub required: bool,
     #[serde(default)]
@@ -89,22 +133,37 @@ pub struct BodySpec {
     pub fields: Vec<FieldSpec>,
 }
 
+/// How the response is read and printed. See `src/spec/types.ts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ResponseKind {
+    Json,
+    Page,
+    Before,
+    Array,
+    Empty,
+    Binary,
+}
+
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResponseSpec {
-    pub kind: String,
+    pub kind: ResponseKind,
     pub items_key: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BlockedSpec {
     pub command: Vec<String>,
+    pub operation_id: String,
     pub reason: String,
     pub method: String,
     pub path: String,
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RemovedSpec {
     pub command: Vec<String>,
     pub message: String,
@@ -200,27 +259,30 @@ fn group_for<'a>(
 
 /// Flags that take scalar values.
 fn is_flag_field(field: &FieldSpec) -> bool {
-    match field.kind.as_str() {
-        "object" => false,
-        "array" => field
+    match field.kind {
+        ValueType::Object => false,
+        ValueType::Array => field
             .item_type
-            .as_deref()
-            .is_some_and(|t| !matches!(t, "object" | "array" | "file")),
-        _ => true,
+            .is_some_and(|t| !matches!(t, ValueType::Object | ValueType::Array | ValueType::File)),
+        ValueType::String
+        | ValueType::Integer
+        | ValueType::Number
+        | ValueType::Boolean
+        | ValueType::File => true,
     }
 }
 
 /// An optional boolean: `--x` sends true, `--no-x` false, neither nothing.
 fn is_switch(field: &FieldSpec) -> bool {
-    field.kind == "boolean" && !field.required
+    field.kind == ValueType::Boolean && !field.required
 }
 
 fn options_for(field: &FieldSpec, from_body: bool) -> Vec<Opt> {
-    let is_array = field.kind == "array";
+    let is_array = field.kind == ValueType::Array;
     let scalar = if is_array {
-        field.item_type.clone().unwrap_or_else(|| "string".into())
+        field.item_type.unwrap_or(ValueType::String)
     } else {
-        field.kind.clone()
+        field.kind
     };
     let mut parts: Vec<String> = Vec::new();
     if let Some(d) = field.description.as_deref().filter(|d| !d.is_empty()) {
@@ -232,7 +294,7 @@ fn options_for(field: &FieldSpec, from_body: bool) -> Vec<Opt> {
     if is_array {
         parts.push("Repeat for more than one.".into());
     }
-    if from_body && field.nullable && field.kind != "boolean" {
+    if from_body && field.nullable && field.kind != ValueType::Boolean {
         parts.push("Pass null to send JSON null.".into());
     }
     if !from_body && field.description.as_deref().is_none_or(str::is_empty) {
@@ -257,9 +319,9 @@ fn options_for(field: &FieldSpec, from_body: bool) -> Vec<Opt> {
             Opt::new(&format!("--no-{}", field.flag), &no),
         ];
     }
-    let placeholder = if scalar == "boolean" {
+    let placeholder = if scalar == ValueType::Boolean {
         "true|false"
-    } else if field.kind == "file" {
+    } else if field.kind == ValueType::File {
         "path"
     } else {
         "value"
@@ -268,7 +330,7 @@ fn options_for(field: &FieldSpec, from_body: bool) -> Vec<Opt> {
     let values = field
         .choices
         .clone()
-        .or_else(|| (scalar == "boolean").then(|| vec!["true".into(), "false".into()]));
+        .or_else(|| (scalar == ValueType::Boolean).then(|| vec!["true".into(), "false".into()]));
     if let Some(mut values) = values {
         if field.nullable && from_body && !is_array {
             values.push("null".into());
@@ -286,8 +348,8 @@ fn option_fields(spec: &CommandSpec) -> Vec<(Vec<Opt>, FieldSpec, bool)> {
     let mut list = Vec::new();
     for field in &spec.query {
         let mut f = field.clone();
-        if f.kind == "object" {
-            f.kind = "string".into();
+        if f.kind == ValueType::Object {
+            f.kind = ValueType::String;
         }
         list.push((options_for(&f, false), field.clone(), false));
     }
@@ -337,15 +399,21 @@ fn spec_command(spec: &CommandSpec, index: usize) -> Cmd {
     for (opts, _, _) in &fields[..query_count] {
         cmd.options.extend(opts.iter().cloned());
     }
-    let kind = spec.response.kind.as_str();
-    if kind == "page" || kind == "before" {
+    if matches!(
+        spec.response.kind,
+        ResponseKind::Page | ResponseKind::Before
+    ) {
         cmd.options
             .extend(page_options(spec.max_limit.unwrap_or(MAX_LIMIT)));
     }
     for (opts, _, _) in &fields[query_count..] {
         cmd.options.extend(opts.iter().cloned());
     }
-    if spec.body.as_ref().is_some_and(|b| b.content_type == "json") {
+    if spec
+        .body
+        .as_ref()
+        .is_some_and(|b| b.content_type == ContentType::Json)
+    {
         cmd.options.push(
             Opt::new(
                 "-F, --field <key=value>",
@@ -360,7 +428,7 @@ fn spec_command(spec: &CommandSpec, index: usize) -> Cmd {
             "Read the JSON body from a file, or \"-\" for stdin. Flags and fields are added on top",
         ));
     }
-    if kind == "binary" {
+    if spec.response.kind == ResponseKind::Binary {
         cmd.options.push(Opt::new(
             "--output <file>",
             "Write the file here, or \"-\" for stdout. Required",
@@ -424,8 +492,8 @@ fn help_footer(spec: &CommandSpec, input_only: &[&FieldSpec]) -> String {
     let multipart = spec
         .body
         .as_ref()
-        .is_some_and(|b| b.content_type == "multipart");
-    if spec.response.kind == "binary" || multipart {
+        .is_some_and(|b| b.content_type == ContentType::Multipart);
+    if spec.response.kind == ResponseKind::Binary || multipart {
         lines.push(format!(
             "Waits up to {} minutes for the file, or NOCAL_TIMEOUT seconds when that is longer.",
             crate::js::to_js_string(&crate::js::json_number(LONG_TIMEOUT_SECONDS / 60.0))
@@ -438,7 +506,7 @@ fn help_footer(spec: &CommandSpec, input_only: &[&FieldSpec]) -> String {
                 format!(
                     "{} ({}{})",
                     f.name,
-                    f.kind,
+                    f.kind.as_str(),
                     if f.required { ", required" } else { "" }
                 )
             })
@@ -450,14 +518,13 @@ fn help_footer(spec: &CommandSpec, input_only: &[&FieldSpec]) -> String {
         lines.push("The body is too nested for flags. Send it with --input <file>.".into());
     }
     lines.push(
-        match spec.response.kind.as_str() {
-            "json" => "Output: the API's JSON object.",
-            "page" => "Output: {\"items\":[...],\"next\":<cursor or null>,\"count\":<total>}. Pass next back with --cursor.",
-            "before" => "Output: {\"items\":[...],\"next\":<cursor or null>}. Pass next back with --cursor.",
-            "array" => "Output: {\"items\":[...],\"next\":null}.",
-            "empty" => "Output: {\"ok\":true} plus the ids from the path.",
-            "binary" => "Output: the file goes to --output; prints {\"path\",\"bytes\"}.",
-            _ => "",
+        match spec.response.kind {
+            ResponseKind::Json => "Output: the API's JSON object.",
+            ResponseKind::Page => "Output: {\"items\":[...],\"next\":<cursor or null>,\"count\":<total>}. Pass next back with --cursor.",
+            ResponseKind::Before => "Output: {\"items\":[...],\"next\":<cursor or null>}. Pass next back with --cursor.",
+            ResponseKind::Array => "Output: {\"items\":[...],\"next\":null}.",
+            ResponseKind::Empty => "Output: {\"ok\":true} plus the ids from the path.",
+            ResponseKind::Binary => "Output: the file goes to --output; prints {\"path\",\"bytes\"}.",
         }
         .to_string(),
     );
@@ -467,7 +534,7 @@ fn help_footer(spec: &CommandSpec, input_only: &[&FieldSpec]) -> String {
             format!(
                 " --{} <{}>",
                 f.flag,
-                if f.kind == "boolean" {
+                if f.kind == ValueType::Boolean {
                     "true|false"
                 } else {
                     &f.flag
@@ -478,7 +545,7 @@ fn help_footer(spec: &CommandSpec, input_only: &[&FieldSpec]) -> String {
     let extra = format!(
         "{}{}",
         if spec.destructive { " --yes" } else { "" },
-        if spec.response.kind == "binary" {
+        if spec.response.kind == ResponseKind::Binary {
             " --output <file>"
         } else {
             ""
@@ -568,9 +635,9 @@ pub fn fill_path(template: &str, values: &[(String, String)]) -> Result<String> 
     })
 }
 
-fn convert(value: &str, kind: &str, flag: &str) -> Result<Value> {
+fn convert(value: &str, kind: ValueType, flag: &str) -> Result<Value> {
     match kind {
-        "integer" => {
+        ValueType::Integer => {
             let digits = value.strip_prefix('-').unwrap_or(value);
             if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
                 return Err(usage_error(format!("--{flag} must be a whole number.")));
@@ -579,12 +646,14 @@ fn convert(value: &str, kind: &str, flag: &str) -> Result<Value> {
                 crate::js::number(value).unwrap_or(0.0),
             ))
         }
-        "number" => match crate::js::number(value) {
+        ValueType::Number => match crate::js::number(value) {
             Some(n) if !value.trim().is_empty() && n.is_finite() => Ok(crate::js::json_number(n)),
             _ => Err(usage_error(format!("--{flag} must be a number."))),
         },
-        "boolean" => Ok(Value::Bool(value == "true")),
-        _ => Ok(Value::String(value.into())),
+        ValueType::Boolean => Ok(Value::Bool(value == "true")),
+        ValueType::String | ValueType::Array | ValueType::Object | ValueType::File => {
+            Ok(Value::String(value.into()))
+        }
     }
 }
 
@@ -593,7 +662,7 @@ fn field_value(field: &FieldSpec, raw: &OptValue, from_body: bool) -> Result<Val
         OptValue::Bool(b) => Ok(Value::Bool(*b)),
         OptValue::Str(s) if from_body && field.nullable && s == "null" => Ok(Value::Null),
         OptValue::List(items) => {
-            let kind = field.item_type.as_deref().unwrap_or("string");
+            let kind = field.item_type.unwrap_or(ValueType::String);
             Ok(Value::Array(
                 items
                     .iter()
@@ -601,11 +670,11 @@ fn field_value(field: &FieldSpec, raw: &OptValue, from_body: bool) -> Result<Val
                     .collect::<Result<_>>()?,
             ))
         }
-        OptValue::Str(s) if field.kind == "array" => {
-            let kind = field.item_type.as_deref().unwrap_or("string");
+        OptValue::Str(s) if field.kind == ValueType::Array => {
+            let kind = field.item_type.unwrap_or(ValueType::String);
             Ok(Value::Array(vec![convert(s, kind, &field.flag)?]))
         }
-        OptValue::Str(s) => convert(s, &field.kind, &field.flag),
+        OptValue::Str(s) => convert(s, field.kind, &field.flag),
     }
 }
 
@@ -621,9 +690,9 @@ pub fn run(ctx: &Ctx, index: usize, positional: &[Vec<String>], opts: &OptMap) -
         path_values.push((p.name.clone(), value));
     }
     let path = fill_path(&spec.path, &path_values)?;
-    let kind = spec.response.kind.as_str();
+    let kind = spec.response.kind;
     let output = opts.str("output");
-    if kind == "binary" && output.is_none() {
+    if kind == ResponseKind::Binary && output.is_none() {
         return Err(usage_error("Pass --output <file> (or \"-\" for stdout)."));
     }
 
@@ -658,7 +727,7 @@ pub fn run(ctx: &Ctx, index: usize, positional: &[Vec<String>], opts: &OptMap) -
     let max = spec.max_limit.unwrap_or(MAX_LIMIT);
     let mut page = PageQuery::default();
     let mut before = BeforeQuery::default();
-    if kind == "page" {
+    if kind == ResponseKind::Page {
         page = page_query(opts.str("limit"), opts.str("cursor"), max)?;
         if let Some(n) = page.per_page {
             query.push(("per_page".into(), n.to_string()));
@@ -666,7 +735,7 @@ pub fn run(ctx: &Ctx, index: usize, positional: &[Vec<String>], opts: &OptMap) -
         if let Some(n) = page.page {
             query.push(("page".into(), n.to_string()));
         }
-    } else if kind == "before" {
+    } else if kind == ResponseKind::Before {
         before = before_query(opts.str("limit"), opts.str("cursor"), max)?;
         if let Some(n) = before.limit {
             query.push(("limit".into(), n.to_string()));
@@ -704,24 +773,24 @@ pub fn run(ctx: &Ctx, index: usize, positional: &[Vec<String>], opts: &OptMap) -
 
     let mut request = ApiRequest::new(&spec.method, path);
     request.query = query;
-    match spec.body.as_ref().map(|b| b.content_type.as_str()) {
-        Some("json") => {
+    match spec.body.as_ref().map(|b| b.content_type) {
+        Some(ContentType::Json) => {
             if let Some(body) = json_body(spec, opts, body_flags)? {
                 request.body = RequestBody::Json(body);
             }
         }
-        Some("multipart") => request.body = multipart_body(spec, &body_flags)?,
-        _ => {}
+        Some(ContentType::Multipart) => request.body = multipart_body(spec, &body_flags)?,
+        None => {}
     }
-    if kind == "binary" {
+    if kind == ResponseKind::Binary {
         request.binary = true;
         request.stream = true;
     }
-    if kind == "binary"
+    if kind == ResponseKind::Binary
         || spec
             .body
             .as_ref()
-            .is_some_and(|b| b.content_type == "multipart")
+            .is_some_and(|b| b.content_type == ContentType::Multipart)
     {
         request.long = true;
     }
@@ -732,7 +801,7 @@ pub fn run(ctx: &Ctx, index: usize, positional: &[Vec<String>], opts: &OptMap) -
         return Err(api.error_for(&response));
     }
     let out = ctx.output();
-    if kind == "binary"
+    if kind == ResponseKind::Binary
         && response.data.is_none()
         && (response.stream.is_some() || response.bytes.is_some())
     {
@@ -870,7 +939,7 @@ fn multipart_body(spec: &CommandSpec, body_flags: &[(String, Value)]) -> Result<
             }
             continue;
         };
-        if field.kind == "file" {
+        if field.kind == ValueType::File {
             let path = crate::js::to_js_string(value);
             let content = std::fs::read(&path).map_err(|e| {
                 usage_error(format!(
@@ -926,10 +995,12 @@ pub fn normalize_result(
     before: &BeforeQuery,
 ) -> Result<Value> {
     if let Value::Object(record) = &data {
-        if spec.response.kind == "page" && record.get("results").is_some_and(Value::is_array) {
+        if spec.response.kind == ResponseKind::Page
+            && record.get("results").is_some_and(Value::is_array)
+        {
             return to_page_list_output(record, page);
         }
-        if spec.response.kind == "before"
+        if spec.response.kind == ResponseKind::Before
             && let Some(key) = &spec.response.items_key
             && let Some(Value::Array(items)) = record.get(key)
         {
@@ -1043,15 +1114,12 @@ mod tests {
             for word in &spec.command {
                 cmd = &cmd.commands[cmd.find(word).expect(word)];
             }
-            assert_eq!(
-                cmd.action,
-                Some(Action::Spec(
-                    file.commands
-                        .iter()
-                        .position(|s| s.command == spec.command)
-                        .unwrap()
-                ))
-            );
+            let want = file
+                .commands
+                .iter()
+                .position(|s| s.command == spec.command)
+                .unwrap();
+            assert!(matches!(cmd.action, Some(Action::Spec(i)) if i == want));
         }
     }
 
@@ -1075,22 +1143,42 @@ mod tests {
     }
 
     #[test]
+    fn spec_values_are_closed_sets() {
+        // A new field or value in the spec must fail here, not be ignored.
+        let mut file: Value = serde_json::from_str(SPEC_JSON).unwrap();
+        file["commands"][0]["response"]["kind"] = json!("stream");
+        assert!(serde_json::from_value::<SpecFile>(file).is_err());
+        let mut file: Value = serde_json::from_str(SPEC_JSON).unwrap();
+        file["commands"][0]["newThing"] = json!(1);
+        assert!(serde_json::from_value::<SpecFile>(file).is_err());
+        let mut file: Value = serde_json::from_str(SPEC_JSON).unwrap();
+        file["commands"][0]["query"] =
+            json!([{"name": "a", "flag": "a", "type": "date", "required": false}]);
+        assert!(serde_json::from_value::<SpecFile>(file).is_err());
+    }
+
+    #[test]
     fn conversions() {
-        assert_eq!(convert("-12", "integer", "n").unwrap(), json!(-12));
+        assert_eq!(convert("-12", ValueType::Integer, "n").unwrap(), json!(-12));
         assert_eq!(
-            convert("1.5", "integer", "n").unwrap_err().message,
+            convert("1.5", ValueType::Integer, "n").unwrap_err().message,
             "--n must be a whole number."
         );
-        assert_eq!(convert("1.5", "number", "n").unwrap(), json!(1.5));
+        assert_eq!(convert("1.5", ValueType::Number, "n").unwrap(), json!(1.5));
         assert_eq!(
-            convert(" ", "number", "n").unwrap_err().message,
+            convert(" ", ValueType::Number, "n").unwrap_err().message,
             "--n must be a number."
         );
         assert_eq!(
-            convert("Infinity", "number", "n").unwrap_err().message,
+            convert("Infinity", ValueType::Number, "n")
+                .unwrap_err()
+                .message,
             "--n must be a number."
         );
-        assert_eq!(convert("yes", "boolean", "n").unwrap(), json!(false));
+        assert_eq!(
+            convert("yes", ValueType::Boolean, "n").unwrap(),
+            json!(false)
+        );
     }
 
     #[test]
