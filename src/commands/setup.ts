@@ -429,7 +429,8 @@ export function makeSetupCommand(partial: Partial<SetupDeps> = {}): CommandModul
       .addHelpText(
         "after",
         `
-At a terminal, setup asks up to five questions. Press Enter to skip one.
+At a terminal, setup asks up to five questions. Each one says what Enter
+does: it signs you in and turns on the agent companion, and skips the rest.
 Each answer is saved at once.
 
   1. Sign in with your browser (nocal login).
@@ -637,7 +638,7 @@ async function questions(
     (rcNeeded ? 1 : 0) +
     (state === "missing" || state === "old" || state === "modified" ? 1 : 0) +
     (s.companion.offer && !s.companion.on ? 1 : 0);
-  person.tell(pen.title("Set up nocal", count ? `${NUMBERS[count]}. Press Enter to skip one.` : "Nothing to ask: you are set up."));
+  person.tell(pen.title("Set up nocal", count ? `${NUMBERS[count]}. Each one says what Enter does.` : "Nothing to ask: you are set up."));
   let more = true;
   let installed = !s.fromNpx;
   let wantSkill = s.wantSkill;
@@ -697,8 +698,14 @@ async function questions(
     person.tell(pen.caution("No browser here, so sign in with a token:"));
     person.tell(pen.cmd(WITH_TOKEN));
   } else {
-    const yes = await askYes(person, "Sign in", "Opens nocal in your browser. Type y to sign in.");
+    const yes = await askYes(
+      person,
+      "Sign in",
+      "Opens nocal in your browser. Press Enter to sign in, or type n to skip.",
+      "yes",
+    );
     if (yes === null) more = false;
+    else if (!yes) person.tell(pen.note("Sign in later with: nocal login"));
     else if (yes) {
       try {
         const done = await s.login(ctx);

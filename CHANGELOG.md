@@ -6,6 +6,14 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-03
+
+### Changed
+
+- `nocal setup`: Enter at the sign-in question now signs you in, as it
+  turns on the agent companion. Type `n` to skip. A skipped sign-in says to
+  run `nocal login` later.
+
 ## [0.2.0] - 2026-12-03
 
 The CLI needs nocal API 4.0.0 or later. That version adds Markdown notes,
