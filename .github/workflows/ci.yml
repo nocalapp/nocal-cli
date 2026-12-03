@@ -75,3 +75,8 @@ jobs:
         env:
           NOCAL_BIN: node dist/index.js
         run: cargo test --locked
+      - run: cargo build -p nocal --locked
+      - name: Contract tests on the Rust build (skips the cases in pending.json)
+        env:
+          NOCAL_BIN: target/debug/nocal
+        run: cargo test -p nocal-contract --locked

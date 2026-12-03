@@ -8,8 +8,11 @@
 //!    from the binary.
 //!
 //! Help text itself is not compared: only the names in it.
+//!
+//! A binary other than the TypeScript build skips the commands in
+//! `pending.json` ("help"), and fails when one of them exists.
 
-use nocal_contract::{nocal_bin, recording, repo_root};
+use nocal_contract::{nocal_bin, pending, recording, repo_root};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::{Command, Stdio};
@@ -215,6 +218,23 @@ fn help_walk() {
                     problems.push(format!("{name}: missing flag {flag}"));
                 }
             }
+        }
+    }
+    let pending = pending(&bin);
+    // A problem names its command as "nocal <path>": skip the pending ones.
+    let is_pending = |problem: &str| {
+        pending.help.iter().any(|p| {
+            let name = format!("nocal {p}");
+            problem == format!("missing command: {name}")
+                || problem.starts_with(&format!("{name}: "))
+        })
+    };
+    problems.retain(|p| !is_pending(p));
+    for p in &pending.help {
+        if tree.contains_key(p) {
+            problems.push(format!(
+                "nocal {p} exists, but pending.json lists it. Remove it from \"help\"."
+            ));
         }
     }
     assert!(problems.is_empty(), "\n{}\n", problems.join("\n"));

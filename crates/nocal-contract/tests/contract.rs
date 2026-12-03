@@ -3,10 +3,12 @@
 //! - `NOCAL_BIN="node dist/index.js" cargo test -p nocal-contract`
 //! - `CASE=<text>` runs only the cases whose id contains the text.
 //! - `RECORD=1` writes the binary's output into each case's `expect`.
+//! - A binary other than the TypeScript build skips the cases in
+//!   `pending.json`, and fails when one of them passes.
 
 use nocal_contract::case::{Case, load_all};
 use nocal_contract::run::{compare, run_case};
-use nocal_contract::{cases_dir, nocal_bin, recording};
+use nocal_contract::{cases_dir, nocal_bin, pending, recording};
 use serde_json::Value;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -80,19 +82,49 @@ fn contract_cases() {
         return;
     }
 
+    let pending = pending(&bin);
     let mut failures = Vec::new();
+    let mut skipped = 0;
     for (fi, ci, id, actual) in &results {
         let case = &files[*fi].cases()[*ci];
-        match Case(case).expect() {
-            None => failures.push(format!("{id}: no expect (run with RECORD=1)")),
-            Some(expect) => {
-                let problems = compare(expect, actual);
-                if !problems.is_empty() {
-                    failures.push(format!("{id}:\n{}", problems.join("\n")));
-                }
+        let problems = match Case(case).expect() {
+            None => vec!["no expect (run with RECORD=1)".to_string()],
+            Some(expect) => compare(expect, actual),
+        };
+        let entry = pending.case_entry(id);
+        if entry.is_some() && pending.case_command(&Case(case).argv()).is_none() {
+            failures.push(format!(
+                "{id}: pending.json skips it, but it runs a command that is not in pending.json's \"help\" list (argv {:?}). A ported command's cases must pass: list the pending cases by id instead.",
+                Case(case).argv()
+            ));
+            continue;
+        }
+        match (entry, problems.is_empty()) {
+            (Some(_), false) => skipped += 1,
+            (Some(entry), true) => failures.push(format!(
+                "{id}: passes, but pending.json lists it as {entry:?}. Remove it from the list (or list the cases that still fail by id)."
+            )),
+            (None, false) => failures.push(format!("{id}:\n{}", problems.join("\n"))),
+            (None, true) => {}
+        }
+    }
+    if filter.is_empty() {
+        for entry in &pending.cases {
+            if !results
+                .iter()
+                .any(|r| pending.case_entry(&r.2) == Some(entry))
+            {
+                failures.push(format!(
+                    "pending.json: {entry:?} matches no case. Remove it."
+                ));
             }
         }
     }
-    eprintln!("{} cases run, {} failed.", results.len(), failures.len());
+    eprintln!(
+        "{} cases run, {} pending (pending.json), {} failed.",
+        results.len(),
+        skipped,
+        failures.len()
+    );
     assert!(failures.is_empty(), "\n{}\n", failures.join("\n\n"));
 }

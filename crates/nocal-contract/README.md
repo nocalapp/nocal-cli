@@ -134,6 +134,27 @@ every command and flag in `help-tree.json` still exists. A binary may add
 commands and flags, never drop one. `RECORD=1` writes `help-tree.json`.
 Only names are compared, not help text.
 
+## Pending cases
+
+The Rust CLI (`crates/nocal`) does not have every command yet.
+`pending.json` lists what it does not pass:
+
+- `cases`: case ids, or a file prefix such as `notes/`.
+- `help`: command paths for the help walk, such as `notes list`.
+
+Every binary except the TypeScript build (`node ...`) skips these. CI runs
+the suite on both builds. A pending case that passes, a pending command
+that exists, or an entry that matches no case fails the run, so the list
+only gets shorter. A skipped case must also run a command listed in
+`help` (its first argv words, flags left out). So a prefix such as
+`notes/` cannot hide a new case for a ported command such as
+`notes trash list`. When you port a command, remove its entries.
+
+```sh
+cargo build -p nocal
+NOCAL_BIN=target/debug/nocal cargo test -p nocal-contract
+```
+
 ## Not covered yet
 
 - The agent companion (`agent serve` and its `/v1/*` routes, Origin and

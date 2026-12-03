@@ -149,6 +149,34 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+`crates/nocal` builds the Rust `nocal` binary. It must behave exactly like
+the TypeScript CLI: the same commands, flags, help, `--json` output, error
+codes and exit codes. It ports the core so far: global flags, profiles and
+`config`, the token store and refresh, the HTTP client and its guards,
+`api`, `whoami` and the generated commands. Login, setup and the other
+curated commands are not ported yet. `src/args.rs` copies Commander's
+parsing, errors and help layout, so do not swap it for clap. The generated
+commands come from `spec/commands.json`, which `npm run generate` writes
+next to `src/generated/commands.ts`; the drift check covers both. A new
+curated command is a `commands/<name>.rs` with `pub fn command() -> Cmd`
+(its action is `Action::Run(fn)`), plus one line in `commands::all()`.
+Run the contract suite on it with
+`cargo build -p nocal && NOCAL_BIN=target/debug/nocal cargo test -p nocal-contract`.
+CI runs the suite on both builds. The Rust build skips the cases and
+commands in `crates/nocal-contract/pending.json`; when you port a command,
+remove its entries (a pending case that passes fails the run).
+
+Rules for the parts still to port:
+
+- `login`, the companion (`agent serve`, pairing) and `update` must use
+  `ring` (already linked through rustls) for random bytes, SHA-256 and
+  HMAC. Never use `private_file::random_hex` for them: it is unique, not
+  secret, and is only for temp file names.
+- The companion must reuse `config::is_loopback_host`, and keep the TS
+  check that a run's MCP URL is under the default API or a configured API
+  URL (`mcpUrlAllowed` in `src/agent/origins.ts`) before it calls
+  `nocal_harness::run`.
+
 `crates/nocal-harness` runs nocal's agent through a local coding-agent CLI
 (Claude Code, Codex or Gemini CLI): detection, flags, env, run files,
 stream parsers and the runner. It has no Tauri and no HTTP code. The nocal
@@ -161,7 +189,9 @@ in `crates/nocal-contract/cases/` are recorded from the TypeScript build,
 and the Rust CLI must pass them too. Run it with
 `NOCAL_BIN="node dist/index.js" cargo test -p nocal-contract` after
 `npm run build`. When you change what a command does on purpose, record
-again with `RECORD=1` and review the diff. See
+again with `RECORD=1` and review the diff. The help walk
+(`tests/help.rs`) checks command and flag names only, not help text, so
+compare help text by hand when you port a command. See
 `crates/nocal-contract/README.md`.
 
 ## Layout
@@ -222,20 +252,22 @@ again with `RECORD=1` and review the diff. See
 | `src/confirm.ts` | `confirmAction()`: asks on a terminal, else needs `--yes` (`confirmation_required`, exit 2). |
 | `schema/nocal-api.json` | The vendored API schema, pinned to an API release. Update with `npm run sync:schema`. |
 | `manifest/` | Maps every API operation to a generated command, a curated command or an exclusion. `_surface.json` is the surface lock. |
-| `scripts/generate-commands.mjs` | Builds `src/generated/commands.ts`, `skills/nocal/generated.md` and `manifest/_surface.json`; `--check` is the drift check and the surface lock. |
+| `scripts/generate-commands.mjs` | Builds `src/generated/commands.ts`, `spec/commands.json`, `skills/nocal/generated.md` and `manifest/_surface.json`; `--check` is the drift check and the surface lock. |
 | `scripts/reserved-flags.mjs` | The flags the CLI adds itself, which a schema field may not use. `test/reserved-flags.test.ts` checks it against the real program. |
 | `scripts/sync-schema.mjs` | Vendors a released API schema into `schema/`. |
 | `skills/nocal/` | The Agent Skill for coding agents: `SKILL.md` (how to use the CLI) and `reference.md` (JSON shapes). |
 | `scripts/generate-api.mjs` | Builds `src/generated/api.ts` from `schema/nocal-api.json`, or a schema file or URL. |
 | `Cargo.toml` | The Cargo workspace and the size-tuned release profile. |
-| `crates/nocal/` | The Rust port of the CLI core (in progress): one module per TS module with the same name, with the same messages and rules. |
+| `crates/nocal/` | The Rust `nocal` binary: `args.rs` (Commander-compatible parser and help), `context.rs`, `spec.rs` (generated commands from `spec/commands.json`), `commands/` and ports of the TS modules with the same names. |
+| `spec/commands.json` | The generated command specs as JSON, for the Rust CLI. Do not edit by hand; run `npm run generate`. |
 | `crates/nocal-harness/` | The Rust local agent harness. `fixtures/` holds the golden file, the stream fixtures and the Windows npm shims that the Rust and TS tests share. |
-| `crates/nocal-contract/` | The black-box contract tests (dev only): a fake API server, the case runner, the recorder, the help walk and the case files. |
+| `crates/nocal-contract/` | The black-box contract tests (dev only): a fake API server, the case runner, the recorder, the help walk, the case files and `pending.json` (what the Rust CLI does not pass yet). |
 
 ## CI
 
 GitHub Actions minutes are limited. CI runs only on PRs that are ready for
 review. It runs typecheck, tests and the build on Node 22 and 24, then smoke
 tests `dist/index.js`. A second job runs `cargo fmt --check`, `cargo clippy`
-and `cargo test`, with the contract tests on the TypeScript build. Keep PRs as drafts while you work, test locally,
+and `cargo test`, with the contract tests on the TypeScript build, then
+runs the contract tests again on the Rust build. Keep PRs as drafts while you work, test locally,
 and mark them ready once.
