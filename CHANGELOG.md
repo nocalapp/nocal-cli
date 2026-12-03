@@ -6,6 +6,13 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `nocal setup` says "Up to three questions" when a question depends on an
+  earlier answer, such as the shell line that loads tab completion.
+- `nocal setup` suggests `nocal tasks list` in place of `nocal week start`,
+  which fails when this week's note already has text.
+
 ## [0.2.4] - 2026-12-03
 
 ### Changed

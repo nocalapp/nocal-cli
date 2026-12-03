@@ -91,11 +91,11 @@ function setup(
 }
 
 describe("nocal setup at a terminal", () => {
-  it("asks four questions (the rc line counts), saves each answer, and ends with Try it", async () => {
+  it("asks up to four questions (the rc line counts), saves each answer, and ends with Try it", async () => {
     const t = setup({ answers: ["y", "y", "y", "y"] });
     expect(await t.run(["setup"])).toBe(0);
     const text = t.stdout.text;
-    expect(text).toContain("■ Set up nocal\nFour questions. Each one says what Enter does.");
+    expect(text).toContain("■ Set up nocal\nUp to four questions. Each one says what Enter does.");
     expect(text).toContain("Sign in\nOpens nocal in your browser. Press Enter to sign in, or type n to skip.\n› ✓ Signed in as ada@example.com.");
     expect(text).toContain("✓ Wrote ~/.zfunc/_nocal.");
     expect(text).toContain('Add this line to ~/.zshrc?\n  $ fpath+=("$HOME/.zfunc"); autoload -Uz compinit && compinit');
@@ -159,7 +159,7 @@ describe("nocal setup at a terminal", () => {
   it("with no browser (SSH), says how to sign in with a token", async () => {
     const t = setup({ answers: ["", ""], env: { SSH_CONNECTION: "1 2 3 4" } });
     expect(await t.run(["setup"])).toBe(0);
-    expect(t.stdout.text).toContain("Three questions.");
+    expect(t.stdout.text).toContain("Up to three questions.");
     expect(t.stdout.text).toContain("! No browser here, so sign in with a token:\n  $ nocal login --with-token < token.txt");
     expect(t.login).not.toHaveBeenCalled();
   });
@@ -381,14 +381,14 @@ describe("nocal setup from npx", () => {
     const t = npx({ answers: ["", "", "y", "", "y"] });
     expect(await t.run(["setup"])).toBe(0);
     const text = t.stdout.text;
-    expect(text).toContain("Five questions.");
+    expect(text).toContain("Up to five questions.");
     expect(text).toContain(`Install nocal so you can run it by name?\nRuns ${INSTALL}. Press Enter to install, or type n to skip.`);
     expect(text).toContain(`✓ Installed nocal ${VERSION}.`);
     expect(t.calls[0]).toEqual({ file: "npm", args: ["install", "-g", `@nocal/cli@${VERSION}`], inherit: true });
     expect(t.calls[1]?.args).toEqual(["prefix", "-g"]);
     expect(text).toContain("✓ Wrote ~/.zfunc/_nocal.");
     expect(text).toContain("✓ Installed the nocal skill in ~/.claude/skills/nocal.");
-    expect(text).toContain("  $ nocal week start");
+    expect(text).toContain("  $ nocal tasks list");
     expect(text).not.toContain("not on your PATH");
   });
 
@@ -421,7 +421,7 @@ describe("nocal setup from npx", () => {
     expect(text).toContain("Skipping tab completion and the Claude Code skill: they need nocal installed.");
     expect(text).not.toContain("Tab completion\n");
     expect(text).not.toContain("Claude Code skill\n");
-    expect(text).toContain("  $ npx @nocal/cli week start");
+    expect(text).toContain("  $ npx @nocal/cli tasks list");
     expect(existsSync(join(t.home, ".zfunc"))).toBe(false);
   });
 
@@ -467,7 +467,7 @@ describe("nocal setup and the agent companion", () => {
     expect(await t.run(["setup"])).toBe(0);
     const text = t.stdout.text;
     // Sign in, tab completion, its rc line, the skill, then the companion.
-    expect(text).toContain("Five questions.");
+    expect(text).toContain("Up to five questions.");
     expect(text).toContain("Let the nocal web app use Claude Code and Codex on this computer?\nStarts the nocal agent companion at login");
     expect(text.indexOf("Claude Code skill")).toBeLessThan(text.indexOf("Let the nocal web app"));
     expect(text).toContain("✓ The nocal agent companion is on. It starts at login.");
@@ -496,7 +496,7 @@ describe("nocal setup and the agent companion", () => {
   it("does not ask when the companion is on already: it checks it", async () => {
     const t = setup({ answers: ["", "", ""], harnesses: ["claude_code"], registered: true });
     expect(await t.run(["setup"])).toBe(0);
-    expect(t.stdout.text).toContain("Four questions.");
+    expect(t.stdout.text).toContain("Up to four questions.");
     expect(t.stdout.text).not.toContain("Let the nocal web app");
     expect(t.stdout.text).toContain("✓ The nocal agent companion is on. It starts at login.");
     expect(t.stdout.text).toContain("To use it from nocal in a browser, run: nocal agent pair");
