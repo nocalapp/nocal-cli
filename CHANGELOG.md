@@ -12,8 +12,8 @@ All notable changes to the nocal CLI go here. The format follows
 
 - `nocal update` downloads the gzip-compressed build (`<build>.gz`), about
   half the size, checks it against `SHA256SUMS`, and unpacks it. When the
-  release has no `.gz` (releases before 0.2.3), it downloads the raw build
-  as before.
+  release has no `.gz` (releases before 0.2.3), or the `.gz` does not
+  unpack to a program, it downloads the raw build as before.
 - Each release now attaches every build twice: raw and as `<build>.gz`.
   `SHA256SUMS` lists both. The raw builds stay for older installers and
   older `nocal update`.

@@ -502,15 +502,15 @@ describe("nocal update (gzip builds)", () => {
     expect(t.host.runs).toEqual([]);
   });
 
-  it("changes nothing when the .gz matches but is not a gzip of a program", async () => {
+  it("gets the checked raw build when the .gz matches but does not unpack to a program", async () => {
     const build = program(NEXT);
     const notGzip = new TextEncoder().encode("<!doctype html>".padEnd(5000));
     const page = gzipSync(new TextEncoder().encode("<!doctype html>".padEnd(5000)));
     for (const gz of [notGzip, page]) {
       const t = binarySetup({ build, gz, sums: gzSums(build, gz) });
-      expect(await main(["update", "--json"], t.runtime, { modules: [updateCommand] })).toBe(1);
-      expect(JSON.parse(t.stderr.text).error.message).toMatch(/did not send a nocal program/);
-      expect(readFileSync(t.exe)).toEqual(Buffer.from(program(VERSION)));
+      expect(await main(["update", "--json"], t.runtime, { modules: [updateCommand] })).toBe(0);
+      expect(readFileSync(t.exe)).toEqual(Buffer.from(build));
+      expect(paths(t)).toEqual(["/cli/version", "/cli/SHA256SUMS", "/cli/nocal-linux-x64.gz", "/cli/nocal-linux-x64"]);
     }
   });
 

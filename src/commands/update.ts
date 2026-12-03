@@ -164,8 +164,9 @@ async function runUpdate(ctx: CommandContext): Promise<void> {
 
 /**
  * The build from its `.gz` file, checked against SHA256SUMS and unpacked.
- * Undefined when the release has no `.gz` (a release before 0.2.3), or the
- * site does not serve it: then the caller gets the raw build.
+ * Undefined when the release has no `.gz` (a release before 0.2.3), the
+ * site does not serve it, or it does not unpack to a program: then the
+ * caller gets the raw build.
  */
 async function downloadGzip(ctx: CommandContext, site: string, name: string, sums: string, longMs: number): Promise<Uint8Array | undefined> {
   const gzName = `${name}.gz`;
@@ -178,9 +179,10 @@ async function downloadGzip(ctx: CommandContext, site: string, name: string, sum
   if (want !== sha256Hex(packed)) {
     throw updateFailed(`The nocal build from ${site} does not match its SHA256SUMS. Nothing was changed. Try again later.`);
   }
+  // The .gz matched its checksum, so a failed unpack is this program's zlib,
+  // not a bad download: get the raw build, which is checked on its own.
   const bytes = gunzipBuild(packed);
-  if (!bytes || !isProgram(bytes)) throw updateFailed(`${site} did not send a nocal program. Nothing was changed.`);
-  return bytes;
+  return bytes && isProgram(bytes) ? bytes : undefined;
 }
 
 /** The raw (not compressed) build, checked against SHA256SUMS. */
