@@ -5,6 +5,7 @@ import { detect, locateHarness, searchDirs } from "../agent/detect.js";
 import { DEFAULT_ALLOWED_ORIGINS, DEFAULT_COMPANION_PORT, PRODUCTION_APP_ORIGIN, parseOrigin } from "../agent/origins.js";
 import { PAIR_CODE_TTL_MS, expectedPairProof, newPairCode, pairUrl, readState, revokeAll } from "../agent/pairing.js";
 import { stopLeftoverRuns } from "../agent/runner.js";
+import { listEngines, testEngine } from "./ask.js";
 import {
   NoSystemdError,
   SERVICE_FLAG,
@@ -524,7 +525,7 @@ export const agentCommand: CommandModule = (program, ctx) => {
   const host = () => ctx.runtime.host ?? nodeHost();
   const group = program
     .command("agent")
-    .description("Run nocal's agent through Claude Code, Codex or Gemini CLI on this computer, for the nocal web app");
+    .description("Run nocal's agent through Claude Code, Codex or Gemini CLI on this computer: the companion for the nocal web app, and the engines `nocal ask` uses");
 
   addServeOptions(
     group
@@ -564,4 +565,17 @@ export const agentCommand: CommandModule = (program, ctx) => {
     .option("--app-url <url>", `The nocal web app to pair (default ${PRODUCTION_APP_ORIGIN})`)
     .option("--no-open", "Print the pair link instead of opening the browser")
     .action(async (flags: ServeFlags) => pair(ctx, flags));
+
+  group
+    .command("engines")
+    .description("List the engines `nocal ask` can use (Claude Code, Codex, Gemini CLI): installed, logged in, ready, and their models")
+    .option("--engine <name>", "Only this engine: claude, codex or gemini")
+    .action(async (flags: { engine?: string }) => listEngines(ctx, flags));
+
+  group
+    .command("test")
+    .description("Check that an engine runs headless: one tiny prompt, one small model call; never calls nocal")
+    .option("--engine <name>", "The engine: claude, codex or gemini (default: the first ready one)")
+    .option("--model <name>", "The model the engine uses (default: its own)")
+    .action(async (flags: { engine?: string; model?: string }) => testEngine(ctx, flags));
 };

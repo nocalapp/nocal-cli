@@ -16,7 +16,8 @@ export const MCP_FILE = "mcp.json";
 
 /**
  * The CLI's arguments for one run in `dir`. Nothing here comes from the
- * request except the model, which `validateStart` limits to a plain name.
+ * request except the model, which `validateStart` limits to a plain name
+ * (for the companion's runs and for `nocal ask`).
  */
 export function claudeArgs(req: Pick<StartRequest, "model">, dir: string): string[] {
   const args = [

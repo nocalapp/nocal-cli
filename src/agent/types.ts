@@ -16,6 +16,49 @@ export const HARNESS_NAMES: Readonly<Record<HarnessId, string>> = {
   gemini_cli: "Gemini CLI",
 };
 
+/**
+ * A model name a run may pass to the CLI: an alias (`sonnet`) or a model id.
+ * The API checks the same pattern.
+ */
+export const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,63}$/;
+
+/** A model a CLI offers: the name `--model` passes on, and how people see it. */
+export interface HarnessModel {
+  id: string;
+  label: string;
+}
+
+/**
+ * The models each CLI offers, besides its own default, for
+ * `nocal agent engines` and the nocal app's model picker (through the
+ * harness golden file). Any name that fits `MODEL_RE` is passed on, so an
+ * alias such as `sonnet` or another model id works too.
+ *
+ * - Claude Code: full model ids, which `claude --model` takes.
+ * - Codex: a short list from Codex's own model catalog. Codex keeps the
+ *   catalog per account and has no stable command that prints it.
+ * - Gemini CLI: its aliases. Gemini CLI maps each one to the newest model of
+ *   that size the account can use.
+ */
+export const HARNESS_MODELS: Readonly<Record<HarnessId, readonly HarnessModel[]>> = {
+  claude_code: [
+    { id: "claude-opus-5-5", label: "Opus 5.5" },
+    { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },
+    { id: "claude-haiku-5-5", label: "Haiku 5.5" },
+    { id: "claude-fable-5-2", label: "Fable 5.2" },
+  ],
+  codex: [
+    { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
+    { id: "gpt-6.2-astra", label: "GPT-6.2 Astra" },
+    { id: "gpt-6-luna", label: "GPT-6 Luna" },
+  ],
+  gemini_cli: [
+    { id: "pro", label: "Pro" },
+    { id: "flash", label: "Flash" },
+    { id: "flash-lite", label: "Flash-Lite" },
+  ],
+};
+
 export interface HarnessProblem {
   text: string;
   /** What to do about it. */

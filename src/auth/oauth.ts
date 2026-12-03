@@ -10,6 +10,14 @@ export const CLIENT_ID = "nocal-cli";
  * then grants the default scopes it sets for the `nocal-cli` client. The
  * server can widen or narrow that cap without a CLI release. The CLI saves
  * the scope the token response grants.
+ *
+ * That default includes `agent:run` (for `nocal ask`) on an API that has
+ * it. The CLI does not name the scope in the request: an auth server that
+ * does not know a requested scope refuses the whole login
+ * (`invalid_scope`), so naming it would break `nocal login` against an
+ * older API. A login saved before the API added `agent:run` lacks it;
+ * `nocal ask` then gets `insufficient_scope`, whose message says to run
+ * `nocal login` once.
  */
 
 /** The token endpoint response (RFC 6749 section 5.1). */

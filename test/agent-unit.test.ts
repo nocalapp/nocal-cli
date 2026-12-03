@@ -193,6 +193,20 @@ describe("stopLeftoverRuns", () => {
     expect(existsSync(join(runs, "old-run"))).toBe(false);
   });
 
+  it("with keepLiveOwner, keeps a run whose nocal process still runs and removes a dead owner's", () => {
+    const { runs } = base();
+    mkdirSync(join(runs, "live"));
+    writeFileSync(join(runs, "live", "pid"), `999999\nclaude\n${process.pid}\n`);
+    mkdirSync(join(runs, "dead"));
+    writeFileSync(join(runs, "dead", "pid"), "999999\nclaude\n999998\n");
+    mkdirSync(join(runs, "starting"));
+    stopLeftoverRuns(runs, { keepLiveOwner: true });
+    expect(existsSync(join(runs, "live"))).toBe(true);
+    expect(existsSync(join(runs, "dead"))).toBe(false);
+    // No pid file yet and made just now: its run may still be starting.
+    expect(existsSync(join(runs, "starting"))).toBe(true);
+  });
+
   it("touches nothing when the folder is open to others", () => {
     const { runs } = base();
     mkdirSync(join(runs, "old-run"));
@@ -233,6 +247,7 @@ describe("childEnv", () => {
       const req = { runToken: "nocal_run_abcdefghijklmnop" } as StartRequest;
       const env = childEnv("/bin", { NOCAL_AGENT: "0" }, HARNESSES[id].env(req, "/tmp/run"));
       expect(env.NOCAL_AGENT).toBe("1");
+      expect(env.NOCAL_AGENT_RUN).toBe("1");
       expect(agentRun(env)).toBe("NOCAL_AGENT");
     }
   });

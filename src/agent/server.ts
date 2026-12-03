@@ -30,7 +30,7 @@ import { NONCE_RE, bearer, pairCodeProofs, pairingProofs, redeemPairCode, tokenV
 import { runLocalAgent, safeRunId } from "./runner.js";
 import { HARNESSES } from "./harness.js";
 import { isRecord } from "../json.js";
-import { CODE_MISSING, HARNESS_IDS, HARNESS_NAMES, type HarnessId, type LocalAgentEvent, type LocalHarness, type StartRequest } from "./types.js";
+import { CODE_MISSING, HARNESS_IDS, MODEL_RE, HARNESS_NAMES, type HarnessId, type LocalAgentEvent, type LocalHarness, type StartRequest } from "./types.js";
 import type { Located } from "./detect.js";
 
 /** How long a detection result is reused before the CLIs are checked again. */
@@ -106,12 +106,12 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   throw new HttpError(400, "bad_request", "The body is not a JSON object.");
 }
 
-const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,63}$/;
 // `nocal_run_` is the API's run-token prefix; `nrt_` is the pre-release spelling.
-const RUN_TOKEN_RE = /^(nocal_run_|nrt_)[A-Za-z0-9_-]{16,124}$/;
+export const RUN_TOKEN_RE = /^(nocal_run_|nrt_)[A-Za-z0-9_-]{16,124}$/;
 
 /**
- * Checks a start request field by field. Nothing in it reaches the CLI's
+ * Checks a start request field by field: the web app's (the companion) and
+ * the API's start answer (`nocal ask`). Nothing in it reaches the CLI's
  * command line except a plain model name and, for Codex, the MCP URL (only
  * nocal's own `/mcp`, quoted as a TOML string).
  */

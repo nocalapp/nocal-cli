@@ -42,6 +42,15 @@ appear. Ignore fields you do not know. A missing value is `null`.
 | `nocal login` | `{"logged_in":true,"api_url","user"}` (`user` may be `null`) |
 | `nocal config list` | `{"profile","values":{"api_url","output","org","timeout"}}` (unset keys are `null`) |
 | `nocal config get` | `{"profile","key","value"}` (`value` is `null` when not set) |
+| `nocal ask` | `{"run_id","conversation_id","previous_run_id","executor","model","status","answer"}` (`previous_run_id` and `model` may be `null`) |
+| `nocal agent engines` | `{"items":[{"executor","flag","name","installed","logged_in","ready","path","version","models":[...],"problems":[{"text","fix"}]}],"next":null}` |
+| `nocal agent test` | `{"executor","name","ok","seconds","answer","error","error_code"}` (also on a failed test, which exits 1) |
+| `nocal conversations list` | `{"items":[{"conversation_id","title","executor","model","last_run_id","last_started_at"}],"next"}` |
+| `nocal conversations get` | `{"conversation_id","turns":[{"run_id","question","answer","status","error_code","executor","model","started_at","finished_at"}]}` (oldest first) |
+
+`executor` is where a run ran, as the API names it: `claude_code`, `codex`,
+`gemini_cli`, or `cloud` for an ask made in the nocal app. It may be `null`
+on an older API.
 
 `nocal api` prints the API's own response body. It does not follow these
 shapes. With `--paginate` it prints one body per line; with `--output
@@ -336,11 +345,27 @@ Error codes (exit code in brackets): `usage` (2), `approve_requires_nocal` (2),
 (3), `api_error` (4), `insufficient_scope` (4), `not_available_to_apps` (4),
 `organization_required` (4), `network_error` (5), `conflict` (6),
 `weekly_note_exists` (6), `agent_not_allowed` (2), `update_failed` (1),
-`port_in_use` (1), `install_failed` (1), `error` (1). More may be added.
+`port_in_use` (1), `install_failed` (1), `harness_missing` (1),
+`harness_not_logged_in` (1), `harness_failed` (1), `budget_exceeded` (1),
+`run_cancelled` (1), `agent_runs_not_entitled` (4), `run_in_progress` (4),
+`rate_limited` (4), `invalid_previous_run_id` (4), `conversation_not_found`
+(4), `error` (1). More may be added.
 
 - `agent_not_allowed`: an AI agent ran `nocal update`, `nocal setup --yes`,
   `nocal agent install` or `nocal agent uninstall`. Only the user runs
-  those. Nothing was changed. Give the user the command.
+  those. Nothing was changed. Give the user the command. Also `nocal ask`
+  or `nocal agent test` inside a nocal agent run.
+- `harness_missing`, `harness_not_logged_in`, `harness_failed`: `nocal ask`
+  could not use the user's Claude Code, Codex or Gemini CLI. The message
+  names the fix. `budget_exceeded`: the run passed its time limit.
+  `run_cancelled`: the run was stopped. These errors carry `run_id` and
+  `conversation_id` once a run was started.
+- `run_in_progress`: `run_id` names the running run.
+- `invalid_previous_run_id`: the conversation can't be continued; ask
+  without `--continue` or `--conversation`.
+- `conversation_not_found`: `nocal ask --conversation` or
+  `nocal conversations get` got an id that matches no conversation.
+- `rate_limited`: HTTP 429 from any command. Wait, then retry once.
 - `port_in_use`: `nocal agent serve`, `install`, `pair` or `setup` found
   another program on the agent companion's port. Nothing was registered.
   Tell the user to close that program or pass `--port`, and to check with
@@ -353,7 +378,8 @@ Error codes (exit code in brackets): `usage` (2), `approve_requires_nocal` (2),
   path, or `/mcp`. The CLI never approves or rejects agent proposals;
   nothing was sent. Give the user the `review_url` and ask them to decide in
   nocal.
-- `insufficient_scope`: HTTP 403 "Missing required scope". Run `nocal login`
+- `insufficient_scope`: HTTP 403 "Missing required scope", or the agent
+  body with `missing_scopes`. Run `nocal login`
   at most once for the same missing scope. If the error repeats after that,
   use the nocal app.
 - `not_available_to_apps`: HTTP 403; the endpoint takes no OAuth tokens.

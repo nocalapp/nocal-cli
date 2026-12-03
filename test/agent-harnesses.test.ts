@@ -207,7 +207,7 @@ describe("every harness", () => {
 
   it("sets only the harness's own env vars", () => {
     const env = childEnv("/bin", { CLAUDECODE: "1", NOCAL_TOKEN: "x" }, { NOCAL_RUN_TOKEN: "t" });
-    expect(env).toEqual({ PATH: "/bin", NOCAL_RUN_TOKEN: "t", NOCAL_AGENT: "1" });
+    expect(env).toEqual({ PATH: "/bin", NOCAL_RUN_TOKEN: "t", NOCAL_AGENT: "1", NOCAL_AGENT_RUN: "1" });
   });
 
   it("reports a missing Codex and Gemini CLI with their fixes", async () => {

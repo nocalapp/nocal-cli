@@ -9,6 +9,8 @@ import { ApiClient } from "./http.js";
 import { Output, resolveOutputMode, type OutStream } from "./output.js";
 import { userAgent } from "./version.js";
 import type { Exec } from "./agent/service.js";
+import { checkHarness, locateHarness, type Located } from "./agent/detect.js";
+import type { HarnessId, LocalHarness } from "./agent/types.js";
 import { ConfigFile, configPath, resolveProfileName, type ProfileConfig, type Settings } from "./config-file.js";
 
 /** Everything the CLI touches in the outside world. Tests pass fakes. */
@@ -50,6 +52,18 @@ export interface AgentRuntime {
   untilStopped: () => Promise<void>;
   /** How long `nocal agent install` waits for the companion to answer. */
   answerWaitMs: number;
+  /** `nocal ask`: checks one CLI (installed, version, logged in). */
+  checkHarness: (id: HarnessId) => Promise<LocalHarness>;
+  /** `nocal ask`: how to start one CLI. See `locateHarness` in detect.ts. */
+  locateHarness: (id: HarnessId) => Promise<Located>;
+  /** `nocal ask`: calls `stop` on Ctrl-C, SIGTERM or SIGHUP (the terminal closed). Returns a function that stops listening. */
+  onInterrupt: (stop: () => void) => () => void;
+  /**
+   * `nocal ask`: calls `stop` when stdout's reader goes away (EPIPE), in
+   * place of exiting at once, so the run can stop and report. Returns a
+   * function that stops listening.
+   */
+  onBrokenPipe: (stop: () => void) => () => void;
 }
 
 /** This nocal's own files, and how to run another program. */
@@ -269,6 +283,16 @@ export function agentRuntime(overrides: Partial<AgentRuntime> = {}): AgentRuntim
         process.once("SIGTERM", () => resolve());
       }),
     answerWaitMs: 10_000,
+    checkHarness: (id) => checkHarness(id),
+    locateHarness: (id) => locateHarness(id),
+    onInterrupt: (stop) => {
+      const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+      for (const signal of signals) process.on(signal, stop);
+      return () => {
+        for (const signal of signals) process.off(signal, stop);
+      };
+    },
+    onBrokenPipe: (stop) => deferBrokenPipe(stop),
     ...overrides,
   };
 }
@@ -326,10 +350,24 @@ function openBrowser(url: string): Promise<boolean> {
   });
 }
 
+let brokenPipeHandler: (() => void) | null = null;
+
+/**
+ * While a run is active, a broken pipe calls `stop` instead of exiting at
+ * once (see `exitQuietlyOnBrokenPipe`). Returns a function that ends it.
+ */
+export function deferBrokenPipe(stop: () => void): () => void {
+  brokenPipeHandler = stop;
+  return () => {
+    if (brokenPipeHandler === stop) brokenPipeHandler = null;
+  };
+}
+
 /**
  * When the reader of a pipe goes away (`nocal ... | head -1`), writes fail
  * with EPIPE. Exit quietly with the current exit code instead of crashing
- * with a stack trace. Other stream errors are rethrown.
+ * with a stack trace, or, while a run is active, stop the run first (see
+ * `deferBrokenPipe`). Other stream errors are rethrown.
  */
 export function exitQuietlyOnBrokenPipe(
   streams: Array<{ on(event: "error", listener: (err: NodeJS.ErrnoException) => void): unknown }>,
@@ -338,6 +376,11 @@ export function exitQuietlyOnBrokenPipe(
 ): void {
   for (const stream of streams) {
     stream.on("error", (err) => {
+      // EIO: the terminal went away (after SIGHUP). Only a run stops for it.
+      if (brokenPipeHandler && (err.code === "EPIPE" || err.code === "EIO")) {
+        brokenPipeHandler();
+        return;
+      }
       if (err.code === "EPIPE") {
         exit(currentExitCode());
         return;
