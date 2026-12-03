@@ -8,6 +8,10 @@
 # The programs are dist/index.js (the tsup bundle) compiled with
 # `bun build --compile`. Bun is a build tool here only: it is not a package
 # dependency, and the npm package still runs on Node.js.
+#
+# Each program is also attached gzip-compressed, as <name>.gz, which is about
+# half the size. install.sh and `nocal update` from 0.2.3 download the .gz.
+# Keep the raw files: older installers and older `nocal update` download them.
 name: Release
 
 on:
@@ -161,11 +165,14 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - name: Write SHA256SUMS
+      - name: Compress the programs and write SHA256SUMS
         working-directory: out
         run: |
-          sha256sum nocal-macos-arm64 nocal-macos-x64 nocal-linux-x64 nocal-linux-arm64 nocal-windows-x64.exe > SHA256SUMS
+          programs=(nocal-macos-arm64 nocal-macos-x64 nocal-linux-x64 nocal-linux-arm64 nocal-windows-x64.exe)
+          for f in "${programs[@]}"; do gzip -9 -k -n "$f"; done
+          sha256sum "${programs[@]}" "${programs[@]/%/.gz}" > SHA256SUMS
           cat SHA256SUMS
+          ls -l
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}

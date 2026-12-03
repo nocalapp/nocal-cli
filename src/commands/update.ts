@@ -10,6 +10,7 @@ import {
   checkPath,
   fetchNewest,
   getFromSite,
+  gunzipBuild,
   installMethod,
   ranFile,
   NPX_LATEST,
@@ -50,8 +51,9 @@ export const updateCommand: CommandModule = (program, ctx) => {
       "after",
       `
 A nocal from install.sh or install.ps1 downloads the newest build from
-https://nocal.app (or NOCAL_UPDATE_SITE), checks it against the release's
-SHA256SUMS, runs it once, and only then puts it in place of this file.
+https://nocal.app (or NOCAL_UPDATE_SITE), gzip-compressed when the release
+has it, checks it against the release's SHA256SUMS, runs it once, and only
+then puts it in place of this file.
 Nothing changes when a step fails.
 
 After an update, a registered agent companion (nocal agent install) is
@@ -124,18 +126,9 @@ async function runUpdate(ctx: CommandContext): Promise<void> {
 
   const name = build!;
   const longMs = Math.max(ctx.timeoutMs(), LONG_TIMEOUT_SECONDS * 1000);
-  const reply = await getFromSite(runtime.fetch, `${site}/cli/${name}`, longMs);
-  if (reply.status === 404) throw updateFailed(`${site} has no nocal build for this computer (${name}).`);
-  if (!reply.ok) throw updateFailed(`Can't get nocal from ${site} (HTTP ${reply.status}). Try again later.`);
-  const bytes = new Uint8Array(await reply.arrayBuffer());
-  if (!isProgram(bytes)) throw updateFailed(`${site} did not send a nocal program. Nothing was changed.`);
-
   const sumsReply = await getFromSite(runtime.fetch, `${site}/cli/SHA256SUMS`, ctx.timeoutMs());
-  const want = sumsReply.ok ? sumFor(await sumsReply.text(), name) : undefined;
-  if (!want) throw updateFailed(`${site} has no checksum for ${name}. Nothing was changed. Try again later.`);
-  if (want !== sha256Hex(bytes)) {
-    throw updateFailed(`The nocal build from ${site} does not match its SHA256SUMS. Nothing was changed. Try again later.`);
-  }
+  const sums = sumsReply.ok ? await sumsReply.text() : "";
+  const bytes = (await downloadGzip(ctx, site, name, sums, longMs)) ?? (await downloadRaw(ctx, site, name, sums, longMs));
 
   const check = async (file: string) => {
     const ran = await host.run(file, ["--version"], { timeoutMs: 30_000 });
@@ -167,6 +160,44 @@ async function runUpdate(ctx: CommandContext): Promise<void> {
   }
   result(true, `Updated nocal from ${VERSION} to ${newest}.`);
   await restartCompanion(ctx, service);
+}
+
+/**
+ * The build from its `.gz` file, checked against SHA256SUMS and unpacked.
+ * Undefined when the release has no `.gz` (a release before 0.2.3), the
+ * site does not serve it, or it does not unpack to a program: then the
+ * caller gets the raw build.
+ */
+async function downloadGzip(ctx: CommandContext, site: string, name: string, sums: string, longMs: number): Promise<Uint8Array | undefined> {
+  const gzName = `${name}.gz`;
+  const want = sumFor(sums, gzName);
+  if (!want) return undefined;
+  const reply = await getFromSite(ctx.runtime.fetch, `${site}/cli/${gzName}`, longMs);
+  if (reply.status === 404) return undefined;
+  if (!reply.ok) throw updateFailed(`Can't get nocal from ${site} (HTTP ${reply.status}). Try again later.`);
+  const packed = new Uint8Array(await reply.arrayBuffer());
+  if (want !== sha256Hex(packed)) {
+    throw updateFailed(`The nocal build from ${site} does not match its SHA256SUMS. Nothing was changed. Try again later.`);
+  }
+  // The .gz matched its checksum, so a failed unpack is this program's zlib,
+  // not a bad download: get the raw build, which is checked on its own.
+  const bytes = gunzipBuild(packed);
+  return bytes && isProgram(bytes) ? bytes : undefined;
+}
+
+/** The raw (not compressed) build, checked against SHA256SUMS. */
+async function downloadRaw(ctx: CommandContext, site: string, name: string, sums: string, longMs: number): Promise<Uint8Array> {
+  const reply = await getFromSite(ctx.runtime.fetch, `${site}/cli/${name}`, longMs);
+  if (reply.status === 404) throw updateFailed(`${site} has no nocal build for this computer (${name}).`);
+  if (!reply.ok) throw updateFailed(`Can't get nocal from ${site} (HTTP ${reply.status}). Try again later.`);
+  const bytes = new Uint8Array(await reply.arrayBuffer());
+  if (!isProgram(bytes)) throw updateFailed(`${site} did not send a nocal program. Nothing was changed.`);
+  const want = sumFor(sums, name);
+  if (!want) throw updateFailed(`${site} has no checksum for ${name}. Nothing was changed. Try again later.`);
+  if (want !== sha256Hex(bytes)) {
+    throw updateFailed(`The nocal build from ${site} does not match its SHA256SUMS. Nothing was changed. Try again later.`);
+  }
+  return bytes;
 }
 
 /** The registered agent companion service, or null. Never fails the update. */

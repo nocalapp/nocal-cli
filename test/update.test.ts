@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { main } from "../src/cli.js";
 import type { Host } from "../src/context.js";
@@ -11,6 +12,7 @@ import {
   isProgram,
   newer,
   dirOnPath,
+  gunzipBuild,
   npmGlobalBin,
   parseVersionOutput,
   ranFile,
@@ -73,6 +75,10 @@ function fakeHost(execPath: string, overrides: Partial<Host> = {}): Host & { run
 interface SiteFiles {
   version?: string;
   build?: Uint8Array;
+  /** The bytes at /cli/nocal-linux-x64.gz. Without it, that path is a 404. */
+  gz?: Uint8Array;
+  /** A status for /cli/nocal-linux-x64.gz other than 200 or 404. */
+  gzStatus?: number;
   sums?: string;
 }
 
@@ -80,6 +86,10 @@ function siteFetch(files: SiteFiles) {
   return mockFetch((url, init) => {
     expect(new Headers(init.headers).get("x-nocal-cli")).toBe(VERSION);
     if (url.pathname === "/cli/version") return new Response(`${files.version ?? NEXT}\n`);
+    if (url.pathname === "/cli/nocal-linux-x64.gz") {
+      if (files.gzStatus) return new Response("busy", { status: files.gzStatus });
+      return files.gz ? new Response(files.gz) : new Response("no", { status: 404 });
+    }
     if (url.pathname === "/cli/nocal-linux-x64") return files.build ? new Response(files.build) : new Response("no", { status: 404 });
     if (url.pathname === "/cli/SHA256SUMS") return files.sums !== undefined ? new Response(files.sums) : new Response("no", { status: 404 });
     return new Response("Not found", { status: 404 });
@@ -97,6 +107,9 @@ function binarySetup(files: SiteFiles, hostOverrides: Partial<Host> = {}) {
 }
 
 const goodSums = (build: Uint8Array) => `${sha256Hex(build)}  nocal-linux-x64\n${"0".repeat(64)}  nocal-macos-arm64\n`;
+/** SHA256SUMS of a release from 0.2.3 on: the raw build and its .gz. */
+const gzSums = (build: Uint8Array, gz: Uint8Array) => `${goodSums(build)}${sha256Hex(gz)}  nocal-linux-x64.gz\n`;
+const paths = (t: { fetch: { mock: { calls: unknown[][] } } }) => t.fetch.mock.calls.map((call) => new URL(String(call[0])).pathname);
 
 describe("nocal update helpers", () => {
   it("names the build for each computer", () => {
@@ -441,6 +454,73 @@ describe("nocal update (binary)", () => {
     }) as unknown as typeof fetch;
     expect(await main(["update", "--json"], t.runtime, { modules: [updateCommand] })).toBe(5);
     expect(JSON.parse(t.stderr.text).error.code).toBe("network_error");
+  });
+});
+
+describe("nocal update (gzip builds)", () => {
+  it("reads a gzip file and refuses bytes that are not gzip", () => {
+    const build = program(NEXT);
+    expect(gunzipBuild(gzipSync(build))).toEqual(build);
+    expect(gunzipBuild(build)).toBeUndefined();
+  });
+
+  it("downloads the .gz, checks it, unpacks it and puts it in place", async () => {
+    const build = program(NEXT);
+    const gz = gzipSync(build, { level: 9 });
+    const t = binarySetup({ build, gz, sums: gzSums(build, gz) });
+    expect(await main(["update", "--json"], t.runtime, { modules: [updateCommand] })).toBe(0);
+    expect(JSON.parse(t.stdout.text)).toEqual({ version: NEXT, was: VERSION, updated: true, method: "binary" });
+    expect(readFileSync(t.exe)).toEqual(Buffer.from(build));
+    expect(t.host.runs).toEqual([[`${t.exe}.new`, "--version"]]);
+    expect(paths(t)).toEqual(["/cli/version", "/cli/SHA256SUMS", "/cli/nocal-linux-x64.gz"]);
+  });
+
+  it("gets the raw build when SHA256SUMS lists no .gz (a release before 0.2.3)", async () => {
+    const build = program(NEXT);
+    const t = binarySetup({ build, gz: gzipSync(build), sums: goodSums(build) });
+    expect(await main(["update", "--json"], t.runtime, { modules: [updateCommand] })).toBe(0);
+    expect(readFileSync(t.exe)).toEqual(Buffer.from(build));
+    expect(paths(t)).toEqual(["/cli/version", "/cli/SHA256SUMS", "/cli/nocal-linux-x64"]);
+  });
+
+  it("gets the raw build when the site has no .gz to serve", async () => {
+    const build = program(NEXT);
+    const gz = gzipSync(build);
+    const t = binarySetup({ build, sums: gzSums(build, gz) });
+    expect(await main(["update", "--json"], t.runtime, { modules: [updateCommand] })).toBe(0);
+    expect(readFileSync(t.exe)).toEqual(Buffer.from(build));
+    expect(paths(t)).toEqual(["/cli/version", "/cli/SHA256SUMS", "/cli/nocal-linux-x64.gz", "/cli/nocal-linux-x64"]);
+  });
+
+  it("changes nothing when the .gz does not match its checksum", async () => {
+    const build = program(NEXT);
+    const gz = gzipSync(build);
+    const t = binarySetup({ build, gz, sums: gzSums(build, gzipSync(program("other"))) });
+    expect(await main(["update", "--json"], t.runtime, { modules: [updateCommand] })).toBe(1);
+    expect(JSON.parse(t.stderr.text).error.message).toMatch(/does not match its SHA256SUMS/);
+    expect(readFileSync(t.exe)).toEqual(Buffer.from(program(VERSION)));
+    expect(t.host.runs).toEqual([]);
+  });
+
+  it("gets the checked raw build when the .gz matches but does not unpack to a program", async () => {
+    const build = program(NEXT);
+    const notGzip = new TextEncoder().encode("<!doctype html>".padEnd(5000));
+    const page = gzipSync(new TextEncoder().encode("<!doctype html>".padEnd(5000)));
+    for (const gz of [notGzip, page]) {
+      const t = binarySetup({ build, gz, sums: gzSums(build, gz) });
+      expect(await main(["update", "--json"], t.runtime, { modules: [updateCommand] })).toBe(0);
+      expect(readFileSync(t.exe)).toEqual(Buffer.from(build));
+      expect(paths(t)).toEqual(["/cli/version", "/cli/SHA256SUMS", "/cli/nocal-linux-x64.gz", "/cli/nocal-linux-x64"]);
+    }
+  });
+
+  it("fails on a .gz server error and does not fall back", async () => {
+    const build = program(NEXT);
+    const gz = gzipSync(build);
+    const t = binarySetup({ build, gz, gzStatus: 503, sums: gzSums(build, gz) });
+    expect(await main(["update", "--json"], t.runtime, { modules: [updateCommand] })).toBe(1);
+    expect(JSON.parse(t.stderr.text).error.message).toMatch(/HTTP 503/);
+    expect(readFileSync(t.exe)).toEqual(Buffer.from(program(VERSION)));
   });
 });
 

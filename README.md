@@ -160,8 +160,9 @@ nocal update
 ```
 
 - A nocal from the install script gets the newest build from
-  `https://nocal.app/cli/`. It checks the build against the release's
-  `SHA256SUMS`, writes it next to itself as `nocal.new`, runs
+  `https://nocal.app/cli/`. It downloads the gzip-compressed build
+  (`<build>.gz`) when the release has one, else the raw build. It checks
+  the download against the release's `SHA256SUMS`, writes it next to itself as `nocal.new`, runs
   `nocal.new --version`, and only then puts it in place. Nothing changes
   when a step fails. It refuses a `nocal` that is a symlink or that it can't
   write. It uses a download only from https on `nocal.app`, `github.com`,
