@@ -918,6 +918,64 @@ mod tests {
     }
 
     #[test]
+    fn redirect_to_a_file_url_is_a_network_error() {
+        let seen: Seen = Arc::default();
+        let base = serve(seen.clone(), |_| (302, "file:///etc/passwd".into()));
+        let err = client(&base)
+            .request(&ApiRequest::new("GET", "/start/"))
+            .err()
+            .unwrap();
+        assert_eq!(err.code, "network_error");
+        assert!(
+            err.message
+                .ends_with("fetch failed (URL scheme must be a HTTP(S) scheme)"),
+            "{}",
+            err.message
+        );
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn redirect_without_location_is_returned() {
+        let seen: Seen = Arc::default();
+        // An empty location in serve() means a plain answer with that status.
+        let base = serve(seen.clone(), |_| (302, String::new()));
+        let err = client(&base)
+            .request_json(&ApiRequest::new("GET", "/start/"), false)
+            .err()
+            .unwrap();
+        assert_eq!(err.code, "api_error");
+        assert!(err.message.starts_with("HTTP 302"), "{}", err.message);
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn the_timeout_covers_every_hop() {
+        let seen: Seen = Arc::default();
+        let base = serve(seen.clone(), |path| {
+            std::thread::sleep(Duration::from_millis(250));
+            if path == "/start/" {
+                (302, "/next/".into())
+            } else {
+                (200, String::new())
+            }
+        });
+        let mut api = client(&base);
+        // Each hop alone is under the timeout; both together are over it.
+        api.timeout_ms = 400;
+        let err = api
+            .request(&ApiRequest::new("GET", "/start/"))
+            .err()
+            .unwrap();
+        assert_eq!(err.code, "network_error");
+        assert!(
+            err.message.starts_with("Timed out waiting for "),
+            "{}",
+            err.message
+        );
+    }
+
+    #[test]
     fn too_many_redirects_is_a_network_error() {
         let seen: Seen = Arc::default();
         let base = serve(seen.clone(), |_| (302, "/again/".into()));
