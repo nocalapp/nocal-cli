@@ -533,7 +533,8 @@ describe("nocal ask", () => {
         ["codex", "codex", true, false, false],
         ["gemini_cli", "gemini", false, null, false],
       ]);
-      expect(out.items[0].models).toEqual(["sonnet", "opus", "haiku"]);
+      expect(out.items[0].models).toEqual(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"]);
+      expect(out.items[2].models).toEqual(["pro", "flash", "flash-lite"]);
       expect(out.items[1].problems[0].fix).toBe(HARNESSES.codex.loginFix);
     });
 
@@ -541,7 +542,7 @@ describe("nocal ask", () => {
       const r = run(["agent", "engines"], () => new Response(null), { tty: true, env: { NOCAL_AGENT_RUN: "1" } });
       expect(await r.code).toBe(0);
       expect(r.stdout.text).toContain("claude  Claude Code  ready, v1.0");
-      expect(r.stdout.text).toContain("models: sonnet, opus, haiku");
+      expect(r.stdout.text).toContain("models: claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5, claude-fable-5-2");
     });
   });
 

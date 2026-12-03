@@ -1,7 +1,8 @@
 /**
- * The harness golden file: per CLI, the flags, the env, the run files and
- * the stream parser cases. The nocal desktop app's Rust port tests against
- * a copy of the same file, so the two can't drift silently.
+ * The harness golden file: per CLI, the models it offers, the flags, the
+ * env, the run files and the stream parser cases. The nocal desktop app's
+ * Rust port and its model picker test against a copy of the same file, so
+ * the two can't drift silently.
  *
  * By default the test compares src/agent with the file. After a deliberate
  * change in src/agent, run
@@ -17,7 +18,7 @@ import { parseLoggedIn, parseVersion } from "../src/agent/detect.js";
 import { geminiSettings, writeGeminiFiles } from "../src/agent/gemini.js";
 import { HARNESSES } from "../src/agent/harness.js";
 import { childEnv, safeRunId } from "../src/agent/runner.js";
-import { HARNESS_IDS, HARNESS_NAMES, HARNESS_PROGRAMS, errorCode, type HarnessId, type StartRequest } from "../src/agent/types.js";
+import { HARNESS_IDS, HARNESS_MODELS, HARNESS_NAMES, HARNESS_PROGRAMS, MODEL_RE, errorCode, type HarnessId, type StartRequest } from "../src/agent/types.js";
 
 const GOLDEN = new URL("./fixtures/local-agent/harness-golden.json", import.meta.url);
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/local-agent/${name}`, import.meta.url), "utf8");
@@ -127,6 +128,7 @@ async function build() {
       name: HARNESS_NAMES[id],
       installFix: spec.installFix,
       loginFix: spec.loginFix,
+      models: HARNESS_MODELS[id],
       args: spec.args(req, DIR),
       argsWithModel: spec.args({ ...req, model: " some-model " }, DIR),
       env: spec.env(req, DIR),
@@ -163,6 +165,14 @@ async function build() {
 }
 
 describe("harness golden file", () => {
+  it("offers only model names a run accepts, each once", () => {
+    for (const id of HARNESS_IDS) {
+      const ids = HARNESS_MODELS[id].map((m) => m.id);
+      for (const model of ids) expect(model).toMatch(MODEL_RE);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+
   it("matches what src/agent does", async () => {
     const built = JSON.parse(JSON.stringify(await build()));
     if (process.env.UPDATE_GOLDEN === "1") writeFileSync(GOLDEN, JSON.stringify(built, null, 2) + "\n");

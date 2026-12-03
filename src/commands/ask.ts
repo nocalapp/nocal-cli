@@ -20,7 +20,7 @@ import {
 } from "../agent/ask.js";
 import { HARNESSES } from "../agent/harness.js";
 import { stopLeftoverRuns } from "../agent/runner.js";
-import { HARNESS_IDS, MODEL_ALIASES, type HarnessId } from "../agent/types.js";
+import { HARNESS_IDS, HARNESS_MODELS, type HarnessId } from "../agent/types.js";
 import { configDir, type Env } from "../config.js";
 import { agentRuntime, type CommandContext } from "../context.js";
 import { CliError, ExitCode, SilentExit, sanitizeBody, stripControl, usageError } from "../errors.js";
@@ -156,7 +156,7 @@ export async function listEngines(ctx: CommandContext, flags: { engine?: string 
     ready: isReady(h),
     path: h.path,
     version: h.version,
-    models: [...MODEL_ALIASES[h.id]],
+    models: HARNESS_MODELS[h.id].map((m) => m.id),
     problems: h.problems.map((p) => ({ text: p.text, fix: p.fix })),
   }));
   ctx.output().result<AgentEnginesOutput>({ items, next: null }, (out) =>
