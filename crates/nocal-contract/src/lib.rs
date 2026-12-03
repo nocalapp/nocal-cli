@@ -50,3 +50,60 @@ pub fn nocal_bin() -> Option<Vec<String>> {
 pub fn recording() -> bool {
     std::env::var("RECORD").is_ok_and(|v| v == "1")
 }
+
+/// Cases and help-walk commands the binary under test does not have yet,
+/// from `pending.json`. Empty for the TypeScript build, which is the
+/// reference and must pass everything.
+#[derive(Debug, Default)]
+pub struct Pending {
+    /// Case ids, or a file prefix such as `notes/`.
+    pub cases: Vec<String>,
+    /// Command paths without `nocal`, such as `notes list`.
+    pub help: Vec<String>,
+}
+
+impl Pending {
+    /// The entry that covers this case id, if any.
+    pub fn case_entry(&self, id: &str) -> Option<&str> {
+        self.cases
+            .iter()
+            .find(|e| {
+                if e.ends_with('/') {
+                    id.starts_with(e.as_str())
+                } else {
+                    id == e.as_str()
+                }
+            })
+            .map(String::as_str)
+    }
+}
+
+/// True for the TypeScript build: `node <script>`.
+pub fn is_typescript_build(bin: &[String]) -> bool {
+    bin.first()
+        .and_then(|p| std::path::Path::new(p).file_name())
+        .is_some_and(|n| n == "node" || n == "node.exe")
+}
+
+/// The pending list for `bin`.
+pub fn pending(bin: &[String]) -> Pending {
+    if is_typescript_build(bin) {
+        return Pending::default();
+    }
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pending.json");
+    let doc: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("pending.json"))
+            .expect("pending.json is JSON");
+    let list = |key: &str| -> Vec<String> {
+        doc[key]
+            .as_array()
+            .expect("pending.json list")
+            .iter()
+            .map(|v| v.as_str().expect("pending.json string").to_string())
+            .collect()
+    };
+    Pending {
+        cases: list("cases"),
+        help: list("help"),
+    }
+}
