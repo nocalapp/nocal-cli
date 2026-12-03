@@ -1,0 +1,2741 @@
+{
+  "cases": [
+    {
+      "name": "list",
+      "argv": [
+        "events",
+        "list",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/schedule/",
+          "status": 200,
+          "json": {
+            "count": 2,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "ev1_20250312T140000Z",
+                "title": "Standup",
+                "description": "Daily sync\nLine two",
+                "start_time": "2025-03-12T14:00:00Z",
+                "end_time": "2025-03-12T14:15:00Z",
+                "start_time_zone": "America/New_York",
+                "end_time_zone": "America/New_York",
+                "is_all_day": false,
+                "status": "CONFIRMED",
+                "location": "Room 1",
+                "conferencing_details": {
+                  "platform": "google_meet",
+                  "remote_conference_id": "abc",
+                  "join_url": "https://meet.example/abc",
+                  "pin": null,
+                  "password": null
+                },
+                "organizer": "ada@example.com",
+                "calendar": "cal1",
+                "series": "ev1",
+                "recurrence_id": "20250312T140000Z",
+                "attendees": [
+                  {
+                    "id": "at1",
+                    "email": "ada@example.com",
+                    "name": "Ada",
+                    "rsvp_status": "ACCEPTED",
+                    "is_organizer": true,
+                    "is_self": true,
+                    "is_optional": false,
+                    "is_resource": false,
+                    "email_domain": "example.com",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  },
+                  {
+                    "id": "at2",
+                    "email": "bob@other.example",
+                    "name": null,
+                    "rsvp_status": "NEEDS_ACTION",
+                    "is_organizer": false,
+                    "is_self": false,
+                    "is_resource": false,
+                    "email_domain": "other.example",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  }
+                ],
+                "attachments": [],
+                "labels": [],
+                "notability": {},
+                "sender_trust": null,
+                "mute_level": "NONE",
+                "recurrence": [],
+                "series_recurrence": [],
+                "recurrence_frequency": null,
+                "remote_id": "r1",
+                "uid": "u1",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              },
+              {
+                "id": "ev2",
+                "title": null,
+                "start_time": "2025-03-12",
+                "end_time": "2025-03-13",
+                "is_all_day": true,
+                "status": "TENTATIVE",
+                "calendar": "cal1",
+                "uid": "u2",
+                "remote_id": "r2",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "ev1_20250312T140000Z",
+              "uid": "u1",
+              "title": "Standup",
+              "start_time": "2025-03-12T14:00:00Z",
+              "end_time": "2025-03-12T14:15:00Z",
+              "start_time_zone": "America/New_York",
+              "end_time_zone": "America/New_York",
+              "is_all_day": false,
+              "status": "CONFIRMED",
+              "location": "Room 1",
+              "join_url": "https://meet.example/abc",
+              "organizer": "ada@example.com",
+              "calendar_id": "cal1",
+              "series_id": "ev1",
+              "recurrence_id": "20250312T140000Z",
+              "attendees": [
+                {
+                  "email": "ada@example.com",
+                  "name": "Ada",
+                  "rsvp_status": "ACCEPTED",
+                  "is_organizer": true,
+                  "is_self": true,
+                  "is_optional": false
+                },
+                {
+                  "email": "bob@other.example",
+                  "name": null,
+                  "rsvp_status": "NEEDS_ACTION",
+                  "is_organizer": false,
+                  "is_self": false,
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "id": "ev2",
+              "uid": "u2",
+              "title": null,
+              "start_time": "2025-03-12",
+              "end_time": "2025-03-13",
+              "start_time_zone": null,
+              "end_time_zone": null,
+              "is_all_day": true,
+              "status": "TENTATIVE",
+              "location": null,
+              "join_url": null,
+              "organizer": null,
+              "calendar_id": "cal1",
+              "series_id": null,
+              "recurrence_id": null,
+              "attendees": []
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/schedule/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text",
+      "argv": [
+        "events",
+        "list",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/schedule/",
+          "status": 200,
+          "json": {
+            "count": 2,
+            "next": "http://api.example/calendars/primary/schedule/?page=2&per_page=1",
+            "previous": null,
+            "results": [
+              {
+                "id": "ev1_20250312T140000Z",
+                "title": "Standup",
+                "description": "Daily sync\nLine two",
+                "start_time": "2025-03-12T14:00:00Z",
+                "end_time": "2025-03-12T14:15:00Z",
+                "start_time_zone": "America/New_York",
+                "end_time_zone": "America/New_York",
+                "is_all_day": false,
+                "status": "CONFIRMED",
+                "location": "Room 1",
+                "conferencing_details": {
+                  "platform": "google_meet",
+                  "remote_conference_id": "abc",
+                  "join_url": "https://meet.example/abc",
+                  "pin": null,
+                  "password": null
+                },
+                "organizer": "ada@example.com",
+                "calendar": "cal1",
+                "series": "ev1",
+                "recurrence_id": "20250312T140000Z",
+                "attendees": [
+                  {
+                    "id": "at1",
+                    "email": "ada@example.com",
+                    "name": "Ada",
+                    "rsvp_status": "ACCEPTED",
+                    "is_organizer": true,
+                    "is_self": true,
+                    "is_optional": false,
+                    "is_resource": false,
+                    "email_domain": "example.com",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  },
+                  {
+                    "id": "at2",
+                    "email": "bob@other.example",
+                    "name": null,
+                    "rsvp_status": "NEEDS_ACTION",
+                    "is_organizer": false,
+                    "is_self": false,
+                    "is_resource": false,
+                    "email_domain": "other.example",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  }
+                ],
+                "attachments": [],
+                "labels": [],
+                "notability": {},
+                "sender_trust": null,
+                "mute_level": "NONE",
+                "recurrence": [],
+                "series_recurrence": [],
+                "recurrence_frequency": null,
+                "remote_id": "r1",
+                "uid": "u1",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              },
+              {
+                "id": "ev2",
+                "title": null,
+                "start_time": "2025-03-12",
+                "end_time": "2025-03-13",
+                "is_all_day": true,
+                "status": "TENTATIVE",
+                "calendar": "cal1",
+                "uid": "u2",
+                "remote_id": "r2",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "2025-03-12 14:00  Standup  ev1_20250312T140000Z\n2025-03-12 (all day)  (no title)  ev2\nMore: --cursor eyJ2IjoxLCJwYWdlIjoyLCJwZXJfcGFnZSI6bnVsbH0\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/schedule/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text empty",
+      "argv": [
+        "events",
+        "list",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/schedule/",
+          "status": 200,
+          "json": {
+            "count": 0,
+            "next": null,
+            "previous": null,
+            "results": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "No events on your primary calendar.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/schedule/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list datetimes include cancelled",
+      "argv": [
+        "events",
+        "list",
+        "--from",
+        "2025-03-12T09:00:00-04:00",
+        "--to",
+        "2025-03-12T17:30",
+        "--include-cancelled"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/schedule/",
+          "status": 200,
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "ev1_20250312T140000Z",
+                "title": "Standup",
+                "description": "Daily sync\nLine two",
+                "start_time": "2025-03-12T14:00:00Z",
+                "end_time": "2025-03-12T14:15:00Z",
+                "start_time_zone": "America/New_York",
+                "end_time_zone": "America/New_York",
+                "is_all_day": false,
+                "status": "CONFIRMED",
+                "location": "Room 1",
+                "conferencing_details": {
+                  "platform": "google_meet",
+                  "remote_conference_id": "abc",
+                  "join_url": "https://meet.example/abc",
+                  "pin": null,
+                  "password": null
+                },
+                "organizer": "ada@example.com",
+                "calendar": "cal1",
+                "series": "ev1",
+                "recurrence_id": "20250312T140000Z",
+                "attendees": [
+                  {
+                    "id": "at1",
+                    "email": "ada@example.com",
+                    "name": "Ada",
+                    "rsvp_status": "ACCEPTED",
+                    "is_organizer": true,
+                    "is_self": true,
+                    "is_optional": false,
+                    "is_resource": false,
+                    "email_domain": "example.com",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  },
+                  {
+                    "id": "at2",
+                    "email": "bob@other.example",
+                    "name": null,
+                    "rsvp_status": "NEEDS_ACTION",
+                    "is_organizer": false,
+                    "is_self": false,
+                    "is_resource": false,
+                    "email_domain": "other.example",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  }
+                ],
+                "attachments": [],
+                "labels": [],
+                "notability": {},
+                "sender_trust": null,
+                "mute_level": "NONE",
+                "recurrence": [],
+                "series_recurrence": [],
+                "recurrence_frequency": null,
+                "remote_id": "r1",
+                "uid": "u1",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "ev1_20250312T140000Z",
+              "uid": "u1",
+              "title": "Standup",
+              "start_time": "2025-03-12T14:00:00Z",
+              "end_time": "2025-03-12T14:15:00Z",
+              "start_time_zone": "America/New_York",
+              "end_time_zone": "America/New_York",
+              "is_all_day": false,
+              "status": "CONFIRMED",
+              "location": "Room 1",
+              "join_url": "https://meet.example/abc",
+              "organizer": "ada@example.com",
+              "calendar_id": "cal1",
+              "series_id": "ev1",
+              "recurrence_id": "20250312T140000Z",
+              "attendees": [
+                {
+                  "email": "ada@example.com",
+                  "name": "Ada",
+                  "rsvp_status": "ACCEPTED",
+                  "is_organizer": true,
+                  "is_self": true,
+                  "is_optional": false
+                },
+                {
+                  "email": "bob@other.example",
+                  "name": null,
+                  "rsvp_status": "NEEDS_ACTION",
+                  "is_organizer": false,
+                  "is_self": false,
+                  "is_optional": false
+                }
+              ]
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/schedule/",
+            "query": {
+              "after": "2025-03-12T13:00:00.000Z",
+              "before": "2025-03-12T17:30:00.000Z",
+              "include_cancelled": "true"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list limit has next page",
+      "argv": [
+        "events",
+        "list",
+        "--limit",
+        "1",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/schedule/",
+          "status": 200,
+          "json": {
+            "count": 1,
+            "next": "http://api.example/calendars/primary/schedule/?page=2&per_page=1",
+            "previous": null,
+            "results": [
+              {
+                "id": "ev1_20250312T140000Z",
+                "title": "Standup",
+                "description": "Daily sync\nLine two",
+                "start_time": "2025-03-12T14:00:00Z",
+                "end_time": "2025-03-12T14:15:00Z",
+                "start_time_zone": "America/New_York",
+                "end_time_zone": "America/New_York",
+                "is_all_day": false,
+                "status": "CONFIRMED",
+                "location": "Room 1",
+                "conferencing_details": {
+                  "platform": "google_meet",
+                  "remote_conference_id": "abc",
+                  "join_url": "https://meet.example/abc",
+                  "pin": null,
+                  "password": null
+                },
+                "organizer": "ada@example.com",
+                "calendar": "cal1",
+                "series": "ev1",
+                "recurrence_id": "20250312T140000Z",
+                "attendees": [
+                  {
+                    "id": "at1",
+                    "email": "ada@example.com",
+                    "name": "Ada",
+                    "rsvp_status": "ACCEPTED",
+                    "is_organizer": true,
+                    "is_self": true,
+                    "is_optional": false,
+                    "is_resource": false,
+                    "email_domain": "example.com",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  },
+                  {
+                    "id": "at2",
+                    "email": "bob@other.example",
+                    "name": null,
+                    "rsvp_status": "NEEDS_ACTION",
+                    "is_organizer": false,
+                    "is_self": false,
+                    "is_resource": false,
+                    "email_domain": "other.example",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  }
+                ],
+                "attachments": [],
+                "labels": [],
+                "notability": {},
+                "sender_trust": null,
+                "mute_level": "NONE",
+                "recurrence": [],
+                "series_recurrence": [],
+                "recurrence_frequency": null,
+                "remote_id": "r1",
+                "uid": "u1",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "ev1_20250312T140000Z",
+              "uid": "u1",
+              "title": "Standup",
+              "start_time": "2025-03-12T14:00:00Z",
+              "end_time": "2025-03-12T14:15:00Z",
+              "start_time_zone": "America/New_York",
+              "end_time_zone": "America/New_York",
+              "is_all_day": false,
+              "status": "CONFIRMED",
+              "location": "Room 1",
+              "join_url": "https://meet.example/abc",
+              "organizer": "ada@example.com",
+              "calendar_id": "cal1",
+              "series_id": "ev1",
+              "recurrence_id": "20250312T140000Z",
+              "attendees": [
+                {
+                  "email": "ada@example.com",
+                  "name": "Ada",
+                  "rsvp_status": "ACCEPTED",
+                  "is_organizer": true,
+                  "is_self": true,
+                  "is_optional": false
+                },
+                {
+                  "email": "bob@other.example",
+                  "name": null,
+                  "rsvp_status": "NEEDS_ACTION",
+                  "is_organizer": false,
+                  "is_self": false,
+                  "is_optional": false
+                }
+              ]
+            }
+          ],
+          "next": "eyJ2IjoxLCJwYWdlIjoyLCJwZXJfcGFnZSI6MX0"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/schedule/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z",
+              "per_page": "1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list cursor gets page 2",
+      "argv": [
+        "events",
+        "list",
+        "--cursor",
+        "eyJ2IjoxLCJwYWdlIjoyLCJwZXJfcGFnZSI6MX0",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/schedule/",
+          "query": {
+            "after": "2025-03-12T00:00:00.000Z",
+            "before": "2025-03-13T00:00:00.000Z",
+            "per_page": "1",
+            "page": "2"
+          },
+          "status": 200,
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "ev2",
+                "title": null,
+                "start_time": "2025-03-12",
+                "end_time": "2025-03-13",
+                "is_all_day": true,
+                "status": "TENTATIVE",
+                "calendar": "cal1",
+                "uid": "u2",
+                "remote_id": "r2",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "ev2",
+              "uid": "u2",
+              "title": null,
+              "start_time": "2025-03-12",
+              "end_time": "2025-03-13",
+              "start_time_zone": null,
+              "end_time_zone": null,
+              "is_all_day": true,
+              "status": "TENTATIVE",
+              "location": null,
+              "join_url": null,
+              "organizer": null,
+              "calendar_id": "cal1",
+              "series_id": null,
+              "recurrence_id": null,
+              "attendees": []
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/schedule/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z",
+              "per_page": "1",
+              "page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list cursor with other limit is usage",
+      "argv": [
+        "events",
+        "list",
+        "--cursor",
+        "eyJ2IjoxLCJwYWdlIjoyLCJwZXJfcGFnZSI6MX0",
+        "--limit",
+        "5",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--limit must match the page size of the list the cursor came from. Leave out --limit to keep it."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list bad cursor is usage",
+      "argv": [
+        "events",
+        "list",
+        "--cursor",
+        "not!a!cursor",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--cursor must be the `next` value from an earlier page of the same list."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list no from is usage",
+      "argv": [
+        "events",
+        "list",
+        "--to",
+        "2025-03-12"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--from is required."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list no to is usage",
+      "argv": [
+        "events",
+        "list",
+        "--from",
+        "2025-03-12"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--to is required."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list to before from is usage",
+      "argv": [
+        "events",
+        "list",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-11"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--to must be after --from."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list bad from is usage",
+      "argv": [
+        "events",
+        "list",
+        "--from",
+        "yesterday",
+        "--to",
+        "2025-03-12"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--from must be a date (YYYY-MM-DD) or an ISO 8601 date and time, not \"yesterday\"."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list unreal date is usage",
+      "argv": [
+        "events",
+        "list",
+        "--from",
+        "2025-02-30",
+        "--to",
+        "2025-03-12"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--from \"2025-02-30\" is not a real date."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list view and no-expand is usage",
+      "argv": [
+        "events",
+        "list",
+        "--view",
+        "notable",
+        "--no-expand",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Pass --view or --no-expand, not both."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list recurring with range is usage",
+      "argv": [
+        "events",
+        "list",
+        "--view",
+        "recurring",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--view recurring takes no --from or --to: it lists the recurring events you have now."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list unknown view is usage",
+      "argv": [
+        "events",
+        "list",
+        "--view",
+        "bogus",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Option '--view <name>' argument 'bogus' is invalid. Allowed choices are one-on-ones, recurring, internal, external, notable, unanswered."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list no-expand",
+      "argv": [
+        "events",
+        "list",
+        "--no-expand",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/events/",
+          "status": 200,
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "ev1_20250312T140000Z",
+                "title": "Standup",
+                "description": "Daily sync\nLine two",
+                "start_time": "2025-03-12T14:00:00Z",
+                "end_time": "2025-03-12T14:15:00Z",
+                "start_time_zone": "America/New_York",
+                "end_time_zone": "America/New_York",
+                "is_all_day": false,
+                "status": "CONFIRMED",
+                "location": "Room 1",
+                "conferencing_details": {
+                  "platform": "google_meet",
+                  "remote_conference_id": "abc",
+                  "join_url": "https://meet.example/abc",
+                  "pin": null,
+                  "password": null
+                },
+                "organizer": "ada@example.com",
+                "calendar": "cal1",
+                "series": "ev1",
+                "recurrence_id": "20250312T140000Z",
+                "attendees": [
+                  {
+                    "id": "at1",
+                    "email": "ada@example.com",
+                    "name": "Ada",
+                    "rsvp_status": "ACCEPTED",
+                    "is_organizer": true,
+                    "is_self": true,
+                    "is_optional": false,
+                    "is_resource": false,
+                    "email_domain": "example.com",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  },
+                  {
+                    "id": "at2",
+                    "email": "bob@other.example",
+                    "name": null,
+                    "rsvp_status": "NEEDS_ACTION",
+                    "is_organizer": false,
+                    "is_self": false,
+                    "is_resource": false,
+                    "email_domain": "other.example",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  }
+                ],
+                "attachments": [],
+                "labels": [],
+                "notability": {},
+                "sender_trust": null,
+                "mute_level": "NONE",
+                "recurrence": [],
+                "series_recurrence": [],
+                "recurrence_frequency": null,
+                "remote_id": "r1",
+                "uid": "u1",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "ev1_20250312T140000Z",
+              "uid": "u1",
+              "title": "Standup",
+              "start_time": "2025-03-12T14:00:00Z",
+              "end_time": "2025-03-12T14:15:00Z",
+              "start_time_zone": "America/New_York",
+              "end_time_zone": "America/New_York",
+              "is_all_day": false,
+              "status": "CONFIRMED",
+              "location": "Room 1",
+              "join_url": "https://meet.example/abc",
+              "organizer": "ada@example.com",
+              "calendar_id": "cal1",
+              "series_id": "ev1",
+              "recurrence_id": "20250312T140000Z",
+              "attendees": [
+                {
+                  "email": "ada@example.com",
+                  "name": "Ada",
+                  "rsvp_status": "ACCEPTED",
+                  "is_organizer": true,
+                  "is_self": true,
+                  "is_optional": false
+                },
+                {
+                  "email": "bob@other.example",
+                  "name": null,
+                  "rsvp_status": "NEEDS_ACTION",
+                  "is_organizer": false,
+                  "is_self": false,
+                  "is_optional": false
+                }
+              ]
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/events/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list view one-on-ones",
+      "argv": [
+        "events",
+        "list",
+        "--view",
+        "one-on-ones",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/one-on-ones/",
+          "status": 200,
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "event": {
+                  "id": "ev1_20250312T140000Z",
+                  "title": "Standup",
+                  "description": "Daily sync\nLine two",
+                  "start_time": "2025-03-12T14:00:00Z",
+                  "end_time": "2025-03-12T14:15:00Z",
+                  "start_time_zone": "America/New_York",
+                  "end_time_zone": "America/New_York",
+                  "is_all_day": false,
+                  "status": "CONFIRMED",
+                  "location": "Room 1",
+                  "conferencing_details": {
+                    "platform": "google_meet",
+                    "remote_conference_id": "abc",
+                    "join_url": "https://meet.example/abc",
+                    "pin": null,
+                    "password": null
+                  },
+                  "organizer": "ada@example.com",
+                  "calendar": "cal1",
+                  "series": "ev1",
+                  "recurrence_id": "20250312T140000Z",
+                  "attendees": [
+                    {
+                      "id": "at1",
+                      "email": "ada@example.com",
+                      "name": "Ada",
+                      "rsvp_status": "ACCEPTED",
+                      "is_organizer": true,
+                      "is_self": true,
+                      "is_optional": false,
+                      "is_resource": false,
+                      "email_domain": "example.com",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    },
+                    {
+                      "id": "at2",
+                      "email": "bob@other.example",
+                      "name": null,
+                      "rsvp_status": "NEEDS_ACTION",
+                      "is_organizer": false,
+                      "is_self": false,
+                      "is_resource": false,
+                      "email_domain": "other.example",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    }
+                  ],
+                  "attachments": [],
+                  "labels": [],
+                  "notability": {},
+                  "sender_trust": null,
+                  "mute_level": "NONE",
+                  "recurrence": [],
+                  "series_recurrence": [],
+                  "recurrence_frequency": null,
+                  "remote_id": "r1",
+                  "uid": "u1",
+                  "created": "2025-01-01T00:00:00Z",
+                  "updated": "2025-01-01T00:00:00Z"
+                },
+                "participants": [
+                  {
+                    "id": "at2",
+                    "email": "bob@other.example",
+                    "name": null,
+                    "rsvp_status": "NEEDS_ACTION",
+                    "is_organizer": false,
+                    "is_self": false,
+                    "is_resource": false,
+                    "email_domain": "other.example",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  }
+                ],
+                "recurrence_frequency": "WEEKLY"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "ev1_20250312T140000Z",
+              "uid": "u1",
+              "title": "Standup",
+              "start_time": "2025-03-12T14:00:00Z",
+              "end_time": "2025-03-12T14:15:00Z",
+              "start_time_zone": "America/New_York",
+              "end_time_zone": "America/New_York",
+              "is_all_day": false,
+              "status": "CONFIRMED",
+              "location": "Room 1",
+              "join_url": "https://meet.example/abc",
+              "organizer": "ada@example.com",
+              "calendar_id": "cal1",
+              "series_id": "ev1",
+              "recurrence_id": "20250312T140000Z",
+              "attendees": [
+                {
+                  "email": "ada@example.com",
+                  "name": "Ada",
+                  "rsvp_status": "ACCEPTED",
+                  "is_organizer": true,
+                  "is_self": true,
+                  "is_optional": false
+                },
+                {
+                  "email": "bob@other.example",
+                  "name": null,
+                  "rsvp_status": "NEEDS_ACTION",
+                  "is_organizer": false,
+                  "is_self": false,
+                  "is_optional": false
+                }
+              ],
+              "view_details": {
+                "participants": [
+                  {
+                    "email": "bob@other.example",
+                    "name": null,
+                    "rsvp_status": "NEEDS_ACTION",
+                    "is_organizer": false,
+                    "is_self": false,
+                    "is_optional": false
+                  }
+                ],
+                "recurrence_frequency": "WEEKLY"
+              }
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/one-on-ones/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list view notable",
+      "argv": [
+        "events",
+        "list",
+        "--view",
+        "notable",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/notable/",
+          "status": 200,
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "event": {
+                  "id": "ev1_20250312T140000Z",
+                  "title": "Standup",
+                  "description": "Daily sync\nLine two",
+                  "start_time": "2025-03-12T14:00:00Z",
+                  "end_time": "2025-03-12T14:15:00Z",
+                  "start_time_zone": "America/New_York",
+                  "end_time_zone": "America/New_York",
+                  "is_all_day": false,
+                  "status": "CONFIRMED",
+                  "location": "Room 1",
+                  "conferencing_details": {
+                    "platform": "google_meet",
+                    "remote_conference_id": "abc",
+                    "join_url": "https://meet.example/abc",
+                    "pin": null,
+                    "password": null
+                  },
+                  "organizer": "ada@example.com",
+                  "calendar": "cal1",
+                  "series": "ev1",
+                  "recurrence_id": "20250312T140000Z",
+                  "attendees": [
+                    {
+                      "id": "at1",
+                      "email": "ada@example.com",
+                      "name": "Ada",
+                      "rsvp_status": "ACCEPTED",
+                      "is_organizer": true,
+                      "is_self": true,
+                      "is_optional": false,
+                      "is_resource": false,
+                      "email_domain": "example.com",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    },
+                    {
+                      "id": "at2",
+                      "email": "bob@other.example",
+                      "name": null,
+                      "rsvp_status": "NEEDS_ACTION",
+                      "is_organizer": false,
+                      "is_self": false,
+                      "is_resource": false,
+                      "email_domain": "other.example",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    }
+                  ],
+                  "attachments": [],
+                  "labels": [],
+                  "notability": {},
+                  "sender_trust": null,
+                  "mute_level": "NONE",
+                  "recurrence": [],
+                  "series_recurrence": [],
+                  "recurrence_frequency": null,
+                  "remote_id": "r1",
+                  "uid": "u1",
+                  "created": "2025-01-01T00:00:00Z",
+                  "updated": "2025-01-01T00:00:00Z"
+                },
+                "reasons": [
+                  "external",
+                  "new guests"
+                ],
+                "score": 0.8
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "ev1_20250312T140000Z",
+              "uid": "u1",
+              "title": "Standup",
+              "start_time": "2025-03-12T14:00:00Z",
+              "end_time": "2025-03-12T14:15:00Z",
+              "start_time_zone": "America/New_York",
+              "end_time_zone": "America/New_York",
+              "is_all_day": false,
+              "status": "CONFIRMED",
+              "location": "Room 1",
+              "join_url": "https://meet.example/abc",
+              "organizer": "ada@example.com",
+              "calendar_id": "cal1",
+              "series_id": "ev1",
+              "recurrence_id": "20250312T140000Z",
+              "attendees": [
+                {
+                  "email": "ada@example.com",
+                  "name": "Ada",
+                  "rsvp_status": "ACCEPTED",
+                  "is_organizer": true,
+                  "is_self": true,
+                  "is_optional": false
+                },
+                {
+                  "email": "bob@other.example",
+                  "name": null,
+                  "rsvp_status": "NEEDS_ACTION",
+                  "is_organizer": false,
+                  "is_self": false,
+                  "is_optional": false
+                }
+              ],
+              "view_details": {
+                "reasons": [
+                  "external",
+                  "new guests"
+                ],
+                "score": 0.8
+              }
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/notable/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list view notable text",
+      "argv": [
+        "events",
+        "list",
+        "--view",
+        "notable",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/notable/",
+          "status": 200,
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "event": {
+                  "id": "ev1_20250312T140000Z",
+                  "title": "Standup",
+                  "description": "Daily sync\nLine two",
+                  "start_time": "2025-03-12T14:00:00Z",
+                  "end_time": "2025-03-12T14:15:00Z",
+                  "start_time_zone": "America/New_York",
+                  "end_time_zone": "America/New_York",
+                  "is_all_day": false,
+                  "status": "CONFIRMED",
+                  "location": "Room 1",
+                  "conferencing_details": {
+                    "platform": "google_meet",
+                    "remote_conference_id": "abc",
+                    "join_url": "https://meet.example/abc",
+                    "pin": null,
+                    "password": null
+                  },
+                  "organizer": "ada@example.com",
+                  "calendar": "cal1",
+                  "series": "ev1",
+                  "recurrence_id": "20250312T140000Z",
+                  "attendees": [
+                    {
+                      "id": "at1",
+                      "email": "ada@example.com",
+                      "name": "Ada",
+                      "rsvp_status": "ACCEPTED",
+                      "is_organizer": true,
+                      "is_self": true,
+                      "is_optional": false,
+                      "is_resource": false,
+                      "email_domain": "example.com",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    },
+                    {
+                      "id": "at2",
+                      "email": "bob@other.example",
+                      "name": null,
+                      "rsvp_status": "NEEDS_ACTION",
+                      "is_organizer": false,
+                      "is_self": false,
+                      "is_resource": false,
+                      "email_domain": "other.example",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    }
+                  ],
+                  "attachments": [],
+                  "labels": [],
+                  "notability": {},
+                  "sender_trust": null,
+                  "mute_level": "NONE",
+                  "recurrence": [],
+                  "series_recurrence": [],
+                  "recurrence_frequency": null,
+                  "remote_id": "r1",
+                  "uid": "u1",
+                  "created": "2025-01-01T00:00:00Z",
+                  "updated": "2025-01-01T00:00:00Z"
+                },
+                "reasons": [
+                  "external",
+                  "new guests"
+                ],
+                "score": 0.8
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "2025-03-12 14:00  Standup  ev1_20250312T140000Z  (external, new guests)\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/notable/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list view unanswered no range",
+      "argv": [
+        "events",
+        "list",
+        "--view",
+        "unanswered",
+        "--include-cancelled"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/unresponded-rsvps/",
+          "status": 200,
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "event": {
+                  "id": "ev1_20250312T140000Z",
+                  "title": "Standup",
+                  "description": "Daily sync\nLine two",
+                  "start_time": "2025-03-12T14:00:00Z",
+                  "end_time": "2025-03-12T14:15:00Z",
+                  "start_time_zone": "America/New_York",
+                  "end_time_zone": "America/New_York",
+                  "is_all_day": false,
+                  "status": "CONFIRMED",
+                  "location": "Room 1",
+                  "conferencing_details": {
+                    "platform": "google_meet",
+                    "remote_conference_id": "abc",
+                    "join_url": "https://meet.example/abc",
+                    "pin": null,
+                    "password": null
+                  },
+                  "organizer": "ada@example.com",
+                  "calendar": "cal1",
+                  "series": "ev1",
+                  "recurrence_id": "20250312T140000Z",
+                  "attendees": [
+                    {
+                      "id": "at1",
+                      "email": "ada@example.com",
+                      "name": "Ada",
+                      "rsvp_status": "ACCEPTED",
+                      "is_organizer": true,
+                      "is_self": true,
+                      "is_optional": false,
+                      "is_resource": false,
+                      "email_domain": "example.com",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    },
+                    {
+                      "id": "at2",
+                      "email": "bob@other.example",
+                      "name": null,
+                      "rsvp_status": "NEEDS_ACTION",
+                      "is_organizer": false,
+                      "is_self": false,
+                      "is_resource": false,
+                      "email_domain": "other.example",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    }
+                  ],
+                  "attachments": [],
+                  "labels": [],
+                  "notability": {},
+                  "sender_trust": null,
+                  "mute_level": "NONE",
+                  "recurrence": [],
+                  "series_recurrence": [],
+                  "recurrence_frequency": null,
+                  "remote_id": "r1",
+                  "uid": "u1",
+                  "created": "2025-01-01T00:00:00Z",
+                  "updated": "2025-01-01T00:00:00Z"
+                },
+                "next_occurrence": "2025-03-19T14:00:00Z",
+                "conflicts": [
+                  {
+                    "id": "ev2",
+                    "title": null,
+                    "start_time": "2025-03-12",
+                    "end_time": "2025-03-13",
+                    "is_all_day": true,
+                    "status": "TENTATIVE",
+                    "calendar": "cal1",
+                    "uid": "u2",
+                    "remote_id": "r2",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "ev1_20250312T140000Z",
+              "uid": "u1",
+              "title": "Standup",
+              "start_time": "2025-03-12T14:00:00Z",
+              "end_time": "2025-03-12T14:15:00Z",
+              "start_time_zone": "America/New_York",
+              "end_time_zone": "America/New_York",
+              "is_all_day": false,
+              "status": "CONFIRMED",
+              "location": "Room 1",
+              "join_url": "https://meet.example/abc",
+              "organizer": "ada@example.com",
+              "calendar_id": "cal1",
+              "series_id": "ev1",
+              "recurrence_id": "20250312T140000Z",
+              "attendees": [
+                {
+                  "email": "ada@example.com",
+                  "name": "Ada",
+                  "rsvp_status": "ACCEPTED",
+                  "is_organizer": true,
+                  "is_self": true,
+                  "is_optional": false
+                },
+                {
+                  "email": "bob@other.example",
+                  "name": null,
+                  "rsvp_status": "NEEDS_ACTION",
+                  "is_organizer": false,
+                  "is_self": false,
+                  "is_optional": false
+                }
+              ],
+              "view_details": {
+                "next_occurrence": "2025-03-19T14:00:00Z",
+                "conflicts": [
+                  {
+                    "id": "ev2",
+                    "uid": "u2",
+                    "title": null,
+                    "start_time": "2025-03-12",
+                    "end_time": "2025-03-13",
+                    "start_time_zone": null,
+                    "end_time_zone": null,
+                    "is_all_day": true,
+                    "status": "TENTATIVE",
+                    "location": null,
+                    "join_url": null,
+                    "organizer": null,
+                    "calendar_id": "cal1",
+                    "series_id": null,
+                    "recurrence_id": null,
+                    "attendees": []
+                  }
+                ]
+              }
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/unresponded-rsvps/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list view recurring bare array",
+      "argv": [
+        "events",
+        "list",
+        "--view",
+        "recurring"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/recurring/",
+          "status": 200,
+          "json": [
+            {
+              "event": {
+                "id": "ev1_20250312T140000Z",
+                "title": "Standup",
+                "description": "Daily sync\nLine two",
+                "start_time": "2025-03-12T14:00:00Z",
+                "end_time": "2025-03-12T14:15:00Z",
+                "start_time_zone": "America/New_York",
+                "end_time_zone": "America/New_York",
+                "is_all_day": false,
+                "status": "CONFIRMED",
+                "location": "Room 1",
+                "conferencing_details": {
+                  "platform": "google_meet",
+                  "remote_conference_id": "abc",
+                  "join_url": "https://meet.example/abc",
+                  "pin": null,
+                  "password": null
+                },
+                "organizer": "ada@example.com",
+                "calendar": "cal1",
+                "series": "ev1",
+                "recurrence_id": "20250312T140000Z",
+                "attendees": [
+                  {
+                    "id": "at1",
+                    "email": "ada@example.com",
+                    "name": "Ada",
+                    "rsvp_status": "ACCEPTED",
+                    "is_organizer": true,
+                    "is_self": true,
+                    "is_optional": false,
+                    "is_resource": false,
+                    "email_domain": "example.com",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  },
+                  {
+                    "id": "at2",
+                    "email": "bob@other.example",
+                    "name": null,
+                    "rsvp_status": "NEEDS_ACTION",
+                    "is_organizer": false,
+                    "is_self": false,
+                    "is_resource": false,
+                    "email_domain": "other.example",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  }
+                ],
+                "attachments": [],
+                "labels": [],
+                "notability": {},
+                "sender_trust": null,
+                "mute_level": "NONE",
+                "recurrence": [],
+                "series_recurrence": [],
+                "recurrence_frequency": null,
+                "remote_id": "r1",
+                "uid": "u1",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              },
+              "cancellation_rate": 0.1,
+              "acceptance_rate": 0.9,
+              "user_acceptance_rate": 1
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "ev1_20250312T140000Z",
+              "uid": "u1",
+              "title": "Standup",
+              "start_time": "2025-03-12T14:00:00Z",
+              "end_time": "2025-03-12T14:15:00Z",
+              "start_time_zone": "America/New_York",
+              "end_time_zone": "America/New_York",
+              "is_all_day": false,
+              "status": "CONFIRMED",
+              "location": "Room 1",
+              "join_url": "https://meet.example/abc",
+              "organizer": "ada@example.com",
+              "calendar_id": "cal1",
+              "series_id": "ev1",
+              "recurrence_id": "20250312T140000Z",
+              "attendees": [
+                {
+                  "email": "ada@example.com",
+                  "name": "Ada",
+                  "rsvp_status": "ACCEPTED",
+                  "is_organizer": true,
+                  "is_self": true,
+                  "is_optional": false
+                },
+                {
+                  "email": "bob@other.example",
+                  "name": null,
+                  "rsvp_status": "NEEDS_ACTION",
+                  "is_organizer": false,
+                  "is_self": false,
+                  "is_optional": false
+                }
+              ],
+              "view_details": {
+                "cancellation_rate": 0.1,
+                "acceptance_rate": 0.9,
+                "user_acceptance_rate": 1
+              }
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/recurring/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list view external other calendar",
+      "argv": [
+        "events",
+        "list",
+        "--view",
+        "external",
+        "--calendar",
+        "cal1",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/cal1/external/",
+          "status": 200,
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "ev1_20250312T140000Z",
+                "title": "Standup",
+                "description": "Daily sync\nLine two",
+                "start_time": "2025-03-12T14:00:00Z",
+                "end_time": "2025-03-12T14:15:00Z",
+                "start_time_zone": "America/New_York",
+                "end_time_zone": "America/New_York",
+                "is_all_day": false,
+                "status": "CONFIRMED",
+                "location": "Room 1",
+                "conferencing_details": {
+                  "platform": "google_meet",
+                  "remote_conference_id": "abc",
+                  "join_url": "https://meet.example/abc",
+                  "pin": null,
+                  "password": null
+                },
+                "organizer": "ada@example.com",
+                "calendar": "cal1",
+                "series": "ev1",
+                "recurrence_id": "20250312T140000Z",
+                "attendees": [
+                  {
+                    "id": "at1",
+                    "email": "ada@example.com",
+                    "name": "Ada",
+                    "rsvp_status": "ACCEPTED",
+                    "is_organizer": true,
+                    "is_self": true,
+                    "is_optional": false,
+                    "is_resource": false,
+                    "email_domain": "example.com",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  },
+                  {
+                    "id": "at2",
+                    "email": "bob@other.example",
+                    "name": null,
+                    "rsvp_status": "NEEDS_ACTION",
+                    "is_organizer": false,
+                    "is_self": false,
+                    "is_resource": false,
+                    "email_domain": "other.example",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  }
+                ],
+                "attachments": [],
+                "labels": [],
+                "notability": {},
+                "sender_trust": null,
+                "mute_level": "NONE",
+                "recurrence": [],
+                "series_recurrence": [],
+                "recurrence_frequency": null,
+                "remote_id": "r1",
+                "uid": "u1",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "ev1_20250312T140000Z",
+              "uid": "u1",
+              "title": "Standup",
+              "start_time": "2025-03-12T14:00:00Z",
+              "end_time": "2025-03-12T14:15:00Z",
+              "start_time_zone": "America/New_York",
+              "end_time_zone": "America/New_York",
+              "is_all_day": false,
+              "status": "CONFIRMED",
+              "location": "Room 1",
+              "join_url": "https://meet.example/abc",
+              "organizer": "ada@example.com",
+              "calendar_id": "cal1",
+              "series_id": "ev1",
+              "recurrence_id": "20250312T140000Z",
+              "attendees": [
+                {
+                  "email": "ada@example.com",
+                  "name": "Ada",
+                  "rsvp_status": "ACCEPTED",
+                  "is_organizer": true,
+                  "is_self": true,
+                  "is_optional": false
+                },
+                {
+                  "email": "bob@other.example",
+                  "name": null,
+                  "rsvp_status": "NEEDS_ACTION",
+                  "is_organizer": false,
+                  "is_self": false,
+                  "is_optional": false
+                }
+              ]
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/cal1/external/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list 404 calendar",
+      "argv": [
+        "events",
+        "list",
+        "--calendar",
+        "nope",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/nope/schedule/",
+          "status": 404,
+          "json": {
+            "type": "client_error",
+            "errors": [
+              {
+                "code": "not_found",
+                "detail": "Not found.",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: Not found.",
+            "status": 404,
+            "details": {
+              "type": "client_error",
+              "errors": [
+                {
+                  "code": "not_found",
+                  "detail": "Not found.",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/nope/schedule/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list 500 is api_error",
+      "argv": [
+        "events",
+        "list",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/schedule/",
+          "status": 500,
+          "json": {
+            "type": "server_error",
+            "errors": [
+              {
+                "code": "server_error",
+                "detail": "Boom.",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 500: Boom.",
+            "status": 500,
+            "details": {
+              "type": "server_error",
+              "errors": [
+                {
+                  "code": "server_error",
+                  "detail": "Boom.",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/schedule/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list unreadable next link",
+      "argv": [
+        "events",
+        "list",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/schedule/",
+          "status": 200,
+          "json": {
+            "count": 1,
+            "next": "not a url",
+            "previous": null,
+            "results": [
+              {
+                "id": "ev1_20250312T140000Z",
+                "title": "Standup",
+                "description": "Daily sync\nLine two",
+                "start_time": "2025-03-12T14:00:00Z",
+                "end_time": "2025-03-12T14:15:00Z",
+                "start_time_zone": "America/New_York",
+                "end_time_zone": "America/New_York",
+                "is_all_day": false,
+                "status": "CONFIRMED",
+                "location": "Room 1",
+                "conferencing_details": {
+                  "platform": "google_meet",
+                  "remote_conference_id": "abc",
+                  "join_url": "https://meet.example/abc",
+                  "pin": null,
+                  "password": null
+                },
+                "organizer": "ada@example.com",
+                "calendar": "cal1",
+                "series": "ev1",
+                "recurrence_id": "20250312T140000Z",
+                "attendees": [
+                  {
+                    "id": "at1",
+                    "email": "ada@example.com",
+                    "name": "Ada",
+                    "rsvp_status": "ACCEPTED",
+                    "is_organizer": true,
+                    "is_self": true,
+                    "is_optional": false,
+                    "is_resource": false,
+                    "email_domain": "example.com",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  },
+                  {
+                    "id": "at2",
+                    "email": "bob@other.example",
+                    "name": null,
+                    "rsvp_status": "NEEDS_ACTION",
+                    "is_organizer": false,
+                    "is_self": false,
+                    "is_resource": false,
+                    "email_domain": "other.example",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  }
+                ],
+                "attachments": [],
+                "labels": [],
+                "notability": {},
+                "sender_trust": null,
+                "mute_level": "NONE",
+                "recurrence": [],
+                "series_recurrence": [],
+                "recurrence_frequency": null,
+                "remote_id": "r1",
+                "uid": "u1",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "The API sent a next-page link the CLI cannot read: \"not a url\"."
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/schedule/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get",
+      "argv": [
+        "events",
+        "get",
+        "ev1_20250312T140000Z"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/events/ev1_20250312T140000Z/",
+          "status": 200,
+          "json": {
+            "id": "ev1_20250312T140000Z",
+            "title": "Standup",
+            "description": "Daily sync\nLine two",
+            "start_time": "2025-03-12T14:00:00Z",
+            "end_time": "2025-03-12T14:15:00Z",
+            "start_time_zone": "America/New_York",
+            "end_time_zone": "America/New_York",
+            "is_all_day": false,
+            "status": "CONFIRMED",
+            "location": "Room 1",
+            "conferencing_details": {
+              "platform": "google_meet",
+              "remote_conference_id": "abc",
+              "join_url": "https://meet.example/abc",
+              "pin": null,
+              "password": null
+            },
+            "organizer": "ada@example.com",
+            "calendar": "cal1",
+            "series": "ev1",
+            "recurrence_id": "20250312T140000Z",
+            "attendees": [
+              {
+                "id": "at1",
+                "email": "ada@example.com",
+                "name": "Ada",
+                "rsvp_status": "ACCEPTED",
+                "is_organizer": true,
+                "is_self": true,
+                "is_optional": false,
+                "is_resource": false,
+                "email_domain": "example.com",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              },
+              {
+                "id": "at2",
+                "email": "bob@other.example",
+                "name": null,
+                "rsvp_status": "NEEDS_ACTION",
+                "is_organizer": false,
+                "is_self": false,
+                "is_resource": false,
+                "email_domain": "other.example",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "attachments": [],
+            "labels": [],
+            "notability": {},
+            "sender_trust": null,
+            "mute_level": "NONE",
+            "recurrence": [],
+            "series_recurrence": [],
+            "recurrence_frequency": null,
+            "remote_id": "r1",
+            "uid": "u1",
+            "created": "2025-01-01T00:00:00Z",
+            "updated": "2025-01-01T00:00:00Z"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "ev1_20250312T140000Z",
+          "uid": "u1",
+          "title": "Standup",
+          "start_time": "2025-03-12T14:00:00Z",
+          "end_time": "2025-03-12T14:15:00Z",
+          "start_time_zone": "America/New_York",
+          "end_time_zone": "America/New_York",
+          "is_all_day": false,
+          "status": "CONFIRMED",
+          "location": "Room 1",
+          "join_url": "https://meet.example/abc",
+          "organizer": "ada@example.com",
+          "calendar_id": "cal1",
+          "series_id": "ev1",
+          "recurrence_id": "20250312T140000Z",
+          "attendees": [
+            {
+              "email": "ada@example.com",
+              "name": "Ada",
+              "rsvp_status": "ACCEPTED",
+              "is_organizer": true,
+              "is_self": true,
+              "is_optional": false
+            },
+            {
+              "email": "bob@other.example",
+              "name": null,
+              "rsvp_status": "NEEDS_ACTION",
+              "is_organizer": false,
+              "is_self": false,
+              "is_optional": false
+            }
+          ],
+          "description": "Daily sync\nLine two"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/events/ev1_20250312T140000Z/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get text",
+      "argv": [
+        "events",
+        "get",
+        "ev1_20250312T140000Z"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/events/ev1_20250312T140000Z/",
+          "status": 200,
+          "json": {
+            "id": "ev1_20250312T140000Z",
+            "title": "Standup",
+            "description": "Daily sync\nLine two",
+            "start_time": "2025-03-12T14:00:00Z",
+            "end_time": "2025-03-12T14:15:00Z",
+            "start_time_zone": "America/New_York",
+            "end_time_zone": "America/New_York",
+            "is_all_day": false,
+            "status": "CONFIRMED",
+            "location": "Room 1",
+            "conferencing_details": {
+              "platform": "google_meet",
+              "remote_conference_id": "abc",
+              "join_url": "https://meet.example/abc",
+              "pin": null,
+              "password": null
+            },
+            "organizer": "ada@example.com",
+            "calendar": "cal1",
+            "series": "ev1",
+            "recurrence_id": "20250312T140000Z",
+            "attendees": [
+              {
+                "id": "at1",
+                "email": "ada@example.com",
+                "name": "Ada",
+                "rsvp_status": "ACCEPTED",
+                "is_organizer": true,
+                "is_self": true,
+                "is_optional": false,
+                "is_resource": false,
+                "email_domain": "example.com",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              },
+              {
+                "id": "at2",
+                "email": "bob@other.example",
+                "name": null,
+                "rsvp_status": "NEEDS_ACTION",
+                "is_organizer": false,
+                "is_self": false,
+                "is_resource": false,
+                "email_domain": "other.example",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "attachments": [],
+            "labels": [],
+            "notability": {},
+            "sender_trust": null,
+            "mute_level": "NONE",
+            "recurrence": [],
+            "series_recurrence": [],
+            "recurrence_frequency": null,
+            "remote_id": "r1",
+            "uid": "u1",
+            "created": "2025-01-01T00:00:00Z",
+            "updated": "2025-01-01T00:00:00Z"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Standup\nWhen: 2025-03-12T14:00:00Z to 2025-03-12T14:15:00Z\nWhere: Room 1\nJoin: https://meet.example/abc\nOrganizer: ada@example.com\nAttendees:\n  Ada <ada@example.com> ACCEPTED\n  bob@other.example <bob@other.example> NEEDS_ACTION\nId: ev1_20250312T140000Z\n\nDaily sync\nLine two\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/events/ev1_20250312T140000Z/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get two ids without many is usage",
+      "argv": [
+        "events",
+        "get",
+        "a1",
+        "b2"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Pass --many to read more than one event: nocal events get --many <id> <id>..."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "get bad id is usage",
+      "argv": [
+        "events",
+        "get",
+        "../x"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"../x\" is not an event id. Use an id from `nocal events list`."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "get 404",
+      "argv": [
+        "events",
+        "get",
+        "missing1"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/events/missing1/",
+          "status": 404,
+          "json": {
+            "type": "client_error",
+            "errors": [
+              {
+                "code": "not_found",
+                "detail": "Not found.",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: Not found.",
+            "status": 404,
+            "details": {
+              "type": "client_error",
+              "errors": [
+                {
+                  "code": "not_found",
+                  "detail": "Not found.",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/events/missing1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get many",
+      "argv": [
+        "events",
+        "get",
+        "--many",
+        "ev1_20250312T140000Z",
+        "missing1",
+        "ev2"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/events/batch-get/",
+          "status": 200,
+          "json": {
+            "events": [
+              {
+                "event_id": "ev1_20250312T140000Z",
+                "exists": true,
+                "event": {
+                  "id": "ev1_20250312T140000Z",
+                  "title": "Standup",
+                  "description": "Daily sync\nLine two",
+                  "start_time": "2025-03-12T14:00:00Z",
+                  "end_time": "2025-03-12T14:15:00Z",
+                  "start_time_zone": "America/New_York",
+                  "end_time_zone": "America/New_York",
+                  "is_all_day": false,
+                  "status": "CONFIRMED",
+                  "location": "Room 1",
+                  "conferencing_details": {
+                    "platform": "google_meet",
+                    "remote_conference_id": "abc",
+                    "join_url": "https://meet.example/abc",
+                    "pin": null,
+                    "password": null
+                  },
+                  "organizer": "ada@example.com",
+                  "calendar": "cal1",
+                  "series": "ev1",
+                  "recurrence_id": "20250312T140000Z",
+                  "attendees": [
+                    {
+                      "id": "at1",
+                      "email": "ada@example.com",
+                      "name": "Ada",
+                      "rsvp_status": "ACCEPTED",
+                      "is_organizer": true,
+                      "is_self": true,
+                      "is_optional": false,
+                      "is_resource": false,
+                      "email_domain": "example.com",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    },
+                    {
+                      "id": "at2",
+                      "email": "bob@other.example",
+                      "name": null,
+                      "rsvp_status": "NEEDS_ACTION",
+                      "is_organizer": false,
+                      "is_self": false,
+                      "is_resource": false,
+                      "email_domain": "other.example",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    }
+                  ],
+                  "attachments": [],
+                  "labels": [],
+                  "notability": {},
+                  "sender_trust": null,
+                  "mute_level": "NONE",
+                  "recurrence": [],
+                  "series_recurrence": [],
+                  "recurrence_frequency": null,
+                  "remote_id": "r1",
+                  "uid": "u1",
+                  "created": "2025-01-01T00:00:00Z",
+                  "updated": "2025-01-01T00:00:00Z"
+                }
+              },
+              {
+                "event_id": "missing1",
+                "exists": false,
+                "event": null
+              },
+              {
+                "event_id": "ev2",
+                "exists": true,
+                "event": {
+                  "id": "ev2",
+                  "title": null,
+                  "start_time": "2025-03-12",
+                  "end_time": "2025-03-13",
+                  "is_all_day": true,
+                  "status": "TENTATIVE",
+                  "calendar": "cal1",
+                  "uid": "u2",
+                  "remote_id": "r2",
+                  "created": "2025-01-01T00:00:00Z",
+                  "updated": "2025-01-01T00:00:00Z"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "ev1_20250312T140000Z",
+              "found": true,
+              "event": {
+                "id": "ev1_20250312T140000Z",
+                "uid": "u1",
+                "title": "Standup",
+                "start_time": "2025-03-12T14:00:00Z",
+                "end_time": "2025-03-12T14:15:00Z",
+                "start_time_zone": "America/New_York",
+                "end_time_zone": "America/New_York",
+                "is_all_day": false,
+                "status": "CONFIRMED",
+                "location": "Room 1",
+                "join_url": "https://meet.example/abc",
+                "organizer": "ada@example.com",
+                "calendar_id": "cal1",
+                "series_id": "ev1",
+                "recurrence_id": "20250312T140000Z",
+                "attendees": [
+                  {
+                    "email": "ada@example.com",
+                    "name": "Ada",
+                    "rsvp_status": "ACCEPTED",
+                    "is_organizer": true,
+                    "is_self": true,
+                    "is_optional": false
+                  },
+                  {
+                    "email": "bob@other.example",
+                    "name": null,
+                    "rsvp_status": "NEEDS_ACTION",
+                    "is_organizer": false,
+                    "is_self": false,
+                    "is_optional": false
+                  }
+                ],
+                "description": "Daily sync\nLine two"
+              }
+            },
+            {
+              "id": "missing1",
+              "found": false,
+              "event": null
+            },
+            {
+              "id": "ev2",
+              "found": true,
+              "event": {
+                "id": "ev2",
+                "uid": "u2",
+                "title": null,
+                "start_time": "2025-03-12",
+                "end_time": "2025-03-13",
+                "start_time_zone": null,
+                "end_time_zone": null,
+                "is_all_day": true,
+                "status": "TENTATIVE",
+                "location": null,
+                "join_url": null,
+                "organizer": null,
+                "calendar_id": "cal1",
+                "series_id": null,
+                "recurrence_id": null,
+                "attendees": [],
+                "description": null
+              }
+            }
+          ],
+          "next": null
+        },
+        "stderr_text": "1 of 3 events were not found.\n",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/events/batch-get/",
+            "body": {
+              "event_ids": [
+                "ev1_20250312T140000Z",
+                "missing1",
+                "ev2"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

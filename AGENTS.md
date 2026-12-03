@@ -154,6 +154,16 @@ cargo test
 stream parsers and the runner. It has no Tauri and no HTTP code. The nocal
 desktop app uses it too, so keep its public API stable.
 
+`crates/nocal-contract` is the black-box contract suite: it runs any
+`nocal` binary against a fake API server and checks commands, flags,
+`--json` output, error codes, exit codes and the requests sent. The cases
+in `crates/nocal-contract/cases/` are recorded from the TypeScript build,
+and the Rust CLI must pass them too. Run it with
+`NOCAL_BIN="node dist/index.js" cargo test -p nocal-contract` after
+`npm run build`. When you change what a command does on purpose, record
+again with `RECORD=1` and review the diff. See
+`crates/nocal-contract/README.md`.
+
 ## Layout
 
 | Path | What it holds |
@@ -219,11 +229,12 @@ desktop app uses it too, so keep its public API stable.
 | `scripts/generate-api.mjs` | Builds `src/generated/api.ts` from `schema/nocal-api.json`, or a schema file or URL. |
 | `Cargo.toml` | The Cargo workspace and the size-tuned release profile. |
 | `crates/nocal-harness/` | The Rust local agent harness. `fixtures/` holds the golden file, the stream fixtures and the Windows npm shims that the Rust and TS tests share. |
+| `crates/nocal-contract/` | The black-box contract tests (dev only): a fake API server, the case runner, the recorder, the help walk and the case files. |
 
 ## CI
 
 GitHub Actions minutes are limited. CI runs only on PRs that are ready for
 review. It runs typecheck, tests and the build on Node 22 and 24, then smoke
 tests `dist/index.js`. A second job runs `cargo fmt --check`, `cargo clippy`
-and `cargo test`. Keep PRs as drafts while you work, test locally,
+and `cargo test`, with the contract tests on the TypeScript build. Keep PRs as drafts while you work, test locally,
 and mark them ready once.

@@ -1,0 +1,13 @@
+[package]
+name = "nocal-contract"
+version = "0.0.0"
+description = "Black-box contract tests for any nocal CLI binary. Dev only, never shipped."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+tiny_http = "0.12"

@@ -1,0 +1,2056 @@
+{
+  "cases": [
+    {
+      "name": "agent-context update is blocked",
+      "argv": [
+        "agent-context",
+        "update",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal agent-context update is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api PUT /agent/context/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "runs watch is blocked",
+      "argv": [
+        "runs",
+        "watch",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal runs watch is not available yet: only nocal's own apps can call it. For now, use the nocal app, or `nocal api GET /agent/runs/<run_id>/events/` with a first-party token (see `nocal login --help`).",
+            "reason": "knox_only"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "working-on set is blocked",
+      "argv": [
+        "working-on",
+        "set",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal working-on set is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api PATCH /agent/working-on/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "working-on thread create is blocked",
+      "argv": [
+        "working-on",
+        "thread",
+        "create",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal working-on thread create is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /agent/working-on/threads/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "working-on thread update is blocked",
+      "argv": [
+        "working-on",
+        "thread",
+        "update",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal working-on thread update is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api PATCH /agent/working-on/threads/<thread_id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "working-on thread delete is blocked",
+      "argv": [
+        "working-on",
+        "thread",
+        "delete",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal working-on thread delete is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api DELETE /agent/working-on/threads/<thread_id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "senders allow add is blocked",
+      "argv": [
+        "senders",
+        "allow",
+        "add",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal senders allow add is not available yet: the CLI's login cannot ask for the permission it needs yet. For now, use the nocal app, or `nocal api POST /allowlist/` with a first-party token (see `nocal login --help`).",
+            "reason": "not_in_cli_cap"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "senders allow remove is blocked",
+      "argv": [
+        "senders",
+        "allow",
+        "remove",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal senders allow remove is not available yet: the CLI's login cannot ask for the permission it needs yet. For now, use the nocal app, or `nocal api DELETE /allowlist/<value>/` with a first-party token (see `nocal login --help`).",
+            "reason": "not_in_cli_cap"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "accounts zoom disconnect is blocked",
+      "argv": [
+        "accounts",
+        "zoom",
+        "disconnect",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal accounts zoom disconnect is not available yet: only nocal's own apps can call it. For now, use the nocal app, or `nocal api POST /auth/zoom/disconnect/` with a first-party token (see `nocal login --help`).",
+            "reason": "knox_only"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "billing status is blocked",
+      "argv": [
+        "billing",
+        "status",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal billing status is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /billing/subscription/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "senders block add is blocked",
+      "argv": [
+        "senders",
+        "block",
+        "add",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal senders block add is not available yet: the CLI's login cannot ask for the permission it needs yet. For now, use the nocal app, or `nocal api POST /blocklist/` with a first-party token (see `nocal login --help`).",
+            "reason": "not_in_cli_cap"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "senders block remove is blocked",
+      "argv": [
+        "senders",
+        "block",
+        "remove",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal senders block remove is not available yet: the CLI's login cannot ask for the permission it needs yet. For now, use the nocal app, or `nocal api DELETE /blocklist/<value>/` with a first-party token (see `nocal login --help`).",
+            "reason": "not_in_cli_cap"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "calendar-groups create is blocked",
+      "argv": [
+        "calendar-groups",
+        "create",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal calendar-groups create is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /calendar-groups/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "calendar-groups update is blocked",
+      "argv": [
+        "calendar-groups",
+        "update",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal calendar-groups update is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api PATCH /calendar-groups/<group_id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "calendar-groups delete is blocked",
+      "argv": [
+        "calendar-groups",
+        "delete",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal calendar-groups delete is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api DELETE /calendar-groups/<group_id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "calendar-groups calendars add is blocked",
+      "argv": [
+        "calendar-groups",
+        "calendars",
+        "add",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal calendar-groups calendars add is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /calendar-groups/<group_id>/calendars/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "calendar-groups calendars update is blocked",
+      "argv": [
+        "calendar-groups",
+        "calendars",
+        "update",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal calendar-groups calendars update is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api PATCH /calendar-groups/<group_id>/calendars/<remote_address>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "calendar-groups calendars remove is blocked",
+      "argv": [
+        "calendar-groups",
+        "calendars",
+        "remove",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal calendar-groups calendars remove is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api DELETE /calendar-groups/<group_id>/calendars/<remote_address>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "calendar-groups calendars reorder is blocked",
+      "argv": [
+        "calendar-groups",
+        "calendars",
+        "reorder",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal calendar-groups calendars reorder is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /calendar-groups/<group_id>/calendars/reorder/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "calendar-groups reorder is blocked",
+      "argv": [
+        "calendar-groups",
+        "reorder",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal calendar-groups reorder is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /calendar-groups/reorder/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "calendars visibility get is blocked",
+      "argv": [
+        "calendars",
+        "visibility",
+        "get",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal calendars visibility get is not available yet: only nocal's own apps can call it. For now, use the nocal app, or `nocal api GET /calendar-list/` with a first-party token (see `nocal login --help`).",
+            "reason": "knox_only"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "calendars visibility update is blocked",
+      "argv": [
+        "calendars",
+        "visibility",
+        "update",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal calendars visibility update is not available yet: only nocal's own apps can call it. For now, use the nocal app, or `nocal api PUT /calendar-list/` with a first-party token (see `nocal login --help`).",
+            "reason": "knox_only"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "calendars update is blocked",
+      "argv": [
+        "calendars",
+        "update",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal calendars update is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api PATCH /calendars/<calendar_id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "events create is blocked",
+      "argv": [
+        "events",
+        "create",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal events create is not available yet: the CLI's login cannot ask for the permission it needs yet. For now, use the nocal app, or `nocal api POST /calendars/<calendar_id>/events/` with a first-party token (see `nocal login --help`).",
+            "reason": "not_in_cli_cap"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "calendars sync is blocked",
+      "argv": [
+        "calendars",
+        "sync",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal calendars sync is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /calendars/<calendar_id>/sync/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "calendars subscribe is blocked",
+      "argv": [
+        "calendars",
+        "subscribe",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal calendars subscribe is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /calendars/subscribe/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "events update is blocked",
+      "argv": [
+        "events",
+        "update",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal events update is not available yet: the CLI's login cannot ask for the permission it needs yet. For now, use the nocal app, or `nocal api PATCH /events/<event_id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "not_in_cli_cap"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "events delete is blocked",
+      "argv": [
+        "events",
+        "delete",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal events delete is not available yet: the CLI's login cannot ask for the permission it needs yet. For now, use the nocal app, or `nocal api DELETE /events/<event_id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "not_in_cli_cap"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "events labels add is blocked",
+      "argv": [
+        "events",
+        "labels",
+        "add",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal events labels add is not available yet: the CLI's login cannot ask for the permission it needs yet. For now, use the nocal app, or `nocal api POST /events/<event_id>/labels/` with a first-party token (see `nocal login --help`).",
+            "reason": "not_in_cli_cap"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "events labels remove is blocked",
+      "argv": [
+        "events",
+        "labels",
+        "remove",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal events labels remove is not available yet: the CLI's login cannot ask for the permission it needs yet. For now, use the nocal app, or `nocal api DELETE /events/<event_id>/labels/<label_id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "not_in_cli_cap"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "events rsvp is blocked",
+      "argv": [
+        "events",
+        "rsvp",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal events rsvp is not available yet: the CLI's login cannot ask for the permission it needs yet. For now, use the nocal app, or `nocal api POST /events/<event_id>/rsvp/` with a first-party token (see `nocal login --help`).",
+            "reason": "not_in_cli_cap"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "folders scaffold-para is blocked",
+      "argv": [
+        "folders",
+        "scaffold-para",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal folders scaffold-para is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /folders/scaffold/para/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "folders scaffold-wlcs is blocked",
+      "argv": [
+        "folders",
+        "scaffold-wlcs",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal folders scaffold-wlcs is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /folders/scaffold/wlcs/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs current is blocked",
+      "argv": [
+        "orgs",
+        "current",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs current is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /me/active-organization/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs use is blocked",
+      "argv": [
+        "orgs",
+        "use",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs use is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api PATCH /me/active-organization/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "accounts list is blocked",
+      "argv": [
+        "accounts",
+        "list",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal accounts list is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /me/calendar-accounts/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "accounts disconnect is blocked",
+      "argv": [
+        "accounts",
+        "disconnect",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal accounts disconnect is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /me/calendar-accounts/disconnect/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "mcp setup is blocked",
+      "argv": [
+        "mcp",
+        "setup",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal mcp setup is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /me/mcp-connections/setup/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "mcp starter-prompts is blocked",
+      "argv": [
+        "mcp",
+        "starter-prompts",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal mcp starter-prompts is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /me/mcp-connections/starter-prompts/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "apps list is blocked",
+      "argv": [
+        "apps",
+        "list",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal apps list is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /me/oauth-apps/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "apps revoke is blocked",
+      "argv": [
+        "apps",
+        "revoke",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal apps revoke is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /me/oauth-apps/<application_id>/revoke/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "prefs update is blocked",
+      "argv": [
+        "prefs",
+        "update",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal prefs update is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api PATCH /me/preferences/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "referral link is blocked",
+      "argv": [
+        "referral",
+        "link",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal referral link is not available yet: only nocal's own apps can call it. For now, use the nocal app, or `nocal api GET /me/referral-link/` with a first-party token (see `nocal login --help`).",
+            "reason": "knox_only"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "tokens list is blocked",
+      "argv": [
+        "tokens",
+        "list",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal tokens list is not available yet: only nocal's own apps can call it. For now, use the nocal app, or `nocal api GET /me/tokens/` with a first-party token (see `nocal login --help`).",
+            "reason": "knox_only"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "notes move is blocked",
+      "argv": [
+        "notes",
+        "move",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal notes move is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /move/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs list is blocked",
+      "argv": [
+        "orgs",
+        "list",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs list is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /orgs/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs create is blocked",
+      "argv": [
+        "orgs",
+        "create",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs create is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /orgs/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs get is blocked",
+      "argv": [
+        "orgs",
+        "get",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs get is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /orgs/<org_id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs update is blocked",
+      "argv": [
+        "orgs",
+        "update",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs update is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api PATCH /orgs/<org_id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs delete is blocked",
+      "argv": [
+        "orgs",
+        "delete",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs delete is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api DELETE /orgs/<org_id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs billing is blocked",
+      "argv": [
+        "orgs",
+        "billing",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs billing is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /orgs/<org_id>/billing/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs domains list is blocked",
+      "argv": [
+        "orgs",
+        "domains",
+        "list",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs domains list is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /orgs/<org_id>/domains/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs domains create is blocked",
+      "argv": [
+        "orgs",
+        "domains",
+        "create",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs domains create is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /orgs/<org_id>/domains/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs domains delete is blocked",
+      "argv": [
+        "orgs",
+        "domains",
+        "delete",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs domains delete is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api DELETE /orgs/<org_id>/domains/<did>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs invites list is blocked",
+      "argv": [
+        "orgs",
+        "invites",
+        "list",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs invites list is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /orgs/<org_id>/invites/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs invites create is blocked",
+      "argv": [
+        "orgs",
+        "invites",
+        "create",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs invites create is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /orgs/<org_id>/invites/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs invites delete is blocked",
+      "argv": [
+        "orgs",
+        "invites",
+        "delete",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs invites delete is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api DELETE /orgs/<org_id>/invites/<iid>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs invites resend is blocked",
+      "argv": [
+        "orgs",
+        "invites",
+        "resend",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs invites resend is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /orgs/<org_id>/invites/<iid>/resend/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs invites bulk is blocked",
+      "argv": [
+        "orgs",
+        "invites",
+        "bulk",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs invites bulk is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /orgs/<org_id>/invites/bulk/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs join is blocked",
+      "argv": [
+        "orgs",
+        "join",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs join is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /orgs/<org_id>/join/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs leave is blocked",
+      "argv": [
+        "orgs",
+        "leave",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs leave is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /orgs/<org_id>/leave/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs members list is blocked",
+      "argv": [
+        "orgs",
+        "members",
+        "list",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs members list is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /orgs/<org_id>/members/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs members update is blocked",
+      "argv": [
+        "orgs",
+        "members",
+        "update",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs members update is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api PATCH /orgs/<org_id>/members/<membership_id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs members remove is blocked",
+      "argv": [
+        "orgs",
+        "members",
+        "remove",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs members remove is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api DELETE /orgs/<org_id>/members/<membership_id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs transfer is blocked",
+      "argv": [
+        "orgs",
+        "transfer",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs transfer is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /orgs/<org_id>/primary-owner/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs claim is blocked",
+      "argv": [
+        "orgs",
+        "claim",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs claim is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /orgs/claim/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "orgs domain-info is blocked",
+      "argv": [
+        "orgs",
+        "domain-info",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal orgs domain-info is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /orgs/domain-info/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "templates list is blocked",
+      "argv": [
+        "templates",
+        "list",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal templates list is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /templates/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "templates create is blocked",
+      "argv": [
+        "templates",
+        "create",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal templates create is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api POST /templates/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "templates get is blocked",
+      "argv": [
+        "templates",
+        "get",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal templates get is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /templates/<id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "templates update is blocked",
+      "argv": [
+        "templates",
+        "update",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal templates update is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api PATCH /templates/<id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "templates delete is blocked",
+      "argv": [
+        "templates",
+        "delete",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal templates delete is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api DELETE /templates/<id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "no_oauth_scope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "webhooks list is blocked",
+      "argv": [
+        "webhooks",
+        "list",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal webhooks list is not available yet: the CLI's login cannot ask for the permission it needs yet. For now, use the nocal app, or `nocal api GET /webhooks/subscriptions/` with a first-party token (see `nocal login --help`).",
+            "reason": "not_in_cli_cap"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "webhooks create is blocked",
+      "argv": [
+        "webhooks",
+        "create",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal webhooks create is not available yet: the CLI's login cannot ask for the permission it needs yet. For now, use the nocal app, or `nocal api POST /webhooks/subscriptions/` with a first-party token (see `nocal login --help`).",
+            "reason": "not_in_cli_cap"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "webhooks delete is blocked",
+      "argv": [
+        "webhooks",
+        "delete",
+        "some-id",
+        "--any-flag",
+        "x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "not_available_yet",
+            "message": "nocal webhooks delete is not available yet: the CLI's login cannot ask for the permission it needs yet. For now, use the nocal app, or `nocal api DELETE /webhooks/subscriptions/<id>/` with a first-party token (see `nocal login --help`).",
+            "reason": "not_in_cli_cap"
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}

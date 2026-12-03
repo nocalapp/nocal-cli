@@ -1,0 +1,2364 @@
+{
+  "cases": [
+    {
+      "name": "list success",
+      "argv": [
+        "proposals",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/",
+          "query": {
+            "status": "pending",
+            "limit": "50"
+          },
+          "json": {
+            "proposals": [
+              {
+                "id": "1b2c3d4e5f60718293a4b5c6d7e8f9a0",
+                "title": "Decline a clash",
+                "rationale": "",
+                "status": "pending",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-11-02T08:00:00Z",
+                "expires_at": "{{DAY+7}}T08:00:00Z",
+                "items": [
+                  {
+                    "id": "j1",
+                    "kind": "decline",
+                    "payload": {},
+                    "status": "pending",
+                    "reason": "",
+                    "preview": {
+                      "event_id": "e3",
+                      "title": "Standup",
+                      "start": "2025-11-07T15:00:00Z",
+                      "end": "2025-11-07T15:15:00Z",
+                      "comment": "Sorry",
+                      "organizer": {
+                        "email": "amy@example.com",
+                        "name": "Amy"
+                      }
+                    },
+                    "error_code": "",
+                    "applied_ref": "",
+                    "decided_at": null
+                  }
+                ]
+              },
+              {
+                "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+                "title": "Protect focus time",
+                "rationale": "You have no free block on Thursday.\nThis adds one.",
+                "status": "pending",
+                "source_client": "Claude Code",
+                "run_id": "run1",
+                "created_at": "2025-11-01T08:00:00Z",
+                "expires_at": "2025-11-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+                "items": [
+                  {
+                    "id": "i1",
+                    "kind": "focus_block",
+                    "payload": {
+                      "secret": 1
+                    },
+                    "status": "pending",
+                    "reason": "Thursday is full.",
+                    "preview": {
+                      "title": "Focus",
+                      "start": "2025-11-06T14:00:00Z",
+                      "end": "2025-11-06T16:00:00Z",
+                      "calendar_id": "cal1",
+                      "calendar_name": "Work"
+                    },
+                    "error_code": "",
+                    "applied_ref": "",
+                    "decided_at": null
+                  },
+                  {
+                    "id": "i2",
+                    "kind": "event_move",
+                    "payload": {},
+                    "status": "applied",
+                    "reason": "",
+                    "preview": {
+                      "event_id": "e1",
+                      "title": "1:1",
+                      "old_start": "2025-11-06T14:00:00Z",
+                      "old_end": "2025-11-06T14:30:00Z",
+                      "new_start": "2025-11-06T17:00:00Z",
+                      "new_end": "2025-11-06T17:30:00Z",
+                      "attendee_count": 1,
+                      "notifies_attendees": true
+                    },
+                    "error_code": "",
+                    "applied_ref": "e1",
+                    "decided_at": "2025-11-01T09:00:00Z"
+                  },
+                  {
+                    "id": "i3",
+                    "kind": "decline",
+                    "payload": {},
+                    "status": "failed",
+                    "reason": "Clashes with focus.",
+                    "preview": {
+                      "event_id": "e2",
+                      "title": "Optional sync",
+                      "start": "2025-11-06T15:00:00Z",
+                      "end": "2025-11-06T15:30:00Z",
+                      "comment": "",
+                      "organizer": {
+                        "email": "bob@example.com"
+                      }
+                    },
+                    "error_code": "event_gone",
+                    "applied_ref": "",
+                    "decided_at": "2025-11-01T09:00:00Z"
+                  },
+                  {
+                    "id": "i4",
+                    "kind": "weekly_note_section",
+                    "payload": {},
+                    "status": "rejected",
+                    "reason": null,
+                    "preview": {
+                      "week_start": "2025-11-03",
+                      "heading": "Focus",
+                      "markdown": "- Ship it",
+                      "note_id": null
+                    },
+                    "error_code": "",
+                    "applied_ref": "",
+                    "decided_at": "2025-11-01T09:00:00Z"
+                  },
+                  {
+                    "id": "i5",
+                    "kind": "future_kind",
+                    "payload": {},
+                    "status": "pending",
+                    "reason": "",
+                    "preview": {
+                      "x": 1
+                    },
+                    "error_code": "",
+                    "applied_ref": "",
+                    "decided_at": null
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "1b2c3d4e5f60718293a4b5c6d7e8f9a0",
+              "title": "Decline a clash",
+              "rationale": "",
+              "status": "pending",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-11-02T08:00:00Z",
+              "expires_at": "{{DAY+7}}T08:00:00Z",
+              "review_url": null,
+              "items": [
+                {
+                  "id": "j1",
+                  "kind": "decline",
+                  "status": "pending",
+                  "reason": "",
+                  "preview": {
+                    "event_id": "e3",
+                    "title": "Standup",
+                    "start": "2025-11-07T15:00:00Z",
+                    "end": "2025-11-07T15:15:00Z",
+                    "comment": "Sorry",
+                    "organizer": {
+                      "email": "amy@example.com",
+                      "name": "Amy"
+                    }
+                  },
+                  "error_code": "",
+                  "applied_ref": "",
+                  "decided_at": null
+                }
+              ]
+            },
+            {
+              "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+              "title": "Protect focus time",
+              "rationale": "You have no free block on Thursday.\nThis adds one.",
+              "status": "pending",
+              "source_client": "Claude Code",
+              "run_id": "run1",
+              "created_at": "2025-11-01T08:00:00Z",
+              "expires_at": "2025-11-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+              "items": [
+                {
+                  "id": "i1",
+                  "kind": "focus_block",
+                  "status": "pending",
+                  "reason": "Thursday is full.",
+                  "preview": {
+                    "title": "Focus",
+                    "start": "2025-11-06T14:00:00Z",
+                    "end": "2025-11-06T16:00:00Z",
+                    "calendar_id": "cal1",
+                    "calendar_name": "Work"
+                  },
+                  "error_code": "",
+                  "applied_ref": "",
+                  "decided_at": null
+                },
+                {
+                  "id": "i2",
+                  "kind": "event_move",
+                  "status": "applied",
+                  "reason": "",
+                  "preview": {
+                    "event_id": "e1",
+                    "title": "1:1",
+                    "old_start": "2025-11-06T14:00:00Z",
+                    "old_end": "2025-11-06T14:30:00Z",
+                    "new_start": "2025-11-06T17:00:00Z",
+                    "new_end": "2025-11-06T17:30:00Z",
+                    "attendee_count": 1,
+                    "notifies_attendees": true
+                  },
+                  "error_code": "",
+                  "applied_ref": "e1",
+                  "decided_at": "2025-11-01T09:00:00Z"
+                },
+                {
+                  "id": "i3",
+                  "kind": "decline",
+                  "status": "failed",
+                  "reason": "Clashes with focus.",
+                  "preview": {
+                    "event_id": "e2",
+                    "title": "Optional sync",
+                    "start": "2025-11-06T15:00:00Z",
+                    "end": "2025-11-06T15:30:00Z",
+                    "comment": "",
+                    "organizer": {
+                      "email": "bob@example.com",
+                      "name": null
+                    }
+                  },
+                  "error_code": "event_gone",
+                  "applied_ref": "",
+                  "decided_at": "2025-11-01T09:00:00Z"
+                },
+                {
+                  "id": "i4",
+                  "kind": "weekly_note_section",
+                  "status": "rejected",
+                  "reason": "",
+                  "preview": {
+                    "week_start": "2025-11-03",
+                    "heading": "Focus",
+                    "markdown": "- Ship it",
+                    "note_id": null
+                  },
+                  "error_code": "",
+                  "applied_ref": "",
+                  "decided_at": "2025-11-01T09:00:00Z"
+                },
+                {
+                  "id": "i5",
+                  "kind": "future_kind",
+                  "status": "pending",
+                  "reason": "",
+                  "preview": null,
+                  "error_code": "",
+                  "applied_ref": "",
+                  "decided_at": null
+                }
+              ]
+            }
+          ],
+          "next": null,
+          "truncated": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/",
+            "query": {
+              "status": "pending",
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list --status all",
+      "argv": [
+        "proposals",
+        "list",
+        "--status",
+        "all"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/",
+          "query": {
+            "status": "all",
+            "limit": "50"
+          },
+          "json": {
+            "proposals": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [],
+          "next": null,
+          "truncated": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/",
+            "query": {
+              "status": "all",
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text",
+      "argv": [
+        "proposals",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/",
+          "query": {
+            "status": "pending",
+            "limit": "50"
+          },
+          "json": {
+            "proposals": [
+              {
+                "id": "1b2c3d4e5f60718293a4b5c6d7e8f9a0",
+                "title": "Decline a clash",
+                "rationale": "",
+                "status": "pending",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-11-02T08:00:00Z",
+                "expires_at": "{{DAY+7}}T08:00:00Z",
+                "items": [
+                  {
+                    "id": "j1",
+                    "kind": "decline",
+                    "payload": {},
+                    "status": "pending",
+                    "reason": "",
+                    "preview": {
+                      "event_id": "e3",
+                      "title": "Standup",
+                      "start": "2025-11-07T15:00:00Z",
+                      "end": "2025-11-07T15:15:00Z",
+                      "comment": "Sorry",
+                      "organizer": {
+                        "email": "amy@example.com",
+                        "name": "Amy"
+                      }
+                    },
+                    "error_code": "",
+                    "applied_ref": "",
+                    "decided_at": null
+                  }
+                ]
+              },
+              {
+                "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+                "title": "Protect focus time",
+                "rationale": "You have no free block on Thursday.\nThis adds one.",
+                "status": "pending",
+                "source_client": "Claude Code",
+                "run_id": "run1",
+                "created_at": "2025-11-01T08:00:00Z",
+                "expires_at": "2025-11-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+                "items": [
+                  {
+                    "id": "i1",
+                    "kind": "focus_block",
+                    "payload": {
+                      "secret": 1
+                    },
+                    "status": "pending",
+                    "reason": "Thursday is full.",
+                    "preview": {
+                      "title": "Focus",
+                      "start": "2025-11-06T14:00:00Z",
+                      "end": "2025-11-06T16:00:00Z",
+                      "calendar_id": "cal1",
+                      "calendar_name": "Work"
+                    },
+                    "error_code": "",
+                    "applied_ref": "",
+                    "decided_at": null
+                  },
+                  {
+                    "id": "i2",
+                    "kind": "event_move",
+                    "payload": {},
+                    "status": "applied",
+                    "reason": "",
+                    "preview": {
+                      "event_id": "e1",
+                      "title": "1:1",
+                      "old_start": "2025-11-06T14:00:00Z",
+                      "old_end": "2025-11-06T14:30:00Z",
+                      "new_start": "2025-11-06T17:00:00Z",
+                      "new_end": "2025-11-06T17:30:00Z",
+                      "attendee_count": 1,
+                      "notifies_attendees": true
+                    },
+                    "error_code": "",
+                    "applied_ref": "e1",
+                    "decided_at": "2025-11-01T09:00:00Z"
+                  },
+                  {
+                    "id": "i3",
+                    "kind": "decline",
+                    "payload": {},
+                    "status": "failed",
+                    "reason": "Clashes with focus.",
+                    "preview": {
+                      "event_id": "e2",
+                      "title": "Optional sync",
+                      "start": "2025-11-06T15:00:00Z",
+                      "end": "2025-11-06T15:30:00Z",
+                      "comment": "",
+                      "organizer": {
+                        "email": "bob@example.com"
+                      }
+                    },
+                    "error_code": "event_gone",
+                    "applied_ref": "",
+                    "decided_at": "2025-11-01T09:00:00Z"
+                  },
+                  {
+                    "id": "i4",
+                    "kind": "weekly_note_section",
+                    "payload": {},
+                    "status": "rejected",
+                    "reason": null,
+                    "preview": {
+                      "week_start": "2025-11-03",
+                      "heading": "Focus",
+                      "markdown": "- Ship it",
+                      "note_id": null
+                    },
+                    "error_code": "",
+                    "applied_ref": "",
+                    "decided_at": "2025-11-01T09:00:00Z"
+                  },
+                  {
+                    "id": "i5",
+                    "kind": "future_kind",
+                    "payload": {},
+                    "status": "pending",
+                    "reason": "",
+                    "preview": {
+                      "x": 1
+                    },
+                    "error_code": "",
+                    "applied_ref": "",
+                    "decided_at": null
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "1b2c3d4e5f60718293a4b5c6d7e8f9a0  pending  Decline a clash (1 change)\n  Review in nocal: open it in the nocal app.\n0a1b2c3d4e5f60718293a4b5c6d7e8f9  expired  Protect focus time (5 changes)\n  Review in nocal: https://app.nocal.app/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/",
+            "query": {
+              "status": "pending",
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list empty text",
+      "argv": [
+        "proposals",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/",
+          "query": {
+            "status": "pending",
+            "limit": "50"
+          },
+          "json": {
+            "proposals": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "No proposals wait for review.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/",
+            "query": {
+              "status": "pending",
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list truncated",
+      "argv": [
+        "proposals",
+        "list",
+        "--status",
+        "resolved"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/",
+          "query": {
+            "status": "resolved",
+            "limit": "50"
+          },
+          "json": {
+            "proposals": [
+              {
+                "id": "00000000000000000000000000000000",
+                "title": "Proposal 0",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000000",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000001",
+                "title": "Proposal 1",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000001",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000002",
+                "title": "Proposal 2",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000002",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000003",
+                "title": "Proposal 3",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000003",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000004",
+                "title": "Proposal 4",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000004",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000005",
+                "title": "Proposal 5",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000005",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000006",
+                "title": "Proposal 6",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000006",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000007",
+                "title": "Proposal 7",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000007",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000008",
+                "title": "Proposal 8",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000008",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000009",
+                "title": "Proposal 9",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000009",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000000a",
+                "title": "Proposal 10",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000000a",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000000b",
+                "title": "Proposal 11",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000000b",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000000c",
+                "title": "Proposal 12",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000000c",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000000d",
+                "title": "Proposal 13",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000000d",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000000e",
+                "title": "Proposal 14",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000000e",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000000f",
+                "title": "Proposal 15",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000000f",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000010",
+                "title": "Proposal 16",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000010",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000011",
+                "title": "Proposal 17",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000011",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000012",
+                "title": "Proposal 18",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000012",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000013",
+                "title": "Proposal 19",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000013",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000014",
+                "title": "Proposal 20",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000014",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000015",
+                "title": "Proposal 21",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000015",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000016",
+                "title": "Proposal 22",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000016",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000017",
+                "title": "Proposal 23",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000017",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000018",
+                "title": "Proposal 24",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000018",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000019",
+                "title": "Proposal 25",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000019",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000001a",
+                "title": "Proposal 26",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000001a",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000001b",
+                "title": "Proposal 27",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000001b",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000001c",
+                "title": "Proposal 28",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000001c",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000001d",
+                "title": "Proposal 29",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000001d",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000001e",
+                "title": "Proposal 30",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000001e",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000001f",
+                "title": "Proposal 31",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000001f",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000020",
+                "title": "Proposal 32",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000020",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000021",
+                "title": "Proposal 33",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000021",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000022",
+                "title": "Proposal 34",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000022",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000023",
+                "title": "Proposal 35",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000023",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000024",
+                "title": "Proposal 36",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000024",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000025",
+                "title": "Proposal 37",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000025",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000026",
+                "title": "Proposal 38",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000026",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000027",
+                "title": "Proposal 39",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000027",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000028",
+                "title": "Proposal 40",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000028",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000029",
+                "title": "Proposal 41",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000029",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000002a",
+                "title": "Proposal 42",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000002a",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000002b",
+                "title": "Proposal 43",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000002b",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000002c",
+                "title": "Proposal 44",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000002c",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000002d",
+                "title": "Proposal 45",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000002d",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000002e",
+                "title": "Proposal 46",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000002e",
+                "items": []
+              },
+              {
+                "id": "0000000000000000000000000000002f",
+                "title": "Proposal 47",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000002f",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000030",
+                "title": "Proposal 48",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000030",
+                "items": []
+              },
+              {
+                "id": "00000000000000000000000000000031",
+                "title": "Proposal 49",
+                "rationale": "",
+                "status": "resolved",
+                "source_client": "",
+                "run_id": null,
+                "created_at": "2025-10-01T08:00:00Z",
+                "expires_at": "2025-10-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000031",
+                "items": []
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "00000000000000000000000000000000",
+              "title": "Proposal 0",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000000",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000001",
+              "title": "Proposal 1",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000001",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000002",
+              "title": "Proposal 2",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000002",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000003",
+              "title": "Proposal 3",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000003",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000004",
+              "title": "Proposal 4",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000004",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000005",
+              "title": "Proposal 5",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000005",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000006",
+              "title": "Proposal 6",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000006",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000007",
+              "title": "Proposal 7",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000007",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000008",
+              "title": "Proposal 8",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000008",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000009",
+              "title": "Proposal 9",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000009",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000000a",
+              "title": "Proposal 10",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000000a",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000000b",
+              "title": "Proposal 11",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000000b",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000000c",
+              "title": "Proposal 12",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000000c",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000000d",
+              "title": "Proposal 13",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000000d",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000000e",
+              "title": "Proposal 14",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000000e",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000000f",
+              "title": "Proposal 15",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000000f",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000010",
+              "title": "Proposal 16",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000010",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000011",
+              "title": "Proposal 17",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000011",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000012",
+              "title": "Proposal 18",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000012",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000013",
+              "title": "Proposal 19",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000013",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000014",
+              "title": "Proposal 20",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000014",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000015",
+              "title": "Proposal 21",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000015",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000016",
+              "title": "Proposal 22",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000016",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000017",
+              "title": "Proposal 23",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000017",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000018",
+              "title": "Proposal 24",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000018",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000019",
+              "title": "Proposal 25",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000019",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000001a",
+              "title": "Proposal 26",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000001a",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000001b",
+              "title": "Proposal 27",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000001b",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000001c",
+              "title": "Proposal 28",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000001c",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000001d",
+              "title": "Proposal 29",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000001d",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000001e",
+              "title": "Proposal 30",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000001e",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000001f",
+              "title": "Proposal 31",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000001f",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000020",
+              "title": "Proposal 32",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000020",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000021",
+              "title": "Proposal 33",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000021",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000022",
+              "title": "Proposal 34",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000022",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000023",
+              "title": "Proposal 35",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000023",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000024",
+              "title": "Proposal 36",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000024",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000025",
+              "title": "Proposal 37",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000025",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000026",
+              "title": "Proposal 38",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000026",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000027",
+              "title": "Proposal 39",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000027",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000028",
+              "title": "Proposal 40",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000028",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000029",
+              "title": "Proposal 41",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000029",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000002a",
+              "title": "Proposal 42",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000002a",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000002b",
+              "title": "Proposal 43",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000002b",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000002c",
+              "title": "Proposal 44",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000002c",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000002d",
+              "title": "Proposal 45",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000002d",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000002e",
+              "title": "Proposal 46",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000002e",
+              "items": []
+            },
+            {
+              "id": "0000000000000000000000000000002f",
+              "title": "Proposal 47",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/0000000000000000000000000000002f",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000030",
+              "title": "Proposal 48",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000030",
+              "items": []
+            },
+            {
+              "id": "00000000000000000000000000000031",
+              "title": "Proposal 49",
+              "rationale": "",
+              "status": "resolved",
+              "source_client": "",
+              "run_id": null,
+              "created_at": "2025-10-01T08:00:00Z",
+              "expires_at": "2025-10-08T08:00:00Z",
+              "review_url": "https://app.nocal.app/proposals/00000000000000000000000000000031",
+              "items": []
+            }
+          ],
+          "next": null,
+          "truncated": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/",
+            "query": {
+              "status": "resolved",
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list bad status",
+      "argv": [
+        "proposals",
+        "list",
+        "--status",
+        "open"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--status must be one of: pending, resolved, all."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list insufficient_scope",
+      "argv": [
+        "proposals",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/",
+          "status": 403,
+          "json": {
+            "type": "client_error",
+            "errors": [
+              {
+                "code": "permission_denied",
+                "detail": "Missing required scope: agent:read",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "insufficient_scope",
+            "message": "HTTP 403: Missing required scope: agent:read. Use a NOCAL_TOKEN with that scope, or unset NOCAL_TOKEN and run `nocal login`.",
+            "status": 403,
+            "details": {
+              "type": "client_error",
+              "errors": [
+                {
+                  "code": "permission_denied",
+                  "detail": "Missing required scope: agent:read",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/",
+            "query": {
+              "status": "pending",
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get success",
+      "argv": [
+        "proposals",
+        "get",
+        "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/",
+          "json": {
+            "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+            "title": "Protect focus time",
+            "rationale": "You have no free block on Thursday.\nThis adds one.",
+            "status": "pending",
+            "source_client": "Claude Code",
+            "run_id": "run1",
+            "created_at": "2025-11-01T08:00:00Z",
+            "expires_at": "2025-11-08T08:00:00Z",
+            "review_url": "https://app.nocal.app/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+            "items": [
+              {
+                "id": "i1",
+                "kind": "focus_block",
+                "payload": {
+                  "secret": 1
+                },
+                "status": "pending",
+                "reason": "Thursday is full.",
+                "preview": {
+                  "title": "Focus",
+                  "start": "2025-11-06T14:00:00Z",
+                  "end": "2025-11-06T16:00:00Z",
+                  "calendar_id": "cal1",
+                  "calendar_name": "Work"
+                },
+                "error_code": "",
+                "applied_ref": "",
+                "decided_at": null
+              },
+              {
+                "id": "i2",
+                "kind": "event_move",
+                "payload": {},
+                "status": "applied",
+                "reason": "",
+                "preview": {
+                  "event_id": "e1",
+                  "title": "1:1",
+                  "old_start": "2025-11-06T14:00:00Z",
+                  "old_end": "2025-11-06T14:30:00Z",
+                  "new_start": "2025-11-06T17:00:00Z",
+                  "new_end": "2025-11-06T17:30:00Z",
+                  "attendee_count": 1,
+                  "notifies_attendees": true
+                },
+                "error_code": "",
+                "applied_ref": "e1",
+                "decided_at": "2025-11-01T09:00:00Z"
+              },
+              {
+                "id": "i3",
+                "kind": "decline",
+                "payload": {},
+                "status": "failed",
+                "reason": "Clashes with focus.",
+                "preview": {
+                  "event_id": "e2",
+                  "title": "Optional sync",
+                  "start": "2025-11-06T15:00:00Z",
+                  "end": "2025-11-06T15:30:00Z",
+                  "comment": "",
+                  "organizer": {
+                    "email": "bob@example.com"
+                  }
+                },
+                "error_code": "event_gone",
+                "applied_ref": "",
+                "decided_at": "2025-11-01T09:00:00Z"
+              },
+              {
+                "id": "i4",
+                "kind": "weekly_note_section",
+                "payload": {},
+                "status": "rejected",
+                "reason": null,
+                "preview": {
+                  "week_start": "2025-11-03",
+                  "heading": "Focus",
+                  "markdown": "- Ship it",
+                  "note_id": null
+                },
+                "error_code": "",
+                "applied_ref": "",
+                "decided_at": "2025-11-01T09:00:00Z"
+              },
+              {
+                "id": "i5",
+                "kind": "future_kind",
+                "payload": {},
+                "status": "pending",
+                "reason": "",
+                "preview": {
+                  "x": 1
+                },
+                "error_code": "",
+                "applied_ref": "",
+                "decided_at": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+          "title": "Protect focus time",
+          "rationale": "You have no free block on Thursday.\nThis adds one.",
+          "status": "pending",
+          "source_client": "Claude Code",
+          "run_id": "run1",
+          "created_at": "2025-11-01T08:00:00Z",
+          "expires_at": "2025-11-08T08:00:00Z",
+          "review_url": "https://app.nocal.app/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+          "items": [
+            {
+              "id": "i1",
+              "kind": "focus_block",
+              "status": "pending",
+              "reason": "Thursday is full.",
+              "preview": {
+                "title": "Focus",
+                "start": "2025-11-06T14:00:00Z",
+                "end": "2025-11-06T16:00:00Z",
+                "calendar_id": "cal1",
+                "calendar_name": "Work"
+              },
+              "error_code": "",
+              "applied_ref": "",
+              "decided_at": null
+            },
+            {
+              "id": "i2",
+              "kind": "event_move",
+              "status": "applied",
+              "reason": "",
+              "preview": {
+                "event_id": "e1",
+                "title": "1:1",
+                "old_start": "2025-11-06T14:00:00Z",
+                "old_end": "2025-11-06T14:30:00Z",
+                "new_start": "2025-11-06T17:00:00Z",
+                "new_end": "2025-11-06T17:30:00Z",
+                "attendee_count": 1,
+                "notifies_attendees": true
+              },
+              "error_code": "",
+              "applied_ref": "e1",
+              "decided_at": "2025-11-01T09:00:00Z"
+            },
+            {
+              "id": "i3",
+              "kind": "decline",
+              "status": "failed",
+              "reason": "Clashes with focus.",
+              "preview": {
+                "event_id": "e2",
+                "title": "Optional sync",
+                "start": "2025-11-06T15:00:00Z",
+                "end": "2025-11-06T15:30:00Z",
+                "comment": "",
+                "organizer": {
+                  "email": "bob@example.com",
+                  "name": null
+                }
+              },
+              "error_code": "event_gone",
+              "applied_ref": "",
+              "decided_at": "2025-11-01T09:00:00Z"
+            },
+            {
+              "id": "i4",
+              "kind": "weekly_note_section",
+              "status": "rejected",
+              "reason": "",
+              "preview": {
+                "week_start": "2025-11-03",
+                "heading": "Focus",
+                "markdown": "- Ship it",
+                "note_id": null
+              },
+              "error_code": "",
+              "applied_ref": "",
+              "decided_at": "2025-11-01T09:00:00Z"
+            },
+            {
+              "id": "i5",
+              "kind": "future_kind",
+              "status": "pending",
+              "reason": "",
+              "preview": null,
+              "error_code": "",
+              "applied_ref": "",
+              "decided_at": null
+            }
+          ]
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get text expired",
+      "argv": [
+        "proposals",
+        "get",
+        "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/",
+          "json": {
+            "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+            "title": "Protect focus time",
+            "rationale": "You have no free block on Thursday.\nThis adds one.",
+            "status": "pending",
+            "source_client": "Claude Code",
+            "run_id": "run1",
+            "created_at": "2025-11-01T08:00:00Z",
+            "expires_at": "2025-11-08T08:00:00Z",
+            "review_url": "https://app.nocal.app/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+            "items": [
+              {
+                "id": "i1",
+                "kind": "focus_block",
+                "payload": {
+                  "secret": 1
+                },
+                "status": "pending",
+                "reason": "Thursday is full.",
+                "preview": {
+                  "title": "Focus",
+                  "start": "2025-11-06T14:00:00Z",
+                  "end": "2025-11-06T16:00:00Z",
+                  "calendar_id": "cal1",
+                  "calendar_name": "Work"
+                },
+                "error_code": "",
+                "applied_ref": "",
+                "decided_at": null
+              },
+              {
+                "id": "i2",
+                "kind": "event_move",
+                "payload": {},
+                "status": "applied",
+                "reason": "",
+                "preview": {
+                  "event_id": "e1",
+                  "title": "1:1",
+                  "old_start": "2025-11-06T14:00:00Z",
+                  "old_end": "2025-11-06T14:30:00Z",
+                  "new_start": "2025-11-06T17:00:00Z",
+                  "new_end": "2025-11-06T17:30:00Z",
+                  "attendee_count": 1,
+                  "notifies_attendees": true
+                },
+                "error_code": "",
+                "applied_ref": "e1",
+                "decided_at": "2025-11-01T09:00:00Z"
+              },
+              {
+                "id": "i3",
+                "kind": "decline",
+                "payload": {},
+                "status": "failed",
+                "reason": "Clashes with focus.",
+                "preview": {
+                  "event_id": "e2",
+                  "title": "Optional sync",
+                  "start": "2025-11-06T15:00:00Z",
+                  "end": "2025-11-06T15:30:00Z",
+                  "comment": "",
+                  "organizer": {
+                    "email": "bob@example.com"
+                  }
+                },
+                "error_code": "event_gone",
+                "applied_ref": "",
+                "decided_at": "2025-11-01T09:00:00Z"
+              },
+              {
+                "id": "i4",
+                "kind": "weekly_note_section",
+                "payload": {},
+                "status": "rejected",
+                "reason": null,
+                "preview": {
+                  "week_start": "2025-11-03",
+                  "heading": "Focus",
+                  "markdown": "- Ship it",
+                  "note_id": null
+                },
+                "error_code": "",
+                "applied_ref": "",
+                "decided_at": "2025-11-01T09:00:00Z"
+              },
+              {
+                "id": "i5",
+                "kind": "future_kind",
+                "payload": {},
+                "status": "pending",
+                "reason": "",
+                "preview": {
+                  "x": 1
+                },
+                "error_code": "",
+                "applied_ref": "",
+                "decided_at": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Protect focus time\n  You have no free block on Thursday.\n  This adds one.\nStatus: expired\nExpires: 2025-11-08T08:00:00Z\nFrom: Claude Code\nId: 0a1b2c3d4e5f60718293a4b5c6d7e8f9\nChanges:\n  [pending] Focus block \"Focus\" 2025-11-06T14:00:00Z to 2025-11-06T16:00:00Z  (Thursday is full.)\n  [applied] Move \"1:1\" from 2025-11-06T14:00:00Z to 2025-11-06T17:00:00Z\n  [failed] Decline \"Optional sync\" at 2025-11-06T15:00:00Z  (Clashes with focus.)\n  [rejected] Add \"Focus\" to the weekly note for 2025-11-03\n  [pending] future_kind\n\nThis proposal expired. It can no longer be approved. See it in nocal: https://app.nocal.app/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get text pending no link",
+      "argv": [
+        "proposals",
+        "get",
+        "1b2c3d4e5f60718293a4b5c6d7e8f9a0"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/1b2c3d4e5f60718293a4b5c6d7e8f9a0/",
+          "json": {
+            "id": "1b2c3d4e5f60718293a4b5c6d7e8f9a0",
+            "title": "Decline a clash",
+            "rationale": "",
+            "status": "pending",
+            "source_client": "",
+            "run_id": null,
+            "created_at": "2025-11-02T08:00:00Z",
+            "expires_at": "{{DAY+7}}T08:00:00Z",
+            "items": [
+              {
+                "id": "j1",
+                "kind": "decline",
+                "payload": {},
+                "status": "pending",
+                "reason": "",
+                "preview": {
+                  "event_id": "e3",
+                  "title": "Standup",
+                  "start": "2025-11-07T15:00:00Z",
+                  "end": "2025-11-07T15:15:00Z",
+                  "comment": "Sorry",
+                  "organizer": {
+                    "email": "amy@example.com",
+                    "name": "Amy"
+                  }
+                },
+                "error_code": "",
+                "applied_ref": "",
+                "decided_at": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Decline a clash\nStatus: pending\nExpires: {{DAY+7}}T08:00:00Z\nId: 1b2c3d4e5f60718293a4b5c6d7e8f9a0\nChanges:\n  [pending] Decline \"Standup\" at 2025-11-07T15:00:00Z\n\nApprove or reject it in nocal: open it in the nocal app.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/1b2c3d4e5f60718293a4b5c6d7e8f9a0/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get bad id",
+      "argv": [
+        "proposals",
+        "get",
+        "abc"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"abc\" is not a proposal id. Use an id from `nocal proposals list`."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "get 404 api_error",
+      "argv": [
+        "proposals",
+        "get",
+        "1b2c3d4e5f60718293a4b5c6d7e8f9a0"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/1b2c3d4e5f60718293a4b5c6d7e8f9a0/",
+          "status": 404,
+          "json": {
+            "detail": "Not found."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: Not found.",
+            "status": 404,
+            "details": {
+              "detail": "Not found."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/1b2c3d4e5f60718293a4b5c6d7e8f9a0/"
+          }
+        ]
+      }
+    }
+  ]
+}

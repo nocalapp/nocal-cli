@@ -1,0 +1,604 @@
+{
+  "cases": [
+    {
+      "name": "done",
+      "argv": [
+        "tasks",
+        "done",
+        "0f1e2d3c4b5a49788796a5b4c3d2e1f0"
+      ],
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+          "json": {
+            "uuid": "0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+            "is_completed": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "uuid": "0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+          "is_completed": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+            "body": {
+              "is_completed": true,
+              "modified_at": "{{NOW}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "undo",
+      "argv": [
+        "tasks",
+        "undo",
+        "0f1e2d3c4b5a49788796a5b4c3d2e1f0"
+      ],
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+          "json": {
+            "uuid": "0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+            "is_completed": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "uuid": "0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+          "is_completed": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+            "body": {
+              "is_completed": false,
+              "modified_at": "{{NOW}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "done text",
+      "argv": [
+        "tasks",
+        "done",
+        "0f1e2d3c4b5a49788796a5b4c3d2e1f0"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+          "json": {
+            "uuid": "0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+            "is_completed": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Checked off task 0f1e2d3c4b5a49788796a5b4c3d2e1f0.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+            "body": {
+              "is_completed": true,
+              "modified_at": "{{NOW}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "undo text",
+      "argv": [
+        "tasks",
+        "undo",
+        "0f1e2d3c4b5a49788796a5b4c3d2e1f0"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+          "json": {
+            "uuid": "0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+            "is_completed": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Marked task 0f1e2d3c4b5a49788796a5b4c3d2e1f0 as not done.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+            "body": {
+              "is_completed": false,
+              "modified_at": "{{NOW}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "done conflict",
+      "argv": [
+        "tasks",
+        "done",
+        "0f1e2d3c4b5a49788796a5b4c3d2e1f0"
+      ],
+      "routes": [
+        {
+          "method": "PATCH",
+          "status": 409,
+          "json": {
+            "errors": [
+              {
+                "code": "content_conflict",
+                "detail": "The note changed.",
+                "details": {
+                  "current_last_modified": "2025-03-01T10:00:00Z"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 6,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "conflict",
+            "message": "The note changed while the task was updated. Nothing was stored. Run the command again.",
+            "status": 409,
+            "details": {
+              "errors": [
+                {
+                  "code": "content_conflict",
+                  "detail": "The note changed.",
+                  "details": {
+                    "current_last_modified": "2025-03-01T10:00:00Z"
+                  }
+                }
+              ]
+            },
+            "current_last_modified": "2025-03-01T10:00:00Z"
+          }
+        },
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+            "body": {
+              "is_completed": true,
+              "modified_at": "{{NOW}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "done task_not_in_note",
+      "argv": [
+        "tasks",
+        "done",
+        "0f1e2d3c4b5a49788796a5b4c3d2e1f0"
+      ],
+      "routes": [
+        {
+          "method": "PATCH",
+          "status": 409,
+          "json": {
+            "errors": [
+              {
+                "code": "task_not_in_note",
+                "detail": "The task is not in its note."
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 409: task 0f1e2d3c4b5a49788796a5b4c3d2e1f0 is no longer in its note. Nothing was stored. Run `nocal tasks list` to get the current tasks.",
+            "status": 409,
+            "details": {
+              "errors": [
+                {
+                  "code": "task_not_in_note",
+                  "detail": "The task is not in its note."
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+            "body": {
+              "is_completed": true,
+              "modified_at": "{{NOW}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "done ydoc_sync_failed 503",
+      "argv": [
+        "tasks",
+        "done",
+        "0f1e2d3c4b5a49788796a5b4c3d2e1f0"
+      ],
+      "routes": [
+        {
+          "method": "PATCH",
+          "status": 503,
+          "json": {
+            "errors": [
+              {
+                "code": "ydoc_sync_failed",
+                "detail": "Try later."
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 503: nocal could not update the note. Nothing was stored. Try again later.",
+            "status": 503,
+            "details": {
+              "errors": [
+                {
+                  "code": "ydoc_sync_failed",
+                  "detail": "Try later."
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+            "body": {
+              "is_completed": true,
+              "modified_at": "{{NOW}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "done note_too_large",
+      "argv": [
+        "tasks",
+        "done",
+        "0f1e2d3c4b5a49788796a5b4c3d2e1f0"
+      ],
+      "routes": [
+        {
+          "method": "PATCH",
+          "status": 400,
+          "json": {
+            "errors": [
+              {
+                "code": "note_too_large",
+                "detail": "Too large."
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 400: nocal cannot update this note (it cannot be converted or is too large). Nothing was stored. Running it again will not help.",
+            "status": 400,
+            "details": {
+              "errors": [
+                {
+                  "code": "note_too_large",
+                  "detail": "Too large."
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+            "body": {
+              "is_completed": true,
+              "modified_at": "{{NOW}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "done 404",
+      "argv": [
+        "tasks",
+        "done",
+        "0f1e2d3c4b5a49788796a5b4c3d2e1f0"
+      ],
+      "routes": [
+        {
+          "method": "PATCH",
+          "status": 404,
+          "json": {
+            "detail": "Not found."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: Not found.",
+            "status": 404,
+            "details": {
+              "detail": "Not found."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+            "body": {
+              "is_completed": true,
+              "modified_at": "{{NOW}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "undo 500",
+      "argv": [
+        "tasks",
+        "undo",
+        "0f1e2d3c4b5a49788796a5b4c3d2e1f0"
+      ],
+      "routes": [
+        {
+          "method": "PATCH",
+          "status": 500,
+          "json": {
+            "detail": "boom"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 500: boom",
+            "status": 500,
+            "details": {
+              "detail": "boom"
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+            "body": {
+              "is_completed": false,
+              "modified_at": "{{NOW}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "done task_not_found",
+      "argv": [
+        "tasks",
+        "done",
+        "0f1e2d3c4b5a49788796a5b4c3d2e1f0"
+      ],
+      "routes": [
+        {
+          "method": "PATCH",
+          "status": 404,
+          "json": {
+            "errors": [
+              {
+                "code": "task_not_found",
+                "detail": "Not found."
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: task 0f1e2d3c4b5a49788796a5b4c3d2e1f0 was removed from its note. Nothing was stored. Run `nocal tasks list` to get the current tasks.",
+            "status": 404,
+            "details": {
+              "errors": [
+                {
+                  "code": "task_not_found",
+                  "detail": "Not found."
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+            "body": {
+              "is_completed": true,
+              "modified_at": "{{NOW}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "done note_not_found",
+      "argv": [
+        "tasks",
+        "done",
+        "0f1e2d3c4b5a49788796a5b4c3d2e1f0"
+      ],
+      "routes": [
+        {
+          "method": "PATCH",
+          "status": 404,
+          "json": {
+            "errors": [
+              {
+                "code": "note_not_found",
+                "detail": "Not found."
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: the note of task 0f1e2d3c4b5a49788796a5b4c3d2e1f0 was deleted. Nothing was stored.",
+            "status": 404,
+            "details": {
+              "errors": [
+                {
+                  "code": "note_not_found",
+                  "detail": "Not found."
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+            "body": {
+              "is_completed": true,
+              "modified_at": "{{NOW}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "done conflict text",
+      "argv": [
+        "tasks",
+        "done",
+        "0f1e2d3c4b5a49788796a5b4c3d2e1f0"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "PATCH",
+          "status": 409,
+          "json": {
+            "errors": [
+              {
+                "code": "content_conflict",
+                "detail": "The note changed.",
+                "details": {
+                  "current_last_modified": "2025-03-01T10:00:00Z"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 6,
+        "stdout": null,
+        "stderr_text": "error: The note changed while the task was updated. Nothing was stored. Run the command again.\n",
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/tasks/0f1e2d3c4b5a49788796a5b4c3d2e1f0/",
+            "body": {
+              "is_completed": true,
+              "modified_at": "{{NOW}}"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

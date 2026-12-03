@@ -1,0 +1,490 @@
+{
+  "cases": [
+    {
+      "name": "list empty",
+      "argv": [
+        "config",
+        "list"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "profile": "default",
+          "values": {
+            "api_url": null,
+            "output": null,
+            "org": null,
+            "timeout": null
+          }
+        },
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "list",
+      "argv": [
+        "config",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "json",
+              "timeout": 12,
+              "org": "org-1"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "profile": "default",
+          "values": {
+            "api_url": null,
+            "output": "json",
+            "org": "org-1",
+            "timeout": 12
+          }
+        },
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "list text",
+      "argv": [
+        "config",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text",
+              "org": "org-1"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout_text": "output=text\norg=org-1\n",
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "get set value",
+      "argv": [
+        "config",
+        "get",
+        "org"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "org": "org-1"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "profile": "default",
+          "key": "org",
+          "value": "org-1"
+        },
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "get unset value",
+      "argv": [
+        "config",
+        "get",
+        "org"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "profile": "default",
+          "key": "org",
+          "value": null
+        },
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "get unknown key is usage",
+      "argv": [
+        "config",
+        "get",
+        "color"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Command-argument value 'color' is invalid for argument 'key'. Allowed choices are api_url, output, org, timeout."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "set output",
+      "argv": [
+        "config",
+        "set",
+        "output",
+        "json"
+      ],
+      "check_files": [
+        "{{CONFIG_DIR}}/config.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "profile": "default",
+          "key": "output",
+          "value": "json"
+        },
+        "stderr": null,
+        "requests": [],
+        "files": {
+          "{{CONFIG_DIR}}/config.json": {
+            "json": {
+              "version": 1,
+              "profiles": {
+                "default": {
+                  "output": "json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "set timeout",
+      "argv": [
+        "config",
+        "set",
+        "timeout",
+        "45"
+      ],
+      "check_files": [
+        "{{CONFIG_DIR}}/config.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "profile": "default",
+          "key": "timeout",
+          "value": 45
+        },
+        "stderr": null,
+        "requests": [],
+        "files": {
+          "{{CONFIG_DIR}}/config.json": {
+            "json": {
+              "version": 1,
+              "profiles": {
+                "default": {
+                  "timeout": 45
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "set bad timeout is usage",
+      "argv": [
+        "config",
+        "set",
+        "timeout",
+        "never"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "timeout must be a number of seconds from 0.001 to 2147483.647."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "set bad output is usage",
+      "argv": [
+        "config",
+        "set",
+        "output",
+        "yaml"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "output must be one of: json, text, auto."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "set api_url",
+      "argv": [
+        "config",
+        "set",
+        "api_url",
+        "https://staging.example.com/"
+      ],
+      "check_files": [
+        "{{CONFIG_DIR}}/config.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "profile": "default",
+          "key": "api_url",
+          "value": "https://staging.example.com"
+        },
+        "stderr_text": "Note: NOCAL_API_URL is set, and it wins over this setting until you unset it.\n",
+        "requests": [],
+        "files": {
+          "{{CONFIG_DIR}}/config.json": {
+            "json": {
+              "version": 1,
+              "profiles": {
+                "default": {
+                  "api_url": "https://staging.example.com"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "set http api_url is usage",
+      "argv": [
+        "config",
+        "set",
+        "api_url",
+        "http://staging.example.com"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "api_url must use https. Plain http is allowed only for localhost and 127.0.0.1: http://staging.example.com"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "set in a named profile",
+      "argv": [
+        "config",
+        "set",
+        "org",
+        "org-9",
+        "--profile",
+        "work"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "org": "org-1"
+            }
+          }
+        }
+      },
+      "check_files": [
+        "{{CONFIG_DIR}}/config.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "profile": "work",
+          "key": "org",
+          "value": "org-9"
+        },
+        "stderr": null,
+        "requests": [],
+        "files": {
+          "{{CONFIG_DIR}}/config.json": {
+            "json": {
+              "profiles": {
+                "default": {
+                  "org": "org-1"
+                },
+                "work": {
+                  "org": "org-9"
+                }
+              },
+              "version": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "NOCAL_PROFILE picks the profile",
+      "argv": [
+        "config",
+        "get",
+        "org"
+      ],
+      "env": {
+        "NOCAL_PROFILE": "work"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "org": "org-1"
+            },
+            "work": {
+              "org": "org-9"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "profile": "work",
+          "key": "org",
+          "value": "org-9"
+        },
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "unset",
+      "argv": [
+        "config",
+        "unset",
+        "org"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "org": "org-1",
+              "output": "json"
+            }
+          }
+        }
+      },
+      "check_files": [
+        "{{CONFIG_DIR}}/config.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "profile": "default",
+          "key": "org",
+          "value": null
+        },
+        "stderr": null,
+        "requests": [],
+        "files": {
+          "{{CONFIG_DIR}}/config.json": {
+            "json": {
+              "profiles": {
+                "default": {
+                  "output": "json"
+                }
+              },
+              "version": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "unset unknown key is usage",
+      "argv": [
+        "config",
+        "unset",
+        "color"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Command-argument value 'color' is invalid for argument 'key'. Allowed choices are api_url, output, org, timeout."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "broken config file",
+      "argv": [
+        "config",
+        "list"
+      ],
+      "config": {
+        "config.json": "{not json"
+      },
+      "expect": {
+        "exit": 1,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "error",
+            "message": "The config file is not valid JSON: {{CONFIG_DIR}}/config.json. Fix it or delete it."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "bad profile name is usage",
+      "argv": [
+        "config",
+        "list",
+        "--profile",
+        "../x"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--profile must be a profile name: letters, digits, - and _, starting with a letter or digit, at most 64 characters. Got: \"../x\""
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,742 @@
+{
+  "cases": [
+    {
+      "name": "get success",
+      "argv": [
+        "working-on",
+        "get"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/working-on/",
+          "json": {
+            "narrative": "Shipping the CLI.\nThen the docs.",
+            "team_visible": true,
+            "updated_at": "2025-11-04T15:30:00Z",
+            "updated_by": "nocal CLI",
+            "threads": [
+              {
+                "id": "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f",
+                "title": "Ship the CLI team command",
+                "status": "active",
+                "summary": "Tests pass, PR in review",
+                "last_activity_at": "2025-11-04T15:30:00Z",
+                "links": [
+                  "https://github.com/example/repo/pull/12"
+                ],
+                "pinned": true,
+                "hidden_from_team": false,
+                "sources": [
+                  "nocal CLI"
+                ],
+                "extra_field": 1
+              },
+              {
+                "id": "2a1b3c4d5e6f47a8b9c0d1e2f3a4b5c6",
+                "title": "Write docs",
+                "status": "waiting",
+                "summary": "",
+                "last_activity_at": "2025-11-03T09:00:00Z"
+              }
+            ],
+            "reporters": [
+              {
+                "source_client": "nocal CLI",
+                "occurred_at": "2025-11-04T15:30:00Z"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "narrative": "Shipping the CLI.\nThen the docs.",
+          "team_visible": true,
+          "updated_at": "2025-11-04T15:30:00Z",
+          "updated_by": "nocal CLI",
+          "threads": [
+            {
+              "id": "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f",
+              "title": "Ship the CLI team command",
+              "status": "active",
+              "summary": "Tests pass, PR in review",
+              "last_activity_at": "2025-11-04T15:30:00Z",
+              "links": [
+                "https://github.com/example/repo/pull/12"
+              ],
+              "pinned": true,
+              "hidden_from_team": false,
+              "sources": [
+                "nocal CLI"
+              ]
+            },
+            {
+              "id": "2a1b3c4d5e6f47a8b9c0d1e2f3a4b5c6",
+              "title": "Write docs",
+              "status": "waiting",
+              "summary": "",
+              "last_activity_at": "2025-11-03T09:00:00Z",
+              "links": [],
+              "pinned": false,
+              "hidden_from_team": false,
+              "sources": []
+            }
+          ],
+          "reporters": [
+            {
+              "source_client": "nocal CLI",
+              "occurred_at": "2025-11-04T15:30:00Z"
+            }
+          ]
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/working-on/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get text",
+      "argv": [
+        "working-on",
+        "get"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/working-on/",
+          "json": {
+            "narrative": "Shipping the CLI.\nThen the docs.",
+            "team_visible": true,
+            "updated_at": "2025-11-04T15:30:00Z",
+            "updated_by": "nocal CLI",
+            "threads": [
+              {
+                "id": "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f",
+                "title": "Ship the CLI team command",
+                "status": "active",
+                "summary": "Tests pass, PR in review",
+                "last_activity_at": "2025-11-04T15:30:00Z",
+                "links": [
+                  "https://github.com/example/repo/pull/12"
+                ],
+                "pinned": true,
+                "hidden_from_team": false,
+                "sources": [
+                  "nocal CLI"
+                ],
+                "extra_field": 1
+              },
+              {
+                "id": "2a1b3c4d5e6f47a8b9c0d1e2f3a4b5c6",
+                "title": "Write docs",
+                "status": "waiting",
+                "summary": "",
+                "last_activity_at": "2025-11-03T09:00:00Z"
+              }
+            ],
+            "reporters": [
+              {
+                "source_client": "nocal CLI",
+                "occurred_at": "2025-11-04T15:30:00Z"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Shipping the CLI.\nThen the docs.\n\nThreads:\n  [active] Ship the CLI team command: Tests pass, PR in review  1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f\n  [waiting] Write docs  2a1b3c4d5e6f47a8b9c0d1e2f3a4b5c6\nShared with your team: yes\nUpdated 2025-11-04T15:30:00Z by nocal CLI\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/working-on/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get empty text",
+      "argv": [
+        "working-on",
+        "get"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/working-on/",
+          "json": {
+            "narrative": "",
+            "team_visible": false,
+            "updated_at": null,
+            "updated_by": "",
+            "threads": [],
+            "reporters": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Your Working on card is empty.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/working-on/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get insufficient_scope",
+      "argv": [
+        "working-on",
+        "get"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/working-on/",
+          "status": 403,
+          "json": {
+            "detail": "Missing required scope: agent:read"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "insufficient_scope",
+            "message": "HTTP 403: Missing required scope: agent:read. Use a NOCAL_TOKEN with that scope, or unset NOCAL_TOKEN and run `nocal login`.",
+            "status": 403,
+            "details": {
+              "detail": "Missing required scope: agent:read"
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/working-on/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get 500 api_error",
+      "argv": [
+        "working-on",
+        "get"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/working-on/",
+          "status": 500,
+          "json": {
+            "detail": "Internal server error."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 500: Internal server error.",
+            "status": 500,
+            "details": {
+              "detail": "Internal server error."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/working-on/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "update creates thread",
+      "argv": [
+        "working-on",
+        "update",
+        "Ship the CLI team command",
+        "--summary",
+        "Tests pass",
+        "--status",
+        "active",
+        "--link",
+        "https://github.com/example/repo/pull/12",
+        "--link",
+        "https://example.com/doc"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/working-on/updates/",
+          "json": {
+            "updated": 0,
+            "created": 1,
+            "thread_ids": [
+              "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "updated": 0,
+          "created": 1,
+          "thread_ids": [
+            "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f"
+          ],
+          "thread_id": "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/working-on/updates/",
+            "body": {
+              "threads": [
+                {
+                  "title": "Ship the CLI team command",
+                  "status": "active",
+                  "summary": "Tests pass",
+                  "links": [
+                    "https://github.com/example/repo/pull/12",
+                    "https://example.com/doc"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "update by thread done",
+      "argv": [
+        "working-on",
+        "update",
+        "--thread",
+        "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f",
+        "--status",
+        "done"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/working-on/updates/",
+          "json": {
+            "updated": 1,
+            "created": 0,
+            "thread_ids": [
+              "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "updated": 1,
+          "created": 0,
+          "thread_ids": [
+            "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f"
+          ],
+          "thread_id": "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/working-on/updates/",
+            "body": {
+              "threads": [
+                {
+                  "thread_id": "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f",
+                  "status": "done"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "update text",
+      "argv": [
+        "working-on",
+        "update",
+        "--thread",
+        "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f",
+        "--status",
+        "waiting"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/working-on/updates/",
+          "json": {
+            "updated": 1,
+            "created": 0,
+            "thread_ids": [
+              "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Updated thread 1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/working-on/updates/",
+            "body": {
+              "threads": [
+                {
+                  "thread_id": "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f",
+                  "status": "waiting"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "update no thread ids",
+      "argv": [
+        "working-on",
+        "update",
+        "Ship"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/working-on/updates/",
+          "json": {
+            "updated": 0,
+            "created": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "updated": 0,
+          "created": 1,
+          "thread_ids": [],
+          "thread_id": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/working-on/updates/",
+            "body": {
+              "threads": [
+                {
+                  "title": "Ship"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "update needs title or thread",
+      "argv": [
+        "working-on",
+        "update",
+        "--summary",
+        "x"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Pass a title, or --thread with an id from `nocal working-on get`."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "update empty title",
+      "argv": [
+        "working-on",
+        "update",
+        "  "
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "The title must not be empty."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "update bad status",
+      "argv": [
+        "working-on",
+        "update",
+        "Ship",
+        "--status",
+        "dropped"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--status must be one of active, waiting, done."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "update http link refused",
+      "argv": [
+        "working-on",
+        "update",
+        "Ship",
+        "--link",
+        "http://example.com/x"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--link \"http://example.com/x\" does not start with https:// and a host. Send an https:// URL with a punycode host and a percent-encoded path."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "update too many links",
+      "argv": [
+        "working-on",
+        "update",
+        "Ship",
+        "--link",
+        "https://example.com/0",
+        "--link",
+        "https://example.com/1",
+        "--link",
+        "https://example.com/2",
+        "--link",
+        "https://example.com/3",
+        "--link",
+        "https://example.com/4",
+        "--link",
+        "https://example.com/5"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Pass at most 5 --link values."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "update thread_not_found",
+      "argv": [
+        "working-on",
+        "update",
+        "--thread",
+        "2a1b3c4d5e6f47a8b9c0d1e2f3a4b5c6"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/working-on/updates/",
+          "status": 404,
+          "json": {
+            "error_code": "thread_not_found",
+            "message": "No thread has that id."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: No thread has that id.",
+            "status": 404,
+            "details": {
+              "error_code": "thread_not_found",
+              "message": "No thread has that id."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/working-on/updates/",
+            "body": {
+              "threads": [
+                {
+                  "thread_id": "2a1b3c4d5e6f47a8b9c0d1e2f3a4b5c6"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "update insufficient_scope",
+      "argv": [
+        "working-on",
+        "update",
+        "Ship"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/working-on/updates/",
+          "status": 403,
+          "json": {
+            "detail": "Missing required scope: agent:write"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "insufficient_scope",
+            "message": "HTTP 403: Missing required scope: agent:write. Use a NOCAL_TOKEN with that scope, or unset NOCAL_TOKEN and run `nocal login`.",
+            "status": 403,
+            "details": {
+              "detail": "Missing required scope: agent:write"
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/working-on/updates/",
+            "body": {
+              "threads": [
+                {
+                  "title": "Ship"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "update rate_limited",
+      "argv": [
+        "working-on",
+        "update",
+        "Ship"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/working-on/updates/",
+          "status": 429,
+          "json": {
+            "detail": "Request was throttled. Expected available in 30 seconds."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "rate_limited",
+            "message": "HTTP 429: Request was throttled. Expected available in 30 seconds.",
+            "status": 429,
+            "details": {
+              "detail": "Request was throttled. Expected available in 30 seconds."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/working-on/updates/",
+            "body": {
+              "threads": [
+                {
+                  "title": "Ship"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

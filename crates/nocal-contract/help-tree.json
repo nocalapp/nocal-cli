@@ -1,0 +1,480 @@
+{
+  "$about": "Every command and its own flags, from the help walk (tests/help.rs). RECORD=1 writes it.",
+  "nocal": [
+    "--api-url",
+    "--help",
+    "--json",
+    "--profile",
+    "--version"
+  ],
+  "nocal agent": [
+    "--help"
+  ],
+  "nocal agent engines": [
+    "--engine",
+    "--help"
+  ],
+  "nocal agent install": [
+    "--allow-origin",
+    "--app-url",
+    "--help",
+    "--no-open",
+    "--port"
+  ],
+  "nocal agent pair": [
+    "--app-url",
+    "--help",
+    "--no-open",
+    "--port"
+  ],
+  "nocal agent serve": [
+    "--allow-origin",
+    "--app-url",
+    "--help",
+    "--no-open",
+    "--port"
+  ],
+  "nocal agent status": [
+    "--help",
+    "--port"
+  ],
+  "nocal agent test": [
+    "--engine",
+    "--help",
+    "--model"
+  ],
+  "nocal agent uninstall": [
+    "--help",
+    "--keep-pairing"
+  ],
+  "nocal agent unpair": [
+    "--help"
+  ],
+  "nocal agent-context": [
+    "--help"
+  ],
+  "nocal agent-context get": [
+    "--help"
+  ],
+  "nocal api": [
+    "--field",
+    "--header",
+    "--help",
+    "--include",
+    "--input",
+    "--output",
+    "--paginate",
+    "--raw-field"
+  ],
+  "nocal ask": [
+    "--continue",
+    "--conversation",
+    "--engine",
+    "--help",
+    "--model"
+  ],
+  "nocal brief": [
+    "--help"
+  ],
+  "nocal brief today": [
+    "--help"
+  ],
+  "nocal calendar-groups": [
+    "--help"
+  ],
+  "nocal calendar-groups calendars": [
+    "--help"
+  ],
+  "nocal calendar-groups calendars get": [
+    "--help"
+  ],
+  "nocal calendar-groups get": [
+    "--help"
+  ],
+  "nocal calendar-groups list": [
+    "--cursor",
+    "--help",
+    "--limit"
+  ],
+  "nocal calendars": [
+    "--help"
+  ],
+  "nocal calendars get": [
+    "--help"
+  ],
+  "nocal calendars list": [
+    "--cursor",
+    "--help",
+    "--limit"
+  ],
+  "nocal completion": [
+    "--help"
+  ],
+  "nocal config": [
+    "--help"
+  ],
+  "nocal config get": [
+    "--help"
+  ],
+  "nocal config list": [
+    "--help"
+  ],
+  "nocal config set": [
+    "--help"
+  ],
+  "nocal config unset": [
+    "--help"
+  ],
+  "nocal conversations": [
+    "--help"
+  ],
+  "nocal conversations get": [
+    "--help"
+  ],
+  "nocal conversations list": [
+    "--cursor",
+    "--help",
+    "--limit"
+  ],
+  "nocal events": [
+    "--help"
+  ],
+  "nocal events get": [
+    "--help",
+    "--many"
+  ],
+  "nocal events labels": [
+    "--help"
+  ],
+  "nocal events labels list": [
+    "--cursor",
+    "--help",
+    "--limit"
+  ],
+  "nocal events list": [
+    "--calendar",
+    "--cursor",
+    "--from",
+    "--help",
+    "--include-cancelled",
+    "--limit",
+    "--no-expand",
+    "--to",
+    "--view"
+  ],
+  "nocal folders": [
+    "--help"
+  ],
+  "nocal folders create": [
+    "--color",
+    "--field",
+    "--help",
+    "--icon",
+    "--input",
+    "--is-space",
+    "--name",
+    "--no-is-space",
+    "--parent",
+    "--purpose",
+    "--raw-field",
+    "--sort-key",
+    "--space-note-content",
+    "--template",
+    "--template-state"
+  ],
+  "nocal folders delete": [
+    "--contents-action",
+    "--help",
+    "--yes"
+  ],
+  "nocal folders events": [
+    "--help"
+  ],
+  "nocal folders events add": [
+    "--calendar",
+    "--event-uid",
+    "--field",
+    "--help",
+    "--input",
+    "--is-recurring",
+    "--raw-field"
+  ],
+  "nocal folders events list": [
+    "--help"
+  ],
+  "nocal folders events remove": [
+    "--help",
+    "--yes"
+  ],
+  "nocal folders get": [
+    "--help",
+    "--include-trash",
+    "--no-include-trash"
+  ],
+  "nocal folders list": [
+    "--cursor",
+    "--help",
+    "--limit"
+  ],
+  "nocal folders notes": [
+    "--help"
+  ],
+  "nocal folders notes list": [
+    "--cursor",
+    "--help",
+    "--limit"
+  ],
+  "nocal folders restore": [
+    "--help"
+  ],
+  "nocal folders trash": [
+    "--help"
+  ],
+  "nocal folders trash list": [
+    "--cursor",
+    "--help",
+    "--limit"
+  ],
+  "nocal folders tree": [
+    "--help",
+    "--notes"
+  ],
+  "nocal folders update": [
+    "--color",
+    "--field",
+    "--help",
+    "--icon",
+    "--input",
+    "--is-space",
+    "--name",
+    "--no-is-space",
+    "--parent",
+    "--purpose",
+    "--raw-field",
+    "--sort-key",
+    "--template",
+    "--template-state"
+  ],
+  "nocal folders workspace-state": [
+    "--help"
+  ],
+  "nocal labels": [
+    "--help"
+  ],
+  "nocal labels list": [
+    "--cursor",
+    "--help",
+    "--limit"
+  ],
+  "nocal login": [
+    "--help",
+    "--no-browser",
+    "--with-token"
+  ],
+  "nocal logout": [
+    "--help"
+  ],
+  "nocal needs-you": [
+    "--help"
+  ],
+  "nocal needs-you dismiss": [
+    "--help",
+    "--until"
+  ],
+  "nocal needs-you list": [
+    "--help",
+    "--kind"
+  ],
+  "nocal notes": [
+    "--help"
+  ],
+  "nocal notes clean": [
+    "--dry-run",
+    "--field",
+    "--help",
+    "--input",
+    "--keep",
+    "--no-dry-run",
+    "--raw-field",
+    "--yes"
+  ],
+  "nocal notes create": [
+    "--file",
+    "--folder",
+    "--help",
+    "--title"
+  ],
+  "nocal notes delete": [
+    "--help",
+    "--yes"
+  ],
+  "nocal notes edit": [
+    "--create",
+    "--expected-last-modified",
+    "--file",
+    "--force",
+    "--help",
+    "--title"
+  ],
+  "nocal notes export": [
+    "--format",
+    "--help",
+    "--output"
+  ],
+  "nocal notes get": [
+    "--help"
+  ],
+  "nocal notes import": [
+    "--duplicate-strategy",
+    "--file",
+    "--folder",
+    "--folder-name",
+    "--format",
+    "--help"
+  ],
+  "nocal notes list": [
+    "--cursor",
+    "--folder",
+    "--help",
+    "--include-trash",
+    "--limit",
+    "--query",
+    "--unfiled"
+  ],
+  "nocal notes pin": [
+    "--help"
+  ],
+  "nocal notes recent": [
+    "--cursor",
+    "--help",
+    "--limit"
+  ],
+  "nocal notes trash": [
+    "--help"
+  ],
+  "nocal notes trash empty": [
+    "--help",
+    "--yes"
+  ],
+  "nocal notes trash list": [
+    "--cursor",
+    "--help",
+    "--limit"
+  ],
+  "nocal notes trash restore": [
+    "--help"
+  ],
+  "nocal notes unpin": [
+    "--help"
+  ],
+  "nocal prefs": [
+    "--help"
+  ],
+  "nocal prefs get": [
+    "--help"
+  ],
+  "nocal proposals": [
+    "--help"
+  ],
+  "nocal proposals get": [
+    "--help"
+  ],
+  "nocal proposals list": [
+    "--help",
+    "--status"
+  ],
+  "nocal runs": [
+    "--help"
+  ],
+  "nocal runs cancel": [
+    "--help"
+  ],
+  "nocal runs get": [
+    "--help"
+  ],
+  "nocal runs list": [
+    "--conversation-id",
+    "--cursor",
+    "--help",
+    "--limit"
+  ],
+  "nocal senders": [
+    "--help"
+  ],
+  "nocal senders allow": [
+    "--help"
+  ],
+  "nocal senders allow list": [
+    "--cursor",
+    "--help",
+    "--limit"
+  ],
+  "nocal senders block": [
+    "--help"
+  ],
+  "nocal senders block list": [
+    "--cursor",
+    "--help",
+    "--limit"
+  ],
+  "nocal setup": [
+    "--agent",
+    "--help",
+    "--no-agent",
+    "--no-completions",
+    "--no-skill",
+    "--yes"
+  ],
+  "nocal tasks": [
+    "--help"
+  ],
+  "nocal tasks add": [
+    "--help",
+    "--note"
+  ],
+  "nocal tasks done": [
+    "--help"
+  ],
+  "nocal tasks list": [
+    "--folder",
+    "--help",
+    "--limit"
+  ],
+  "nocal tasks undo": [
+    "--help"
+  ],
+  "nocal team": [
+    "--help"
+  ],
+  "nocal team list": [
+    "--help",
+    "--org"
+  ],
+  "nocal update": [
+    "--help"
+  ],
+  "nocal week": [
+    "--help"
+  ],
+  "nocal week start": [
+    "--copy-previous",
+    "--help",
+    "--week"
+  ],
+  "nocal whoami": [
+    "--help"
+  ],
+  "nocal working-on": [
+    "--help"
+  ],
+  "nocal working-on get": [
+    "--help"
+  ],
+  "nocal working-on update": [
+    "--help",
+    "--link",
+    "--status",
+    "--summary",
+    "--thread"
+  ]
+}

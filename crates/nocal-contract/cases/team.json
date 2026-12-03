@@ -1,0 +1,492 @@
+{
+  "cases": [
+    {
+      "name": "list success",
+      "argv": [
+        "team",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/team/",
+          "query": {},
+          "json": {
+            "organization": {
+              "id": "8d2c4f1a6b3e49d0a7c5e1f2b3c4d5e6",
+              "name": "Acme"
+            },
+            "members": [
+              {
+                "user": {
+                  "id": 7,
+                  "name": "Ada Lovelace",
+                  "email": "ada@example.com",
+                  "avatar_url": null
+                },
+                "is_self": true,
+                "narrative": "Shipping the CLI.\nThen docs.",
+                "updated_at": "2025-11-04T15:30:00Z",
+                "updated_by": "nocal CLI",
+                "reporters": [
+                  {
+                    "source_client": "nocal CLI",
+                    "occurred_at": "2025-11-04T15:30:00Z"
+                  }
+                ],
+                "threads": [
+                  {
+                    "id": "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f",
+                    "title": "Ship the CLI",
+                    "status": "active",
+                    "summary": "PR in review",
+                    "last_activity_at": "2025-11-04T15:30:00Z",
+                    "pinned": true
+                  }
+                ]
+              },
+              {
+                "user": {
+                  "id": 9,
+                  "name": "grace@example.com",
+                  "email": "grace@example.com",
+                  "avatar_url": "https://cdn.example.com/g.png"
+                },
+                "is_self": false,
+                "narrative": "",
+                "updated_at": null,
+                "updated_by": "",
+                "reporters": [],
+                "threads": [
+                  {
+                    "id": "2a1b3c4d5e6f47a8b9c0d1e2f3a4b5c6",
+                    "title": "Billing",
+                    "status": "done",
+                    "summary": "",
+                    "last_activity_at": "2025-11-02T10:00:00Z"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "organization": {
+            "id": "8d2c4f1a6b3e49d0a7c5e1f2b3c4d5e6",
+            "name": "Acme"
+          },
+          "items": [
+            {
+              "user": {
+                "id": 7,
+                "name": "Ada Lovelace",
+                "email": "ada@example.com",
+                "avatar_url": null
+              },
+              "is_self": true,
+              "narrative": "Shipping the CLI.\nThen docs.",
+              "updated_at": "2025-11-04T15:30:00Z",
+              "updated_by": "nocal CLI",
+              "reporters": [
+                {
+                  "source_client": "nocal CLI",
+                  "occurred_at": "2025-11-04T15:30:00Z"
+                }
+              ],
+              "threads": [
+                {
+                  "id": "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f",
+                  "title": "Ship the CLI",
+                  "status": "active",
+                  "summary": "PR in review",
+                  "last_activity_at": "2025-11-04T15:30:00Z",
+                  "pinned": true
+                }
+              ]
+            },
+            {
+              "user": {
+                "id": 9,
+                "name": "grace@example.com",
+                "email": "grace@example.com",
+                "avatar_url": "https://cdn.example.com/g.png"
+              },
+              "is_self": false,
+              "narrative": "",
+              "updated_at": null,
+              "updated_by": "",
+              "reporters": [],
+              "threads": [
+                {
+                  "id": "2a1b3c4d5e6f47a8b9c0d1e2f3a4b5c6",
+                  "title": "Billing",
+                  "status": "done",
+                  "summary": "",
+                  "last_activity_at": "2025-11-02T10:00:00Z",
+                  "pinned": false
+                }
+              ]
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/team/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text",
+      "argv": [
+        "team",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/team/",
+          "json": {
+            "organization": {
+              "id": "8d2c4f1a6b3e49d0a7c5e1f2b3c4d5e6",
+              "name": "Acme"
+            },
+            "members": [
+              {
+                "user": {
+                  "id": 7,
+                  "name": "Ada Lovelace",
+                  "email": "ada@example.com",
+                  "avatar_url": null
+                },
+                "is_self": true,
+                "narrative": "Shipping the CLI.\nThen docs.",
+                "updated_at": "2025-11-04T15:30:00Z",
+                "updated_by": "nocal CLI",
+                "reporters": [
+                  {
+                    "source_client": "nocal CLI",
+                    "occurred_at": "2025-11-04T15:30:00Z"
+                  }
+                ],
+                "threads": [
+                  {
+                    "id": "1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f",
+                    "title": "Ship the CLI",
+                    "status": "active",
+                    "summary": "PR in review",
+                    "last_activity_at": "2025-11-04T15:30:00Z",
+                    "pinned": true
+                  }
+                ]
+              },
+              {
+                "user": {
+                  "id": 9,
+                  "name": "grace@example.com",
+                  "email": "grace@example.com",
+                  "avatar_url": "https://cdn.example.com/g.png"
+                },
+                "is_self": false,
+                "narrative": "",
+                "updated_at": null,
+                "updated_by": "",
+                "reporters": [],
+                "threads": [
+                  {
+                    "id": "2a1b3c4d5e6f47a8b9c0d1e2f3a4b5c6",
+                    "title": "Billing",
+                    "status": "done",
+                    "summary": "",
+                    "last_activity_at": "2025-11-02T10:00:00Z"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Acme (8d2c4f1a6b3e49d0a7c5e1f2b3c4d5e6)\n\nAda Lovelace <ada@example.com> (you)\n  Shipping the CLI.\n  Then docs.\n  [active] Ship the CLI: PR in review  1f0c2b8e9d7a4c6b8e2f3a4b5c6d7e8f\n  Updated 2025-11-04T15:30:00Z\n\ngrace@example.com <grace@example.com>\n  [done] Billing  2a1b3c4d5e6f47a8b9c0d1e2f3a4b5c6\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/team/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list empty text",
+      "argv": [
+        "team",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/team/",
+          "json": {
+            "organization": {
+              "id": "8d2c4f1a6b3e49d0a7c5e1f2b3c4d5e6",
+              "name": "Acme"
+            },
+            "members": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Acme (8d2c4f1a6b3e49d0a7c5e1f2b3c4d5e6)\nNo teammates share their Working on card yet.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/team/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list --org",
+      "argv": [
+        "team",
+        "list",
+        "--org",
+        "org2"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/team/",
+          "query": {
+            "organization_id": "org2"
+          },
+          "json": {
+            "organization": {
+              "id": "org2",
+              "name": "Beta"
+            },
+            "members": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "organization": {
+            "id": "org2",
+            "name": "Beta"
+          },
+          "items": [],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/team/",
+            "query": {
+              "organization_id": "org2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list org from profile",
+      "argv": [
+        "team",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "org": "org1"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/team/",
+          "query": {
+            "organization_id": "org1"
+          },
+          "json": {
+            "organization": {
+              "id": "org1",
+              "name": "Acme"
+            },
+            "members": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "organization": {
+            "id": "org1",
+            "name": "Acme"
+          },
+          "items": [],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/team/",
+            "query": {
+              "organization_id": "org1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list empty --org",
+      "argv": [
+        "team",
+        "list",
+        "--org",
+        " "
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--org needs an organization id."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list organization_required",
+      "argv": [
+        "team",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/team/",
+          "status": 400,
+          "json": {
+            "error_code": "organization_required",
+            "message": "You are in more than one organization. Pass organization_id.",
+            "choices": [
+              {
+                "id": "org1",
+                "name": "Acme"
+              },
+              {
+                "id": "org2",
+                "name": "Beta"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "organization_required",
+            "message": "HTTP 400: You are in more than one organization. Pass organization_id. Pass --org <id>, with an id from details.choices. Choices: org1 (Acme), org2 (Beta)",
+            "status": 400,
+            "details": {
+              "error_code": "organization_required",
+              "message": "You are in more than one organization. Pass organization_id.",
+              "choices": [
+                {
+                  "id": "org1",
+                  "name": "Acme"
+                },
+                {
+                  "id": "org2",
+                  "name": "Beta"
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/team/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list insufficient_scope",
+      "argv": [
+        "team",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/team/",
+          "status": 403,
+          "json": {
+            "detail": "Missing required scope: agent:read"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "insufficient_scope",
+            "message": "HTTP 403: Missing required scope: agent:read. Use a NOCAL_TOKEN with that scope, or unset NOCAL_TOKEN and run `nocal login`.",
+            "status": 403,
+            "details": {
+              "detail": "Missing required scope: agent:read"
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/team/"
+          }
+        ]
+      }
+    }
+  ]
+}

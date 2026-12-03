@@ -1,0 +1,788 @@
+{
+  "cases": [
+    {
+      "name": "unknown command is usage",
+      "argv": [
+        "frobnicate"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Unknown command 'frobnicate'"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "unknown option is usage",
+      "argv": [
+        "whoami",
+        "--bogus"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Unknown option '--bogus'"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "bare command group is usage",
+      "argv": [
+        "notes"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Pass a command. Run `nocal notes --help` to see them."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "nested bare group is usage",
+      "argv": [
+        "notes",
+        "trash"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Pass a command. Run `nocal notes trash --help` to see them."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "help for an unknown command is usage",
+      "argv": [
+        "help",
+        "frobnicate"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Unknown command \"frobnicate\". Run `nocal --help` to see the commands."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "version prints a version",
+      "argv": [
+        "--version"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "{{ANY}}\n",
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "missing argument is usage",
+      "argv": [
+        "notes",
+        "get"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Missing required argument 'id'"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "too many arguments is usage",
+      "argv": [
+        "whoami",
+        "extra"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Too many arguments for 'whoami'. Expected 0 arguments but got 1."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "network error exits 5",
+      "argv": [
+        "whoami"
+      ],
+      "env": {
+        "NOCAL_API_URL": "http://127.0.0.1:9"
+      },
+      "expect": {
+        "exit": 5,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "network_error",
+            "message": "Could not reach http://127.0.0.1:9: {{ANY}}"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "network error in text mode",
+      "argv": [
+        "whoami"
+      ],
+      "env": {
+        "NOCAL_API_URL": "http://127.0.0.1:9"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 5,
+        "stdout": null,
+        "stderr_text": "error: Could not reach http://127.0.0.1:9: {{ANY}}\n",
+        "requests": []
+      }
+    },
+    {
+      "name": "api error in text mode",
+      "argv": [
+        "whoami"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "path": "/me/",
+          "status": 500,
+          "json": {
+            "detail": "Server exploded."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr_text": "error: HTTP 500: Server exploded.\n",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "json flag wins over text setting",
+      "argv": [
+        "whoami",
+        "--json"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "user": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          },
+          "api_url": "{{API}}"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "output json setting",
+      "argv": [
+        "whoami"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "json"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "user": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          },
+          "api_url": "{{API}}"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "429 is rate_limited",
+      "argv": [
+        "whoami"
+      ],
+      "routes": [
+        {
+          "path": "/me/",
+          "status": 429,
+          "headers": {
+            "Retry-After": "30"
+          },
+          "json": {
+            "detail": "Request was throttled. Expected available in 30 seconds."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "rate_limited",
+            "message": "HTTP 429: Request was throttled. Expected available in 30 seconds.",
+            "status": 429,
+            "details": {
+              "detail": "Request was throttled. Expected available in 30 seconds."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "500 is api_error",
+      "argv": [
+        "whoami"
+      ],
+      "routes": [
+        {
+          "path": "/me/",
+          "status": 500,
+          "json": {
+            "detail": "Server exploded."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 500: Server exploded.",
+            "status": 500,
+            "details": {
+              "detail": "Server exploded."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "502 html body is api_error",
+      "argv": [
+        "whoami"
+      ],
+      "routes": [
+        {
+          "path": "/me/",
+          "status": 502,
+          "text": "<html>Bad gateway</html>",
+          "content_type": "text/html"
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 502",
+            "status": 502
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "200 with html body is api_error",
+      "argv": [
+        "whoami"
+      ],
+      "routes": [
+        {
+          "path": "/me/",
+          "text": "<html>hi</html>",
+          "content_type": "text/html"
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "Expected JSON from {{API}}/me/ but got content type text/html (HTTP 200).",
+            "status": 200
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "200 with broken json is api_error",
+      "argv": [
+        "whoami"
+      ],
+      "routes": [
+        {
+          "path": "/me/",
+          "text": "{not json",
+          "content_type": "application/json"
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "Expected JSON from {{API}}/me/ but got content type application/json (HTTP 200).",
+            "status": 200
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "403 plain is api_error",
+      "argv": [
+        "whoami"
+      ],
+      "routes": [
+        {
+          "path": "/me/",
+          "status": 403,
+          "json": {
+            "detail": "Forbidden."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 403: Forbidden.",
+            "status": 403,
+            "details": {
+              "detail": "Forbidden."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "api-url flag turns off NOCAL_TOKEN",
+      "argv": [
+        "whoami",
+        "--api-url",
+        "{{API}}"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 3,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "auth_required",
+            "message": "Not logged in to {{API}}. NOCAL_TOKEN is ignored with --api-url or a profile api_url. Set NOCAL_API_URL instead, or run `nocal login`."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "plain http to a remote host is usage",
+      "argv": [
+        "whoami"
+      ],
+      "env": {
+        "NOCAL_API_URL": "http://example.com"
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "NOCAL_API_URL must use https. Plain http is allowed only for localhost and 127.0.0.1: http://example.com"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "bad api url is usage",
+      "argv": [
+        "whoami"
+      ],
+      "env": {
+        "NOCAL_API_URL": "not a url"
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "NOCAL_API_URL is not a valid URL: not a url"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "bad NOCAL_TIMEOUT is usage",
+      "argv": [
+        "whoami"
+      ],
+      "env": {
+        "NOCAL_TIMEOUT": "soon"
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "NOCAL_TIMEOUT must be a number of seconds from 0.001 to 2147483.647: soon"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "api url with trailing slash",
+      "argv": [
+        "whoami"
+      ],
+      "env": {
+        "NOCAL_API_URL": "{{API}}/"
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "user": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          },
+          "api_url": "{{API}}"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "api url under a path prefix",
+      "argv": [
+        "whoami"
+      ],
+      "env": {
+        "NOCAL_API_URL": "{{API}}/api"
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "user": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          },
+          "api_url": "{{API}}/api"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NOCAL_TOKEN with a profile api_url for another API is ignored",
+      "argv": [
+        "whoami"
+      ],
+      "env": {
+        "NOCAL_API_URL": null
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "api_url": "{{API}}"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 3,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "auth_required",
+            "message": "Not logged in to {{API}}. NOCAL_TOKEN is ignored with --api-url or a profile api_url. Set NOCAL_API_URL instead, or run `nocal login`."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "agent marker keeps json",
+      "argv": [
+        "whoami"
+      ],
+      "env": {
+        "NOCAL_AGENT": "1"
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "user": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          },
+          "api_url": "{{API}}"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    }
+  ]
+}

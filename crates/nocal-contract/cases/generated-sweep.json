@@ -1,0 +1,2749 @@
+{
+  "cases": [
+    {
+      "name": "agent-context get: every flag",
+      "argv": [
+        "agent-context",
+        "get"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/context/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "calendar-groups calendars get: every flag",
+      "argv": [
+        "calendar-groups",
+        "calendars",
+        "get",
+        "group_id-1",
+        "remote_address-1"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendar-groups/group_id-1/calendars/remote_address-1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "calendar-groups get: every flag",
+      "argv": [
+        "calendar-groups",
+        "get",
+        "group_id-1"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendar-groups/group_id-1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "calendar-groups list: every flag",
+      "argv": [
+        "calendar-groups",
+        "list",
+        "--limit",
+        "2"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendar-groups/",
+            "query": {
+              "per_page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "calendar-groups list: required flags only",
+      "argv": [
+        "calendar-groups",
+        "list"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendar-groups/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "events labels list: every flag",
+      "argv": [
+        "events",
+        "labels",
+        "list",
+        "event_id-1",
+        "--limit",
+        "2"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/events/event_id-1/labels/",
+            "query": {
+              "per_page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "events labels list: required flags only",
+      "argv": [
+        "events",
+        "labels",
+        "list",
+        "event_id-1"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/events/event_id-1/labels/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders create: every flag",
+      "argv": [
+        "folders",
+        "create",
+        "--color",
+        "color-value",
+        "--field",
+        "typed_extra=5",
+        "--icon",
+        "icon-value",
+        "--is-space",
+        "--name",
+        "name-value",
+        "--parent",
+        "parent-value",
+        "--purpose",
+        "purpose-value",
+        "--raw-field",
+        "raw_extra=5",
+        "--sort-key",
+        "sort-key-value",
+        "--space-note-content",
+        "space-note-content-value",
+        "--template",
+        "template-value",
+        "--template-state",
+        "template-state-value"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/folders/",
+            "body": {
+              "typed_extra": 5,
+              "raw_extra": "5",
+              "parent_id": "parent-value",
+              "name": "name-value",
+              "purpose": "purpose-value",
+              "sort_key": "sort-key-value",
+              "is_space": true,
+              "icon": "icon-value",
+              "color": "color-value",
+              "template_id": "template-value",
+              "template_state": "template-state-value",
+              "space_note_content": "space-note-content-value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders create: required flags only",
+      "argv": [
+        "folders",
+        "create",
+        "--name",
+        "name-value"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/folders/",
+            "body": {
+              "name": "name-value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders create: nulls and switches off",
+      "argv": [
+        "folders",
+        "create",
+        "--color",
+        "null",
+        "--icon",
+        "null",
+        "--no-is-space",
+        "--name",
+        "name-value",
+        "--parent",
+        "null",
+        "--purpose",
+        "null",
+        "--space-note-content",
+        "null",
+        "--template",
+        "null"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/folders/",
+            "body": {
+              "parent_id": null,
+              "name": "name-value",
+              "purpose": null,
+              "is_space": false,
+              "icon": null,
+              "color": null,
+              "template_id": null,
+              "space_note_content": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders create: body from --input",
+      "argv": [
+        "folders",
+        "create",
+        "--input",
+        "-",
+        "--name",
+        "name-value"
+      ],
+      "stdin": "{\"from_input\": \"yes\", \"count\": 2}",
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/folders/",
+            "body": {
+              "from_input": "yes",
+              "count": 2,
+              "name": "name-value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders delete: every flag",
+      "argv": [
+        "folders",
+        "delete",
+        "id-1",
+        "--contents-action",
+        "contents-action-value",
+        "--yes"
+      ],
+      "routes": [
+        {
+          "status": 204
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true,
+          "id": "id-1"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/folders/id-1/",
+            "query": {
+              "contents_action": "contents-action-value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders delete: required flags only",
+      "argv": [
+        "folders",
+        "delete",
+        "id-1",
+        "--yes"
+      ],
+      "routes": [
+        {
+          "status": 204
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true,
+          "id": "id-1"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/folders/id-1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders delete: without --yes",
+      "argv": [
+        "folders",
+        "delete",
+        "id-1"
+      ],
+      "routes": [
+        {
+          "status": 204
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "confirmation_required",
+            "message": "Move folder id-1 and all its notes and subfolders to the trash? (--contents-action unassign keeps the notes) Pass --yes to confirm: nocal folders delete id-1 --yes"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "folders events add: every flag",
+      "argv": [
+        "folders",
+        "events",
+        "add",
+        "folder_id-1",
+        "--calendar",
+        "calendar-value",
+        "--event-uid",
+        "event-uid-value",
+        "--field",
+        "typed_extra=5",
+        "--is-recurring",
+        "true",
+        "--raw-field",
+        "raw_extra=5"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/folders/folder_id-1/space-events/",
+            "body": {
+              "typed_extra": 5,
+              "raw_extra": "5",
+              "event_uid": "event-uid-value",
+              "calendar_id": "calendar-value",
+              "is_recurring": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders events add: required flags only",
+      "argv": [
+        "folders",
+        "events",
+        "add",
+        "folder_id-1",
+        "--calendar",
+        "calendar-value",
+        "--event-uid",
+        "event-uid-value",
+        "--is-recurring",
+        "true"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/folders/folder_id-1/space-events/",
+            "body": {
+              "event_uid": "event-uid-value",
+              "calendar_id": "calendar-value",
+              "is_recurring": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders events add: body from --input",
+      "argv": [
+        "folders",
+        "events",
+        "add",
+        "folder_id-1",
+        "--calendar",
+        "calendar-value",
+        "--event-uid",
+        "event-uid-value",
+        "--input",
+        "-",
+        "--is-recurring",
+        "true"
+      ],
+      "stdin": "{\"from_input\": \"yes\", \"count\": 2}",
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/folders/folder_id-1/space-events/",
+            "body": {
+              "from_input": "yes",
+              "count": 2,
+              "event_uid": "event-uid-value",
+              "calendar_id": "calendar-value",
+              "is_recurring": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders events list: every flag",
+      "argv": [
+        "folders",
+        "events",
+        "list",
+        "folder_id-1"
+      ],
+      "routes": [
+        {
+          "json": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/folder_id-1/space-events/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders events remove: every flag",
+      "argv": [
+        "folders",
+        "events",
+        "remove",
+        "folder_id-1",
+        "id-1",
+        "--yes"
+      ],
+      "routes": [
+        {
+          "status": 204
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true,
+          "folder_id": "folder_id-1",
+          "id": "id-1"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/folders/folder_id-1/space-events/id-1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders events remove: without --yes",
+      "argv": [
+        "folders",
+        "events",
+        "remove",
+        "folder_id-1",
+        "id-1"
+      ],
+      "routes": [
+        {
+          "status": 204
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "confirmation_required",
+            "message": "Unpin a calendar event from a space: nocal folders events remove folder_id-1 id-1? Pass --yes to confirm: nocal folders events remove folder_id-1 id-1 --yes"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "folders get: every flag",
+      "argv": [
+        "folders",
+        "get",
+        "id-1",
+        "--include-trash"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/id-1/",
+            "query": {
+              "include_trash": "true"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders get: required flags only",
+      "argv": [
+        "folders",
+        "get",
+        "id-1"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/id-1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders get: nulls and switches off",
+      "argv": [
+        "folders",
+        "get",
+        "id-1",
+        "--no-include-trash"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/id-1/",
+            "query": {
+              "include_trash": "false"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders list: every flag",
+      "argv": [
+        "folders",
+        "list",
+        "--limit",
+        "2"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/",
+            "query": {
+              "flat": "true",
+              "per_page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders list: required flags only",
+      "argv": [
+        "folders",
+        "list"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/",
+            "query": {
+              "flat": "true"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders notes list: every flag",
+      "argv": [
+        "folders",
+        "notes",
+        "list",
+        "id-1",
+        "--limit",
+        "2"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/id-1/notes/",
+            "query": {
+              "per_page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders notes list: required flags only",
+      "argv": [
+        "folders",
+        "notes",
+        "list",
+        "id-1"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/id-1/notes/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders restore: every flag",
+      "argv": [
+        "folders",
+        "restore",
+        "id-1"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/folders/id-1/restore/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders trash list: every flag",
+      "argv": [
+        "folders",
+        "trash",
+        "list",
+        "--limit",
+        "2"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/trash/",
+            "query": {
+              "per_page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders trash list: required flags only",
+      "argv": [
+        "folders",
+        "trash",
+        "list"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/trash/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders update: every flag",
+      "argv": [
+        "folders",
+        "update",
+        "id-1",
+        "--color",
+        "color-value",
+        "--field",
+        "typed_extra=5",
+        "--icon",
+        "icon-value",
+        "--is-space",
+        "--name",
+        "name-value",
+        "--parent",
+        "parent-value",
+        "--purpose",
+        "purpose-value",
+        "--raw-field",
+        "raw_extra=5",
+        "--sort-key",
+        "sort-key-value",
+        "--template",
+        "template-value",
+        "--template-state",
+        "template-state-value"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/folders/id-1/",
+            "body": {
+              "typed_extra": 5,
+              "raw_extra": "5",
+              "parent_id": "parent-value",
+              "name": "name-value",
+              "purpose": "purpose-value",
+              "sort_key": "sort-key-value",
+              "is_space": true,
+              "icon": "icon-value",
+              "color": "color-value",
+              "template_id": "template-value",
+              "template_state": "template-state-value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders update: required flags only",
+      "argv": [
+        "folders",
+        "update",
+        "id-1"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/folders/id-1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders update: nulls and switches off",
+      "argv": [
+        "folders",
+        "update",
+        "id-1",
+        "--color",
+        "null",
+        "--icon",
+        "null",
+        "--no-is-space",
+        "--parent",
+        "null",
+        "--purpose",
+        "null",
+        "--template",
+        "null"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/folders/id-1/",
+            "body": {
+              "parent_id": null,
+              "purpose": null,
+              "is_space": false,
+              "icon": null,
+              "color": null,
+              "template_id": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders update: body from --input",
+      "argv": [
+        "folders",
+        "update",
+        "id-1",
+        "--input",
+        "-"
+      ],
+      "stdin": "{\"from_input\": \"yes\", \"count\": 2}",
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/folders/id-1/",
+            "body": {
+              "from_input": "yes",
+              "count": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders workspace-state: every flag",
+      "argv": [
+        "folders",
+        "workspace-state"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/workspace-state/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "labels list: every flag",
+      "argv": [
+        "labels",
+        "list",
+        "--limit",
+        "2"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/labels/",
+            "query": {
+              "per_page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "labels list: required flags only",
+      "argv": [
+        "labels",
+        "list"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/labels/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "notes clean: every flag",
+      "argv": [
+        "notes",
+        "clean",
+        "--dry-run",
+        "--field",
+        "typed_extra=5",
+        "--keep",
+        "keep-a",
+        "--keep",
+        "keep-b",
+        "--raw-field",
+        "raw_extra=5",
+        "--yes"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/clean/",
+            "body": {
+              "typed_extra": 5,
+              "raw_extra": "5",
+              "dry_run": true,
+              "ignore_note_ids": [
+                "keep-a",
+                "keep-b"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "notes clean: required flags only",
+      "argv": [
+        "notes",
+        "clean",
+        "--yes"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/clean/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "notes clean: nulls and switches off",
+      "argv": [
+        "notes",
+        "clean",
+        "--no-dry-run",
+        "--yes"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/clean/",
+            "body": {
+              "dry_run": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "notes clean: body from --input",
+      "argv": [
+        "notes",
+        "clean",
+        "--input",
+        "-",
+        "--yes"
+      ],
+      "stdin": "{\"from_input\": \"yes\", \"count\": 2}",
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/clean/",
+            "body": {
+              "from_input": "yes",
+              "count": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "notes clean: without --yes",
+      "argv": [
+        "notes",
+        "clean"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "confirmation_required",
+            "message": "Move junk notes (empty or under 10 characters) to the trash: nocal notes clean? Pass --yes to confirm: nocal notes clean --yes"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "notes delete: every flag",
+      "argv": [
+        "notes",
+        "delete",
+        "id-1",
+        "--yes"
+      ],
+      "routes": [
+        {
+          "status": 204
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true,
+          "id": "id-1"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/notes/id-1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "notes delete: without --yes",
+      "argv": [
+        "notes",
+        "delete",
+        "id-1"
+      ],
+      "routes": [
+        {
+          "status": 204
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "confirmation_required",
+            "message": "Move a note to trash: nocal notes delete id-1? Pass --yes to confirm: nocal notes delete id-1 --yes"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "notes export: every flag",
+      "argv": [
+        "notes",
+        "export",
+        "--format",
+        "format-value",
+        "--output",
+        "out.bin"
+      ],
+      "routes": [
+        {
+          "text": "PK fake zip bytes",
+          "content_type": "application/zip"
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "path": "out.bin",
+          "bytes": 17
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/export/",
+            "query": {
+              "format": "format-value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "notes export: required flags only",
+      "argv": [
+        "notes",
+        "export",
+        "--output",
+        "out.bin"
+      ],
+      "routes": [
+        {
+          "text": "PK fake zip bytes",
+          "content_type": "application/zip"
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "path": "out.bin",
+          "bytes": 17
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/export/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "notes import: every flag",
+      "argv": [
+        "notes",
+        "import",
+        "--duplicate-strategy",
+        "update",
+        "--file",
+        "upload.md",
+        "--folder",
+        "folder-value",
+        "--folder-name",
+        "folder-name-value",
+        "--format",
+        "format-value"
+      ],
+      "files": {
+        "upload.md": "# Uploaded\n\nBody text.\n"
+      },
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/import/",
+            "body": {
+              "multipart": [
+                {
+                  "name": "file",
+                  "filename": "upload.md",
+                  "content": "# Uploaded\n\nBody text.\n"
+                },
+                {
+                  "name": "format",
+                  "content": "format-value"
+                },
+                {
+                  "name": "folder_id",
+                  "content": "folder-value"
+                },
+                {
+                  "name": "folder",
+                  "content": "folder-name-value"
+                },
+                {
+                  "name": "duplicate_strategy",
+                  "content": "update"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "notes import: required flags only",
+      "argv": [
+        "notes",
+        "import",
+        "--file",
+        "upload.md"
+      ],
+      "files": {
+        "upload.md": "# Uploaded\n\nBody text.\n"
+      },
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/import/",
+            "body": {
+              "multipart": [
+                {
+                  "name": "file",
+                  "filename": "upload.md",
+                  "content": "# Uploaded\n\nBody text.\n"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "notes recent: every flag",
+      "argv": [
+        "notes",
+        "recent",
+        "--limit",
+        "2"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/recent/",
+            "query": {
+              "per_page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "notes recent: required flags only",
+      "argv": [
+        "notes",
+        "recent"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/recent/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "notes trash list: every flag",
+      "argv": [
+        "notes",
+        "trash",
+        "list",
+        "--limit",
+        "2"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/trash/",
+            "query": {
+              "per_page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "notes trash list: required flags only",
+      "argv": [
+        "notes",
+        "trash",
+        "list"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/trash/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "prefs get: every flag",
+      "argv": [
+        "prefs",
+        "get"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/preferences/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "runs cancel: every flag",
+      "argv": [
+        "runs",
+        "cancel",
+        "run_id-1"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/runs/run_id-1/cancel/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "runs get: every flag",
+      "argv": [
+        "runs",
+        "get",
+        "run_id-1"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "item-1",
+            "name": "First item",
+            "nested": {
+              "a": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "item-1",
+          "name": "First item",
+          "nested": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/run_id-1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "runs list: every flag",
+      "argv": [
+        "runs",
+        "list",
+        "--conversation-id",
+        "conversation-id-value",
+        "--limit",
+        "2"
+      ],
+      "routes": [
+        {
+          "json": {
+            "runs": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "has_more": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "conversation_id": "conversation-id-value",
+              "limit": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "runs list: required flags only",
+      "argv": [
+        "runs",
+        "list"
+      ],
+      "routes": [
+        {
+          "json": {
+            "runs": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "has_more": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "senders allow list: every flag",
+      "argv": [
+        "senders",
+        "allow",
+        "list",
+        "--limit",
+        "2"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/allowlist/",
+            "query": {
+              "per_page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "senders allow list: required flags only",
+      "argv": [
+        "senders",
+        "allow",
+        "list"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/allowlist/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "senders block list: every flag",
+      "argv": [
+        "senders",
+        "block",
+        "list",
+        "--limit",
+        "2"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/blocklist/",
+            "query": {
+              "per_page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "senders block list: required flags only",
+      "argv": [
+        "senders",
+        "block",
+        "list"
+      ],
+      "routes": [
+        {
+          "json": {
+            "results": [
+              {
+                "id": "item-1",
+                "name": "First item"
+              }
+            ],
+            "next": null,
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "item-1",
+              "name": "First item"
+            }
+          ],
+          "next": null,
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/blocklist/"
+          }
+        ]
+      }
+    }
+  ]
+}

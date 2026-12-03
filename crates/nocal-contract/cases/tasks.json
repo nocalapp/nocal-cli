@@ -1,0 +1,1169 @@
+{
+  "cases": [
+    {
+      "name": "list",
+      "argv": [
+        "tasks",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/tasks/",
+          "status": 200,
+          "json": [
+            {
+              "uuid": "0123456789abcdef0123456789abcdef",
+              "lineage_id": "fedcba9876543210fedcba9876543210",
+              "text": "Write the plan",
+              "is_completed": false,
+              "reset_period": "never",
+              "modified_at": "2025-03-12T11:00:00.123456Z",
+              "created_at": "2025-03-12T10:00:00.000001Z",
+              "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "note_title": "Week of Mar 10",
+              "cascade_to": null,
+              "extra_field": 1
+            },
+            {
+              "uuid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "lineage_id": "cccccccccccccccccccccccccccccccc",
+              "modified_at": "2025-03-11T09:00:00Z",
+              "created_at": "2025-03-11T09:00:00Z",
+              "note_id": null,
+              "note_title": null,
+              "cascade_to": null
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "uuid": "0123456789abcdef0123456789abcdef",
+              "lineage_id": "fedcba9876543210fedcba9876543210",
+              "text": "Write the plan",
+              "is_completed": false,
+              "reset_period": "never",
+              "modified_at": "2025-03-12T11:00:00.123456Z",
+              "created_at": "2025-03-12T10:00:00.000001Z",
+              "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "note_title": "Week of Mar 10",
+              "cascade_to": null
+            },
+            {
+              "uuid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "lineage_id": "cccccccccccccccccccccccccccccccc",
+              "text": null,
+              "is_completed": null,
+              "reset_period": null,
+              "modified_at": "2025-03-11T09:00:00Z",
+              "created_at": "2025-03-11T09:00:00Z",
+              "note_id": null,
+              "note_title": null,
+              "cascade_to": null
+            }
+          ],
+          "next": null,
+          "truncated": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tasks/",
+            "query": {
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list limit truncated",
+      "argv": [
+        "tasks",
+        "list",
+        "--limit",
+        "2"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/tasks/",
+          "status": 200,
+          "json": [
+            {
+              "uuid": "0123456789abcdef0123456789abcdef",
+              "lineage_id": "fedcba9876543210fedcba9876543210",
+              "text": "Write the plan",
+              "is_completed": false,
+              "reset_period": "never",
+              "modified_at": "2025-03-12T11:00:00.123456Z",
+              "created_at": "2025-03-12T10:00:00.000001Z",
+              "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "note_title": "Week of Mar 10",
+              "cascade_to": null,
+              "extra_field": 1
+            },
+            {
+              "uuid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "lineage_id": "cccccccccccccccccccccccccccccccc",
+              "modified_at": "2025-03-11T09:00:00Z",
+              "created_at": "2025-03-11T09:00:00Z",
+              "note_id": null,
+              "note_title": null,
+              "cascade_to": null
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "uuid": "0123456789abcdef0123456789abcdef",
+              "lineage_id": "fedcba9876543210fedcba9876543210",
+              "text": "Write the plan",
+              "is_completed": false,
+              "reset_period": "never",
+              "modified_at": "2025-03-12T11:00:00.123456Z",
+              "created_at": "2025-03-12T10:00:00.000001Z",
+              "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "note_title": "Week of Mar 10",
+              "cascade_to": null
+            },
+            {
+              "uuid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "lineage_id": "cccccccccccccccccccccccccccccccc",
+              "text": null,
+              "is_completed": null,
+              "reset_period": null,
+              "modified_at": "2025-03-11T09:00:00Z",
+              "created_at": "2025-03-11T09:00:00Z",
+              "note_id": null,
+              "note_title": null,
+              "cascade_to": null
+            }
+          ],
+          "next": null,
+          "truncated": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tasks/",
+            "query": {
+              "limit": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list folder",
+      "argv": [
+        "tasks",
+        "list",
+        "--folder",
+        "f1",
+        "--limit",
+        "5"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/folders/f1/tasks/",
+          "status": 200,
+          "json": [
+            {
+              "uuid": "0123456789abcdef0123456789abcdef",
+              "lineage_id": "fedcba9876543210fedcba9876543210",
+              "text": "Write the plan",
+              "is_completed": false,
+              "reset_period": "never",
+              "modified_at": "2025-03-12T11:00:00.123456Z",
+              "created_at": "2025-03-12T10:00:00.000001Z",
+              "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "note_title": "Week of Mar 10",
+              "cascade_to": null,
+              "extra_field": 1
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "uuid": "0123456789abcdef0123456789abcdef",
+              "lineage_id": "fedcba9876543210fedcba9876543210",
+              "text": "Write the plan",
+              "is_completed": false,
+              "reset_period": "never",
+              "modified_at": "2025-03-12T11:00:00.123456Z",
+              "created_at": "2025-03-12T10:00:00.000001Z",
+              "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "note_title": "Week of Mar 10",
+              "cascade_to": null
+            }
+          ],
+          "next": null,
+          "truncated": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/f1/tasks/",
+            "query": {
+              "limit": "5"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text",
+      "argv": [
+        "tasks",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/tasks/",
+          "status": 200,
+          "json": [
+            {
+              "uuid": "0123456789abcdef0123456789abcdef",
+              "lineage_id": "fedcba9876543210fedcba9876543210",
+              "text": "Write the plan",
+              "is_completed": false,
+              "reset_period": "never",
+              "modified_at": "2025-03-12T11:00:00.123456Z",
+              "created_at": "2025-03-12T10:00:00.000001Z",
+              "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "note_title": "Week of Mar 10",
+              "cascade_to": null,
+              "extra_field": 1
+            },
+            {
+              "uuid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "lineage_id": "cccccccccccccccccccccccccccccccc",
+              "modified_at": "2025-03-11T09:00:00Z",
+              "created_at": "2025-03-11T09:00:00Z",
+              "note_id": null,
+              "note_title": null,
+              "cascade_to": null
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "[ ] Write the plan  (Week of Mar 10)  0123456789abcdef0123456789abcdef\n[ ] (no text)  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tasks/",
+            "query": {
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text truncated",
+      "argv": [
+        "tasks",
+        "list",
+        "--limit",
+        "1"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/tasks/",
+          "status": 200,
+          "json": [
+            {
+              "uuid": "0123456789abcdef0123456789abcdef",
+              "lineage_id": "fedcba9876543210fedcba9876543210",
+              "text": "Write the plan",
+              "is_completed": false,
+              "reset_period": "never",
+              "modified_at": "2025-03-12T11:00:00.123456Z",
+              "created_at": "2025-03-12T10:00:00.000001Z",
+              "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "note_title": "Week of Mar 10",
+              "cascade_to": null,
+              "extra_field": 1
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "[ ] Write the plan  (Week of Mar 10)  0123456789abcdef0123456789abcdef\nShowing the first 1 open tasks. There may be more.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tasks/",
+            "query": {
+              "limit": "1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text empty",
+      "argv": [
+        "tasks",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/tasks/",
+          "status": 200,
+          "json": []
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "No open tasks.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tasks/",
+            "query": {
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list limit 0 is usage",
+      "argv": [
+        "tasks",
+        "list",
+        "--limit",
+        "0"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--limit must be a whole number from 1 to 50."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list limit 51 is usage",
+      "argv": [
+        "tasks",
+        "list",
+        "--limit",
+        "51"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--limit must be a whole number from 1 to 50."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list bad folder is usage",
+      "argv": [
+        "tasks",
+        "list",
+        "--folder",
+        "../x"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"../x\" is not a folder id. A folder id has only letters and digits."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list 500 is api_error",
+      "argv": [
+        "tasks",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/tasks/",
+          "status": 500,
+          "json": {
+            "type": "server_error",
+            "errors": [
+              {
+                "code": "server_error",
+                "detail": "Boom.",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 500: Boom.",
+            "status": 500,
+            "details": {
+              "type": "server_error",
+              "errors": [
+                {
+                  "code": "server_error",
+                  "detail": "Boom.",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tasks/",
+            "query": {
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list folder 404",
+      "argv": [
+        "tasks",
+        "list",
+        "--folder",
+        "nope"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/folders/nope/tasks/",
+          "status": 404,
+          "json": {
+            "type": "client_error",
+            "errors": [
+              {
+                "code": "not_found",
+                "detail": "Not found.",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: Not found.",
+            "status": 404,
+            "details": {
+              "type": "client_error",
+              "errors": [
+                {
+                  "code": "not_found",
+                  "detail": "Not found.",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/nope/tasks/",
+            "query": {
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add",
+      "argv": [
+        "tasks",
+        "add",
+        "Write",
+        "the",
+        "plan"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/tasks/",
+          "status": 201,
+          "json": {
+            "uuid": "0123456789abcdef0123456789abcdef",
+            "lineage_id": "fedcba9876543210fedcba9876543210",
+            "text": "Write the plan",
+            "is_completed": false,
+            "reset_period": "never",
+            "modified_at": "2025-03-12T11:00:00.123456Z",
+            "created_at": "2025-03-12T10:00:00.000001Z",
+            "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "note_title": "Week of Mar 10",
+            "cascade_to": null,
+            "extra_field": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "uuid": "0123456789abcdef0123456789abcdef",
+          "lineage_id": "fedcba9876543210fedcba9876543210",
+          "text": "Write the plan",
+          "is_completed": false,
+          "reset_period": "never",
+          "modified_at": "2025-03-12T11:00:00.123456Z",
+          "created_at": "2025-03-12T10:00:00.000001Z",
+          "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "note_title": "Week of Mar 10",
+          "cascade_to": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/tasks/",
+            "body": {
+              "text": "Write the plan"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add collapses whitespace",
+      "argv": [
+        "tasks",
+        "add",
+        "  Write\n the\t\tplan  "
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/tasks/",
+          "status": 201,
+          "json": {
+            "uuid": "0123456789abcdef0123456789abcdef",
+            "lineage_id": "fedcba9876543210fedcba9876543210",
+            "text": "Write the plan",
+            "is_completed": false,
+            "reset_period": "never",
+            "modified_at": "2025-03-12T11:00:00.123456Z",
+            "created_at": "2025-03-12T10:00:00.000001Z",
+            "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "note_title": "Week of Mar 10",
+            "cascade_to": null,
+            "extra_field": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "uuid": "0123456789abcdef0123456789abcdef",
+          "lineage_id": "fedcba9876543210fedcba9876543210",
+          "text": "Write the plan",
+          "is_completed": false,
+          "reset_period": "never",
+          "modified_at": "2025-03-12T11:00:00.123456Z",
+          "created_at": "2025-03-12T10:00:00.000001Z",
+          "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "note_title": "Week of Mar 10",
+          "cascade_to": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/tasks/",
+            "body": {
+              "text": "Write the plan"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add note id",
+      "argv": [
+        "tasks",
+        "add",
+        "--note",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "Write the plan"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/tasks/",
+          "status": 201,
+          "json": {
+            "uuid": "0123456789abcdef0123456789abcdef",
+            "lineage_id": "fedcba9876543210fedcba9876543210",
+            "text": "Write the plan",
+            "is_completed": false,
+            "reset_period": "never",
+            "modified_at": "2025-03-12T11:00:00.123456Z",
+            "created_at": "2025-03-12T10:00:00.000001Z",
+            "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "note_title": "Week of Mar 10",
+            "cascade_to": null,
+            "extra_field": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "uuid": "0123456789abcdef0123456789abcdef",
+          "lineage_id": "fedcba9876543210fedcba9876543210",
+          "text": "Write the plan",
+          "is_completed": false,
+          "reset_period": "never",
+          "modified_at": "2025-03-12T11:00:00.123456Z",
+          "created_at": "2025-03-12T10:00:00.000001Z",
+          "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "note_title": "Week of Mar 10",
+          "cascade_to": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/tasks/",
+            "body": {
+              "text": "Write the plan",
+              "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add day note resolves",
+      "argv": [
+        "tasks",
+        "add",
+        "--note",
+        "d:2025-03-12",
+        "x"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/d:2025-03-12/",
+          "status": 200,
+          "json": {
+            "id": "dddddddddddddddddddddddddddddddd",
+            "title": "Mar 12"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/tasks/",
+          "status": 201,
+          "json": {
+            "uuid": "0123456789abcdef0123456789abcdef",
+            "lineage_id": "fedcba9876543210fedcba9876543210",
+            "text": "Write the plan",
+            "is_completed": false,
+            "reset_period": "never",
+            "modified_at": "2025-03-12T11:00:00.123456Z",
+            "created_at": "2025-03-12T10:00:00.000001Z",
+            "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "note_title": "Week of Mar 10",
+            "cascade_to": null,
+            "extra_field": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "uuid": "0123456789abcdef0123456789abcdef",
+          "lineage_id": "fedcba9876543210fedcba9876543210",
+          "text": "Write the plan",
+          "is_completed": false,
+          "reset_period": "never",
+          "modified_at": "2025-03-12T11:00:00.123456Z",
+          "created_at": "2025-03-12T10:00:00.000001Z",
+          "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "note_title": "Week of Mar 10",
+          "cascade_to": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/d:2025-03-12/",
+            "query": {
+              "redirect": "false"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/tasks/",
+            "body": {
+              "text": "x",
+              "note_id": "dddddddddddddddddddddddddddddddd"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add day note 404",
+      "argv": [
+        "tasks",
+        "add",
+        "--note",
+        "d:2025-03-12",
+        "x"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/d:2025-03-12/",
+          "status": 404,
+          "json": {
+            "type": "client_error",
+            "errors": [
+              {
+                "code": "not_found",
+                "detail": "Not found.",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: Not found. The note d:2025-03-12 does not exist. A d:, w: or e: note must already exist. Leave out --note to use this week's weekly note, which is created if needed.",
+            "status": 404,
+            "details": {
+              "type": "client_error",
+              "errors": [
+                {
+                  "code": "not_found",
+                  "detail": "Not found.",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/d:2025-03-12/",
+            "query": {
+              "redirect": "false"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add text",
+      "argv": [
+        "tasks",
+        "add",
+        "Write the plan"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/tasks/",
+          "status": 201,
+          "json": {
+            "uuid": "0123456789abcdef0123456789abcdef",
+            "lineage_id": "fedcba9876543210fedcba9876543210",
+            "text": "Write the plan",
+            "is_completed": false,
+            "reset_period": "never",
+            "modified_at": "2025-03-12T11:00:00.123456Z",
+            "created_at": "2025-03-12T10:00:00.000001Z",
+            "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "note_title": "Week of Mar 10",
+            "cascade_to": null,
+            "extra_field": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Added task 0123456789abcdef0123456789abcdef to Week of Mar 10: Write the plan\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/tasks/",
+            "body": {
+              "text": "Write the plan"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add blank is usage",
+      "argv": [
+        "tasks",
+        "add",
+        "  ",
+        "\n"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "The task text is blank. Pass some text to add."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "add too long is usage",
+      "argv": [
+        "tasks",
+        "add",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "The task text is 2001 characters. The most is 2000."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "add bad note is usage",
+      "argv": [
+        "tasks",
+        "add",
+        "--note",
+        "../x",
+        "hi"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"../x\" is not a note id. Pass a 32-character note id, or d:YYYY-MM-DD, w:YYYY-MM-DD or e:<event-ref>."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "add 409 is conflict",
+      "argv": [
+        "tasks",
+        "add",
+        "x"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/tasks/",
+          "status": 409,
+          "json": {
+            "type": "client_error",
+            "errors": [
+              {
+                "code": "content_conflict",
+                "detail": "The note kept changing.",
+                "attr": null,
+                "details": {
+                  "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 6,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "conflict",
+            "message": "The note kept changing while the task was added. Nothing was stored. Run `nocal tasks list` to check, then add the task again.",
+            "status": 409,
+            "details": {
+              "type": "client_error",
+              "errors": [
+                {
+                  "code": "content_conflict",
+                  "detail": "The note kept changing.",
+                  "attr": null,
+                  "details": {
+                    "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+                  }
+                }
+              ]
+            },
+            "current_last_modified": null
+          }
+        },
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/tasks/",
+            "body": {
+              "text": "x"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add 503 ydoc_sync_failed",
+      "argv": [
+        "tasks",
+        "add",
+        "x"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/tasks/",
+          "status": 503,
+          "json": {
+            "type": "server_error",
+            "errors": [
+              {
+                "code": "ydoc_sync_failed",
+                "detail": "Could not convert.",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 503: nocal could not reach its note service, so the task was not added. Nothing was stored. Try again later.",
+            "status": 503,
+            "details": {
+              "type": "server_error",
+              "errors": [
+                {
+                  "code": "ydoc_sync_failed",
+                  "detail": "Could not convert.",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/tasks/",
+            "body": {
+              "text": "x"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add 500 may have added",
+      "argv": [
+        "tasks",
+        "add",
+        "x"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/tasks/",
+          "status": 500,
+          "json": {
+            "type": "server_error",
+            "errors": [
+              {
+                "code": "task_not_created",
+                "detail": "Not created.",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 500: Not created. The task may have been added. Run `nocal tasks list` before you add it again.",
+            "status": 500,
+            "details": {
+              "type": "server_error",
+              "errors": [
+                {
+                  "code": "task_not_created",
+                  "detail": "Not created.",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/tasks/",
+            "body": {
+              "text": "x"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "done bad uuid is usage",
+      "argv": [
+        "tasks",
+        "done",
+        "not-a-uuid"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"not-a-uuid\" is not a task id. Use a uuid from `nocal tasks list`."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "undo bad uuid is usage",
+      "argv": [
+        "tasks",
+        "undo",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" is not a task id. Use a uuid from `nocal tasks list`."
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}
