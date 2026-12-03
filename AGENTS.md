@@ -187,7 +187,7 @@ diff, and give the desktop app the new copy.
 | `src/style.ts` | `Pen`: the marks (`✓`, `!`, `✗`, `›`, `$`) and colours for setup, update and the notice. Colour only at a terminal, off with NO_COLOR or TERM=dumb. |
 | `src/agent-run.ts` | `agentRun()`: the variables that mark an AI agent's run (`NOCAL_AGENT`, `CLAUDECODE` and others). Agents get no notice and may not run `update` or `setup --yes`. |
 | `src/skill-files.ts` | The agent skill (`skills/nocal/*.md`), built into the bundle as text for `nocal setup`. |
-| `.github/workflows/release.yml` | On a `v*` tag only: the five `bun build --compile` binaries, `SHA256SUMS`, the GitHub release, and npm publish when `NPM_TOKEN` is set. |
+| `.github/workflows/release.yml` | On a `v*` tag only: the five `bun build --compile` binaries, `SHA256SUMS`, the GitHub release, and the npm publish through npm trusted publishing (no token). |
 | `src/generated/api.ts` | REST types. Do not edit by hand; run `npm run generate`. |
 | `src/generated/commands.ts` | The generated command specs. Do not edit by hand; run `npm run generate`. |
 | `src/spec/` | The runtime for generated commands: `types.ts` (the spec shape) and `run.ts` (spec to Commander command, request, output, and the hidden stubs for blocked and removed names). |

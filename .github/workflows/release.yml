@@ -3,7 +3,7 @@
 #
 # It builds the five one-file nocal programs that https://nocal.app/install.sh,
 # install.ps1 and `nocal update` download, attaches them with a SHA256SUMS file,
-# and then publishes the npm package if the NPM_TOKEN secret is set.
+# and then publishes the npm package with npm trusted publishing (no token).
 #
 # The programs are dist/index.js (the tsup bundle) compiled with
 # `bun build --compile`. Bun is a build tool here only: it is not a package
@@ -176,32 +176,26 @@ jobs:
             --generate-notes \
             --verify-tag
 
-  # Publish @nocal/cli to npm, only when the NPM_TOKEN secret is set (an npm
-  # automation token with publish rights). Without it, this job only says so.
+  # Publish @nocal/cli to npm with npm trusted publishing: npm trusts this
+  # workflow (nocalapp/nocal-cli, release.yml) through GitHub's OIDC token, so
+  # no npm token is stored. Set up on npmjs.com under the package's Trusted
+  # Publisher settings. Trusted publishing needs npm 11.5.1 or later.
   npm:
     needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
-    env:
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      id-token: write
     steps:
-      - name: Skip without NPM_TOKEN
-        if: env.NPM_TOKEN == ''
-        run: echo "::notice::NPM_TOKEN is not set, so the npm package was not published."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: env.NPM_TOKEN != ''
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: env.NPM_TOKEN != ''
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           registry-url: https://registry.npmjs.org
-      - if: env.NPM_TOKEN != ''
-        run: npm ci
+      - name: Use an npm that supports trusted publishing
+        run: npm install -g npm@^11.5.1
+      - run: npm ci
       - name: Publish
-        if: env.NPM_TOKEN != ''
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish --access public
