@@ -51,6 +51,7 @@ export interface SetupDeps {
 }
 
 const AGENT_INSTALL = "nocal agent install";
+const PAIR = "nocal agent pair";
 
 /** The CLIs on PATH and in the usual install folders. */
 async function harnessesOnPath(env: Env, host: Host): Promise<HarnessId[]> {
@@ -97,11 +98,11 @@ type Say = (kind: "ok" | "caution" | "note" | "fail", text: string) => void;
 
 /**
  * `nocal agent install`, as setup runs it. A registered companion that
- * answers is kept; one that does not is registered and started again. Either
- * way it ends with a new pair link, so running setup again always gives one.
- * Returns true when the companion answered.
+ * answers is kept; one that does not is registered and started again. It
+ * does not open the browser: pairing is a separate step (`nocal agent pair`),
+ * which only nocal in a browser needs. Returns true when the companion answered.
  */
-async function setUpCompanion(program: Command, ctx: CommandContext, host: Host, plan: CompanionPlan, browser: boolean, say: Say): Promise<boolean> {
+async function setUpCompanion(program: Command, ctx: CommandContext, host: Host, plan: CompanionPlan, say: Say): Promise<boolean> {
   const agent = agentRuntime(ctx.runtime.agent);
   const service = companionService(ctx, agent, host)!;
   // Keep the port of a companion that is set up already (`install --port N`).
@@ -120,11 +121,7 @@ async function setUpCompanion(program: Command, ctx: CommandContext, host: Host,
   if (out.running) say("ok", "The nocal agent companion is on. It starts at login.");
   else say("caution", notAnswering(out));
   if (plan.found.length === 0) say("caution", NO_HARNESS);
-  if (out.running && browser && (await ctx.runtime.openBrowser(out.pair_url))) {
-    say("note", "Opened nocal in your browser to pair it.");
-  } else {
-    say("note", `Open this link in your browser to pair nocal (it works once, for 10 minutes):\n  ${out.pair_url}`);
-  }
+  say("note", `To use it from nocal in a browser, run: ${PAIR}`);
   return out.running;
 }
 
@@ -439,11 +436,12 @@ Each answer is saved at once.
   4. Copy the nocal agent skill to ~/.claude/skills/nocal for Claude Code.
      If you edited the skill, setup says so: your edits will be replaced.
   5. When Claude Code, Codex or Gemini CLI is installed: let the nocal web
-     app use it (nocal agent install, then pair). Enter means yes. With
+     app use it (nocal agent install). Enter means yes. With
      --agent this question comes right after sign-in.
 
 When the companion is already set up, setup checks that it answers (and
-starts it again if not), then opens a new pair link.
+starts it again if not). Setup does not pair a browser: run nocal agent
+pair for that.
 
 Without a terminal it asks nothing: it prints the commands to run instead.
 --yes does every step without asking, but never edits an rc file: it
@@ -538,7 +536,7 @@ async function runSetup(program: Command, ctx: CommandContext, options: SetupOpt
     }
     // With --agent, the companion comes right after sign-in.
     if (companion.offer && options.agent) {
-      result.agent_companion = await setUpCompanion(program, ctx, host, companion, browser, (kind, text) => {
+      result.agent_companion = await setUpCompanion(program, ctx, host, companion, (kind, text) => {
         if (kind !== "ok") notes.push(text);
       });
     }
@@ -648,18 +646,18 @@ async function questions(
   const companionStep = async (): Promise<void> => {
     if (!more || !s.companion.offer) return;
     if (s.companion.on) {
-      // Set up already: check that it answers, and pair again.
-      await setUpCompanion(program, ctx, host, s.companion, s.browser, say);
+      // Set up already: check that it answers.
+      await setUpCompanion(program, ctx, host, s.companion, say);
       return;
     }
     const yes = await askYes(
       person,
       `Let the nocal web app use ${s.companion.names} on this computer?`,
-      "Starts the nocal agent companion at login (127.0.0.1 only), then pairs your browser. Press Enter for yes, or type n to skip.",
+      "Starts the nocal agent companion at login (127.0.0.1 only). Press Enter for yes, or type n to skip.",
       "yes",
     );
     if (yes === null) more = false;
-    else if (yes) await setUpCompanion(program, ctx, host, s.companion, s.browser, say);
+    else if (yes) await setUpCompanion(program, ctx, host, s.companion, say);
     else person.tell(pen.note(`Set it up later with: ${AGENT_INSTALL}`));
   };
 
