@@ -462,7 +462,7 @@ describe("nocal setup and the agent companion", () => {
   const bootstrapped = (t: { exec: { mock: { calls: unknown[][] } } }) =>
     t.exec.mock.calls.some((c) => c[0] === "launchctl" && (c[1] as string[])[0] === "bootstrap");
 
-  it("asks after the skill when a CLI is installed; Enter sets it up and pairs", async () => {
+  it("asks after the skill when a CLI is installed; Enter sets it up and does not open the browser", async () => {
     const t = setup({ answers: ["", "", "", ""], harnesses: ["claude_code", "codex"] });
     expect(await t.run(["setup"])).toBe(0);
     const text = t.stdout.text;
@@ -471,11 +471,10 @@ describe("nocal setup and the agent companion", () => {
     expect(text).toContain("Let the nocal web app use Claude Code and Codex on this computer?\nStarts the nocal agent companion at login");
     expect(text.indexOf("Claude Code skill")).toBeLessThan(text.indexOf("Let the nocal web app"));
     expect(text).toContain("✓ The nocal agent companion is on. It starts at login.");
-    expect(text).toContain("Opened nocal in your browser to pair it.");
+    expect(text).toContain("To use it from nocal in a browser, run: nocal agent pair");
     expect(readFileSync(PLIST(t.home), "utf8")).toContain("<string>/x/nocal</string>\n    <string>agent</string>\n    <string>serve</string>");
     expect(bootstrapped(t)).toBe(true);
-    expect(t.opened).toHaveLength(1);
-    expect(t.opened[0]).toMatch(/^https:\/\/go\.nocal\.app\/#nocal-agent-pair=/);
+    expect(t.opened).toEqual([]);
   });
 
   it("n skips it and shows the command", async () => {
@@ -494,23 +493,23 @@ describe("nocal setup and the agent companion", () => {
     expect(t.exec).not.toHaveBeenCalled();
   });
 
-  it("does not ask when the companion is on already: it checks it and pairs again", async () => {
+  it("does not ask when the companion is on already: it checks it", async () => {
     const t = setup({ answers: ["", "", ""], harnesses: ["claude_code"], registered: true });
     expect(await t.run(["setup"])).toBe(0);
     expect(t.stdout.text).toContain("Four questions.");
     expect(t.stdout.text).not.toContain("Let the nocal web app");
     expect(t.stdout.text).toContain("✓ The nocal agent companion is on. It starts at login.");
-    expect(t.stdout.text).toContain("Opened nocal in your browser to pair it.");
+    expect(t.stdout.text).toContain("To use it from nocal in a browser, run: nocal agent pair");
     // It answered, so it was kept as it is.
     expect(bootstrapped(t)).toBe(false);
-    expect(t.opened).toHaveLength(1);
+    expect(t.opened).toEqual([]);
   });
 
   it("keeps the port of a companion installed with --port", async () => {
     for (const listener of ["ours", "none"] as const) {
       const t = setup({ answers: ["", "", ""], harnesses: ["claude_code"], registered: true, registeredPort: 5199, world: { listener } });
       expect(await t.run(["setup"])).toBe(0);
-      expect(t.opened).toEqual([expect.stringMatching(/&nocal-agent-port=5199$/)]);
+      expect(t.opened).toEqual([]);
       for (const [url] of (t.runtime.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls) expect(String(url)).toMatch(/^http:\/\/127\.0\.0\.1:5199\//);
       if (listener === "none") expect(readFileSync(join(t.home, "Library", "LaunchAgents", "app.nocal.agent.plist"), "utf8")).toContain("<string>--port</string>\n    <string>5199</string>");
     }
@@ -521,16 +520,15 @@ describe("nocal setup and the agent companion", () => {
     expect(await t.run(["setup"])).toBe(0);
     expect(bootstrapped(t)).toBe(true);
     expect(t.stdout.text).toContain("✓ The nocal agent companion is on. It starts at login.");
-    expect(t.opened).toHaveLength(1);
+    expect(t.opened).toEqual([]);
   });
 
-  it("does not claim it is on when it does not answer, and gives the log and the link", async () => {
+  it("does not claim it is on when it does not answer, and gives the log", async () => {
     const t = setup({ answers: ["", "", "", ""], harnesses: ["claude_code"], world: { starts: false } });
     expect(await t.run(["setup"])).toBe(0);
     const text = t.stdout.text;
     expect(text).not.toContain("The nocal agent companion is on");
     expect(text).toContain(`The companion did not answer on port 47821 yet. Check its log: ${join(t.home, "Library", "Logs", "nocal-agent.log")}.`);
-    expect(text).toContain("Open this link in your browser to pair nocal");
     expect(t.opened).toEqual([]);
   });
 
@@ -594,22 +592,22 @@ describe("nocal setup and the agent companion", () => {
     expect(bootstrapped(t)).toBe(false);
   });
 
-  it("--yes --agent re-pairs a companion that is on already", async () => {
+  it("--yes --agent checks a companion that is on already", async () => {
     const t = setup({ tty: false, harnesses: ["claude_code"], registered: true });
     t.store.set(API, { access_token: "tok", token_type: "Bearer" });
     expect(await t.run(["setup", "--yes", "--agent"])).toBe(0);
     expect(JSON.parse(t.stdout.text)).toMatchObject({ agent_companion: true });
     expect(bootstrapped(t)).toBe(false);
-    expect(t.opened).toHaveLength(1);
+    expect(t.opened).toEqual([]);
   });
 
-  it("--yes --agent sets it up and opens the pair link", async () => {
+  it("--yes --agent sets it up and does not open the browser", async () => {
     const t = setup({ tty: false });
     t.store.set(API, { access_token: "tok", token_type: "Bearer" });
     expect(await t.run(["setup", "--yes", "--agent"])).toBe(0);
     expect(JSON.parse(t.stdout.text)).toMatchObject({ agent_companion: true });
     expect(bootstrapped(t)).toBe(true);
-    expect(t.opened).toHaveLength(1);
+    expect(t.opened).toEqual([]);
   });
 
   it("--yes --agent says so when the install fails, and still finishes", async () => {

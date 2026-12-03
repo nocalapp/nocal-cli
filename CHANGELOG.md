@@ -6,6 +6,14 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-03
+
+### Changed
+
+- `nocal setup` no longer opens nocal in your browser after it turns on the
+  agent companion. The nocal desktop app does not need pairing. To use the
+  companion from nocal in a browser, run `nocal agent pair`.
+
 ## [0.2.3] - 2026-12-03
 
 ### Changed
