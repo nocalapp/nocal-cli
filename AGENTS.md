@@ -130,11 +130,29 @@ Tests must not make real network calls. Mock `fetch` (see `test/helpers.ts`).
 The loopback login tests talk to a local server on 127.0.0.1 only.
 
 `test/harness-golden.test.ts` compares each CLI's flags, env, run files and
-stream parser cases with `test/fixtures/local-agent/harness-golden.json`.
-The nocal desktop app tests its own port against a copy of that file. After
-a deliberate change in `src/agent/`, write it again with
+stream parser cases with `crates/nocal-harness/fixtures/harness-golden.json`.
+The Rust crate's `golden_tests.rs` reads the same file. After a deliberate
+change in `src/agent/`, write it again with
 `UPDATE_GOLDEN=1 npx vitest run test/harness-golden.test.ts`, review the
-diff, and give the desktop app the new copy.
+diff, and make `cargo test` pass.
+
+## Rust
+
+The CLI is moving to Rust. The TypeScript CLI stays the reference until the
+Rust CLI replaces it. The Cargo workspace is the root `Cargo.toml`, with one
+crate per folder in `crates/`. Use std where you can, and no async runtime.
+Before you push Rust changes:
+
+```sh
+cargo fmt --all
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+`crates/nocal-harness` runs nocal's agent through a local coding-agent CLI
+(Claude Code, Codex or Gemini CLI): detection, flags, env, run files,
+stream parsers and the runner. It has no Tauri and no HTTP code. The nocal
+desktop app uses it too, so keep its public API stable.
 
 ## Layout
 
@@ -199,10 +217,13 @@ diff, and give the desktop app the new copy.
 | `scripts/sync-schema.mjs` | Vendors a released API schema into `schema/`. |
 | `skills/nocal/` | The Agent Skill for coding agents: `SKILL.md` (how to use the CLI) and `reference.md` (JSON shapes). |
 | `scripts/generate-api.mjs` | Builds `src/generated/api.ts` from `schema/nocal-api.json`, or a schema file or URL. |
+| `Cargo.toml` | The Cargo workspace and the size-tuned release profile. |
+| `crates/nocal-harness/` | The Rust local agent harness. `fixtures/` holds the golden file, the stream fixtures and the Windows npm shims that the Rust and TS tests share. |
 
 ## CI
 
 GitHub Actions minutes are limited. CI runs only on PRs that are ready for
 review. It runs typecheck, tests and the build on Node 22 and 24, then smoke
-tests `dist/index.js`. Keep PRs as drafts while you work, test locally,
+tests `dist/index.js`. A second job runs `cargo fmt --check`, `cargo clippy`
+and `cargo test`. Keep PRs as drafts while you work, test locally,
 and mark them ready once.

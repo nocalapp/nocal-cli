@@ -1,0 +1,19 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+# let chains need 1.88.
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/nocalapp/nocal-cli"
+
+# Small release binaries. A test binary over nocal-harness measured 607 KB
+# with opt-level "z" and 654 KB with "s" (macOS arm64, stripped).
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

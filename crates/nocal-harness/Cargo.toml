@@ -1,0 +1,18 @@
+[package]
+name = "nocal-harness"
+version = "0.1.0"
+description = "Runs nocal's agent through a local coding-agent CLI: Claude Code, Codex or Gemini CLI."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+# killpg, to stop a run's whole process group.
+libc = "0.2"
