@@ -75,16 +75,59 @@ pub fn to_js_string(value: &Value) -> String {
     }
 }
 
-fn number_string(n: &Number) -> String {
-    if n.is_i64() || n.is_u64() {
-        return n.to_string();
+/// `String(n)` for a JSON number. JS holds every number as a double, so
+/// integers above 2^53 print rounded, as JS prints them.
+pub fn number_string(n: &Number) -> String {
+    if let Some(i) = n.as_i64()
+        && i.unsigned_abs() <= 1 << 53
+    {
+        return i.to_string();
     }
-    let f = n.as_f64().unwrap_or(0.0);
-    if f.fract() == 0.0 && f.abs() < 1e21 {
-        format!("{f:.0}")
+    if let Some(u) = n.as_u64()
+        && u <= 1 << 53
+    {
+        return u.to_string();
+    }
+    f64_string(n.as_f64().unwrap_or(0.0))
+}
+
+/// `Number.prototype.toString()` for a finite double (ECMAScript
+/// Number::toString): the shortest digits that round-trip, then plain or
+/// exponent form by the size of the exponent.
+pub fn f64_string(f: f64) -> String {
+    if f == 0.0 {
+        return "0".into();
+    }
+    if !f.is_finite() {
+        return "null".into();
+    }
+    // `{:e}` gives the shortest round-trip digits: "1.2345e20".
+    let sci = format!("{:e}", f.abs());
+    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let k = digits.len() as i32;
+    let n = exp.parse::<i32>().unwrap_or(0) + 1;
+    let sign = if f < 0.0 { "-" } else { "" };
+    let body = if k <= n && n <= 21 {
+        format!("{digits}{}", "0".repeat((n - k) as usize))
+    } else if 0 < n && n <= 21 {
+        format!("{}.{}", &digits[..n as usize], &digits[n as usize..])
+    } else if -6 < n && n <= 0 {
+        format!("0.{}{digits}", "0".repeat((-n) as usize))
     } else {
-        f.to_string()
-    }
+        let e = n - 1;
+        let e = if e < 0 {
+            format!("-{}", -e)
+        } else {
+            format!("+{e}")
+        };
+        if k == 1 {
+            format!("{digits}e{e}")
+        } else {
+            format!("{}.{}e{e}", &digits[..1], &digits[1..])
+        }
+    };
+    format!("{sign}{body}")
 }
 
 /// `encodeURIComponent`.
@@ -113,12 +156,143 @@ pub fn utf16_prefix(text: &str, n: usize) -> String {
 
 /// `JSON.stringify(value)`: compact.
 pub fn stringify(value: &Value) -> String {
-    serde_json::to_string(value).unwrap_or_default()
+    let mut out = String::new();
+    write_json(&mut out, value, None, 0);
+    out
 }
 
 /// `JSON.stringify(value, null, 2)`.
 pub fn stringify_pretty(value: &Value) -> String {
-    serde_json::to_string_pretty(value).unwrap_or_default()
+    let mut out = String::new();
+    write_json(&mut out, value, Some(2), 0);
+    out
+}
+
+/// The deepest nesting `parse` takes. `JSON.stringify` in Node runs out of
+/// stack between 5,000 and 10,000 levels, so this is past what the TS CLI
+/// can print. Deeper bodies count as not JSON.
+pub const MAX_JSON_DEPTH: usize = 10_000;
+
+/// `JSON.parse(text)`, as far as a `Value` can hold it. No 128-level
+/// limit as serde_json has by default; see `MAX_JSON_DEPTH`.
+pub fn parse(text: &str) -> Option<Value> {
+    if json_depth(text) > MAX_JSON_DEPTH {
+        return None;
+    }
+    let mut de = serde_json::Deserializer::from_str(text);
+    de.disable_recursion_limit();
+    let value = serde::Deserialize::deserialize(&mut de).ok()?;
+    de.end().ok()?;
+    Some(value)
+}
+
+/// The deepest nesting of `[` and `{` outside strings.
+fn json_depth(text: &str) -> usize {
+    let (mut depth, mut max, mut in_string, mut escaped) = (0usize, 0usize, false, false);
+    for b in text.bytes() {
+        if in_string {
+            match b {
+                _ if escaped => escaped = false,
+                b'\\' => escaped = true,
+                b'"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_string = true,
+            b'[' | b'{' => {
+                depth += 1;
+                max = max.max(depth);
+            }
+            b']' | b'}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    max
+}
+
+/// A key JS orders first: an array index, "0" or a number without a
+/// leading zero below 2^32 - 1.
+fn index_key(key: &str) -> Option<u32> {
+    if key.is_empty() || key.len() > 10 || (key.len() > 1 && key.starts_with('0')) {
+        return None;
+    }
+    if !key.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let n: u64 = key.parse().ok()?;
+    (n < u64::from(u32::MAX)).then_some(n as u32)
+}
+
+/// Object entries in JS property order: index keys ascending, then the
+/// rest in insertion order.
+pub fn js_entries(map: &serde_json::Map<String, Value>) -> Vec<(&String, &Value)> {
+    let mut index: Vec<(u32, (&String, &Value))> = Vec::new();
+    let mut rest = Vec::with_capacity(map.len());
+    for entry in map {
+        match index_key(entry.0) {
+            Some(n) => index.push((n, entry)),
+            None => rest.push(entry),
+        }
+    }
+    if index.is_empty() {
+        return rest;
+    }
+    index.sort_by_key(|(n, _)| *n);
+    index.into_iter().map(|(_, e)| e).chain(rest).collect()
+}
+
+fn write_json(out: &mut String, value: &Value, indent: Option<usize>, level: usize) {
+    let newline = |out: &mut String, level: usize| {
+        if let Some(step) = indent {
+            out.push('\n');
+            out.push_str(&" ".repeat(step * level));
+        }
+    };
+    match value {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) => out.push_str(&number_string(n)),
+        Value::String(s) => out.push_str(&serde_json::to_string(s).unwrap_or_default()),
+        Value::Array(items) => {
+            if items.is_empty() {
+                out.push_str("[]");
+                return;
+            }
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                newline(out, level + 1);
+                write_json(out, item, indent, level + 1);
+            }
+            newline(out, level);
+            out.push(']');
+        }
+        Value::Object(map) => {
+            if map.is_empty() {
+                out.push_str("{}");
+                return;
+            }
+            out.push('{');
+            for (i, (key, item)) in js_entries(map).into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                newline(out, level + 1);
+                out.push_str(&serde_json::to_string(key).unwrap_or_default());
+                out.push(':');
+                if indent.is_some() {
+                    out.push(' ');
+                }
+                write_json(out, item, indent, level + 1);
+            }
+            newline(out, level);
+            out.push('}');
+        }
+    }
 }
 
 /// Is this value a "truthy" JS value? Used for `filter(Boolean)` and `||`.
@@ -229,6 +403,76 @@ mod tests {
         assert_eq!(to_js_string(&json!(1.0)), "1");
         assert_eq!(to_js_string(&json!(0.25)), "0.25");
         assert_eq!(to_js_string(&json!(true)), "true");
+    }
+
+    fn round_trip(text: &str) -> String {
+        stringify(&parse(text).unwrap())
+    }
+
+    #[test]
+    fn json_numbers_print_like_js() {
+        for (input, want) in [
+            ("1.0", "1"),
+            ("-0", "0"),
+            ("-0.0", "0"),
+            ("1.5", "1.5"),
+            ("-2.25", "-2.25"),
+            ("1.2345678901234568e+20", "123456789012345680000"),
+            ("12345678901234567890", "12345678901234567000"),
+            ("-9007199254740993", "-9007199254740992"),
+            ("9007199254740993", "9007199254740992"),
+            ("9007199254740992", "9007199254740992"),
+            ("1e21", "1e+21"),
+            ("1.5e300", "1.5e+300"),
+            ("1e-7", "1e-7"),
+            ("1.25e-7", "1.25e-7"),
+            ("0.000001", "0.000001"),
+            ("123e-20", "1.23e-18"),
+            ("0.1", "0.1"),
+            ("100", "100"),
+        ] {
+            assert_eq!(round_trip(input), want, "{input}");
+        }
+    }
+
+    #[test]
+    fn json_keys_in_js_order() {
+        let text = r#"{"b":1,"2":1,"1":1,"01":1,"4294967295":1,"4294967294":1,"a":{"10":1,"9":1}}"#;
+        assert_eq!(
+            round_trip(text),
+            r#"{"1":1,"2":1,"4294967294":1,"b":1,"01":1,"4294967295":1,"a":{"9":1,"10":1}}"#
+        );
+        assert_eq!(
+            stringify_pretty(&parse(r#"{"z":[1,{}],"0":[]}"#).unwrap()),
+            "{\n  \"0\": [],\n  \"z\": [\n    1,\n    {}\n  ]\n}"
+        );
+    }
+
+    #[test]
+    fn deep_json_parses_and_prints() {
+        // A thread with room for the recursion, as main.rs gives the CLI.
+        std::thread::Builder::new()
+            .stack_size(256 << 20)
+            .spawn(|| {
+                let deep = format!("{}{}", "[".repeat(5000), "]".repeat(5000));
+                assert_eq!(round_trip(&deep), deep);
+                let too_deep = MAX_JSON_DEPTH + 1;
+                let text = format!("{}{}", "[".repeat(too_deep), "]".repeat(too_deep));
+                assert!(parse(&text).is_none());
+                assert!(parse(r#"["[[[", "\"{{"]"#).is_some());
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn strings_escape_like_js() {
+        assert_eq!(
+            stringify(&json!("a\"b\\c\n\u{1}\u{7f}\u{2028}é")),
+            "\"a\\\"b\\\\c\\n\\u0001\u{7f}\u{2028}é\""
+        );
+        assert!(parse("[1] x").is_none());
     }
 
     #[test]
