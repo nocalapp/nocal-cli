@@ -6,12 +6,15 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
 The CLI needs nocal API 4.0.0 or later. That version adds Markdown notes,
 the agent view of `nocal needs-you list` with `review_url`, `POST /tasks/`,
 `POST /notes/weekly/` and a task toggle that fails when the note was not
 updated. `review_url` opens in nocal 5.0 or later.
 
-The generated commands need nocal API 4.2.0 or later.
+The generated commands need nocal API 4.2.0 or later. `nocal ask` and
+`nocal conversations` need nocal API 4.3.0 or later.
 
 ### Added
 

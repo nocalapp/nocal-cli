@@ -31,10 +31,9 @@ import {
   type StartRequest,
 } from "./types.js";
 
-// TODO: regenerate src/generated/api.ts after the next nocal API tag (the
-// one after 4.2.0), then use the generated types and drop these extensions.
-// The fields below come from the API change that lets the CLI start local
-// runs with follow-ups. An older API leaves them out.
+// API 4.3.0 and later send the fields below (the generated types have them).
+// The CLI still works with older APIs, which leave them out, so the code
+// reads them as optional.
 /** Fields newer APIs add to the run bodies. Missing and null mean the same. */
 export interface RunFieldsNext {
   executor?: string | null;
