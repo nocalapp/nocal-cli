@@ -10,6 +10,8 @@ import { SKILL_RECORD, TRY_IT, browserLikely, completionPlan, makeSetupCommand }
 import type { Host } from "../src/context.js";
 import { SKILL_FILES } from "../src/skill-files.js";
 import { VERSION } from "../src/version.js";
+import type { HarnessId } from "../src/agent/types.js";
+import { companionWorld, type World } from "./companion-world.js";
 import { API, fakeRuntime } from "./helpers.js";
 
 const dirs: string[] = [];
@@ -25,7 +27,22 @@ const SIGNED_IN: LoginOutput = {
 
 /** A fake person at a terminal: these answers, one per line. */
 function setup(
-  options: { answers?: string[]; tty?: boolean; env?: Record<string, string>; claude?: boolean; platform?: NodeJS.Platform; host?: Partial<Host> } = {},
+  options: {
+    answers?: string[];
+    tty?: boolean;
+    env?: Record<string, string>;
+    claude?: boolean;
+    platform?: NodeJS.Platform;
+    host?: Partial<Host>;
+    /** The coding-agent CLIs setup finds on PATH. Default: none. */
+    harnesses?: HarnessId[];
+    /** True when the companion's LaunchAgent is loaded and answering already. */
+    registered?: boolean;
+    /** The port in that LaunchAgent. Default: 47821. */
+    registeredPort?: number;
+    /** The rest of the fake service manager and port. */
+    world?: Partial<World>;
+  } = {},
 ) {
   const home = mkdtempSync(join(tmpdir(), "nocal-setup-"));
   dirs.push(home);
@@ -42,13 +59,35 @@ function setup(
   };
   const tty = options.tty ?? true;
   const stdin = Object.assign(Readable.from((options.answers ?? []).map((a) => `${a}\n`)), { isTTY: tty });
-  const t = fakeRuntime({ tty, stdin, host, env: { SHELL: "/bin/zsh", NO_COLOR: "1", ...options.env } });
+  const config = join(home, ".config", "nocal");
+  if (options.registered) {
+    mkdirSync(join(home, "Library", "LaunchAgents"), { recursive: true });
+    writeFileSync(
+      join(home, "Library", "LaunchAgents", "app.nocal.agent.plist"),
+      `<string>agent</string>\n<string>serve</string>\n<string>--service</string>\n<string>--port</string>\n<string>${options.registeredPort ?? 47821}</string>\n`,
+    );
+  }
+  const { world, exec, fetch } = companionWorld(config, 1_000_000, { registered: options.registered ?? false, listener: options.registered ? "ours" : "none", ...options.world });
+  const opened: string[] = [];
+  const t = fakeRuntime({
+    tty,
+    stdin,
+    host,
+    env: { SHELL: "/bin/zsh", NO_COLOR: "1", NOCAL_CONFIG_DIR: config, ...options.env },
+    agent: { uid: 501, exec, untilStopped: async () => undefined, answerWaitMs: 300 },
+    fetch: fetch as unknown as typeof globalThis.fetch,
+    openBrowser: async (url) => {
+      opened.push(url);
+      return true;
+    },
+  });
+  const harnesses = vi.fn(async () => options.harnesses ?? []);
   const login = vi.fn(async () => {
     await t.store.set(API, { access_token: "tok", token_type: "Bearer", user: { id: 1, login_email: "ada@example.com" } });
     return SIGNED_IN;
   });
-  const modules = [makeSetupCommand({ login }), completionCommand];
-  return { ...t, home, login, run: (argv: string[]) => main(argv, t.runtime, { modules }) };
+  const modules = [makeSetupCommand({ login, harnesses }), completionCommand];
+  return { ...t, home, world, login, exec, opened, harnesses, run: (argv: string[]) => main(argv, t.runtime, { modules }) };
 }
 
 describe("nocal setup at a terminal", () => {
@@ -182,6 +221,7 @@ describe("nocal setup without a terminal", () => {
       completions: null,
       skill: null,
       installed: false,
+      agent_companion: false,
     });
     const text = setup({ tty: false });
     text.stdout.isTTY = true;
@@ -220,6 +260,7 @@ describe("nocal setup without a terminal", () => {
       completions: join(t.home, ".zfunc", "_nocal"),
       skill: join(t.home, ".claude", "skills", "nocal"),
       installed: false,
+      agent_companion: false,
     });
     expect(t.login).toHaveBeenCalledTimes(1);
     expect(existsSync(join(t.home, ".zshrc"))).toBe(false);
@@ -406,6 +447,180 @@ describe("nocal setup from npx", () => {
     expect(await t.run(["setup", "--json"])).toBe(0);
     expect(JSON.parse(t.stdout.text).run).toEqual([INSTALL, "nocal login", "nocal setup --yes"]);
     expect(t.calls).toEqual([]);
+  });
+});
+
+describe("nocal setup and the agent companion", () => {
+  const PLIST = (home: string) => join(home, "Library", "LaunchAgents", "app.nocal.agent.plist");
+  const bootstrapped = (t: { exec: { mock: { calls: unknown[][] } } }) =>
+    t.exec.mock.calls.some((c) => c[0] === "launchctl" && (c[1] as string[])[0] === "bootstrap");
+
+  it("asks after the skill when a CLI is installed; Enter sets it up and pairs", async () => {
+    const t = setup({ answers: ["", "", "", ""], harnesses: ["claude_code", "codex"] });
+    expect(await t.run(["setup"])).toBe(0);
+    const text = t.stdout.text;
+    // Sign in, tab completion, its rc line, the skill, then the companion.
+    expect(text).toContain("Five questions.");
+    expect(text).toContain("Let the nocal web app use Claude Code and Codex on this computer?\nStarts the nocal agent companion at login");
+    expect(text.indexOf("Claude Code skill")).toBeLessThan(text.indexOf("Let the nocal web app"));
+    expect(text).toContain("✓ The nocal agent companion is on. It starts at login.");
+    expect(text).toContain("Opened nocal in your browser to pair it.");
+    expect(readFileSync(PLIST(t.home), "utf8")).toContain("<string>/x/nocal</string>\n    <string>agent</string>\n    <string>serve</string>");
+    expect(bootstrapped(t)).toBe(true);
+    expect(t.opened).toHaveLength(1);
+    expect(t.opened[0]).toMatch(/^https:\/\/go\.nocal\.app\/#nocal-agent-pair=/);
+  });
+
+  it("n skips it and shows the command", async () => {
+    const t = setup({ answers: ["", "", "", "n"], harnesses: ["gemini_cli"] });
+    expect(await t.run(["setup"])).toBe(0);
+    expect(t.stdout.text).toContain("Let the nocal web app use Gemini CLI on this computer?");
+    expect(t.stdout.text).toContain("Set it up later with: nocal agent install");
+    expect(bootstrapped(t)).toBe(false);
+    expect(existsSync(PLIST(t.home))).toBe(false);
+  });
+
+  it("does not ask when no CLI is installed", async () => {
+    const t = setup({ answers: ["", "", ""] });
+    expect(await t.run(["setup"])).toBe(0);
+    expect(t.stdout.text).not.toContain("Let the nocal web app");
+    expect(t.exec).not.toHaveBeenCalled();
+  });
+
+  it("does not ask when the companion is on already: it checks it and pairs again", async () => {
+    const t = setup({ answers: ["", "", ""], harnesses: ["claude_code"], registered: true });
+    expect(await t.run(["setup"])).toBe(0);
+    expect(t.stdout.text).toContain("Four questions.");
+    expect(t.stdout.text).not.toContain("Let the nocal web app");
+    expect(t.stdout.text).toContain("✓ The nocal agent companion is on. It starts at login.");
+    expect(t.stdout.text).toContain("Opened nocal in your browser to pair it.");
+    // It answered, so it was kept as it is.
+    expect(bootstrapped(t)).toBe(false);
+    expect(t.opened).toHaveLength(1);
+  });
+
+  it("keeps the port of a companion installed with --port", async () => {
+    for (const listener of ["ours", "none"] as const) {
+      const t = setup({ answers: ["", "", ""], harnesses: ["claude_code"], registered: true, registeredPort: 5199, world: { listener } });
+      expect(await t.run(["setup"])).toBe(0);
+      expect(t.opened).toEqual([expect.stringMatching(/&nocal-agent-port=5199$/)]);
+      for (const [url] of (t.runtime.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls) expect(String(url)).toMatch(/^http:\/\/127\.0\.0\.1:5199\//);
+      if (listener === "none") expect(readFileSync(join(t.home, "Library", "LaunchAgents", "app.nocal.agent.plist"), "utf8")).toContain("<string>--port</string>\n    <string>5199</string>");
+    }
+  });
+
+  it("starts the companion again when it is registered but does not answer", async () => {
+    const t = setup({ answers: ["", "", ""], harnesses: ["claude_code"], registered: true, world: { listener: "none" } });
+    expect(await t.run(["setup"])).toBe(0);
+    expect(bootstrapped(t)).toBe(true);
+    expect(t.stdout.text).toContain("✓ The nocal agent companion is on. It starts at login.");
+    expect(t.opened).toHaveLength(1);
+  });
+
+  it("does not claim it is on when it does not answer, and gives the log and the link", async () => {
+    const t = setup({ answers: ["", "", "", ""], harnesses: ["claude_code"], world: { starts: false } });
+    expect(await t.run(["setup"])).toBe(0);
+    const text = t.stdout.text;
+    expect(text).not.toContain("The nocal agent companion is on");
+    expect(text).toContain(`The companion did not answer on port 47821 yet. Check its log: ${join(t.home, "Library", "Logs", "nocal-agent.log")}.`);
+    expect(text).toContain("Open this link in your browser to pair nocal");
+    expect(t.opened).toEqual([]);
+  });
+
+  it("does not open the pair link when another program holds the port", async () => {
+    const t = setup({ answers: ["", "", "", ""], harnesses: ["claude_code"], world: { listener: "other" } });
+    expect(await t.run(["setup"])).toBe(0);
+    expect(t.stdout.text).toContain("Did not set up the agent companion: Another program is using port 47821");
+    expect(bootstrapped(t)).toBe(false);
+    expect(t.opened).toEqual([]);
+  });
+
+  it("--no-agent skips it", async () => {
+    const t = setup({ answers: ["", "", ""], harnesses: ["claude_code"] });
+    expect(await t.run(["setup", "--no-agent"])).toBe(0);
+    expect(t.stdout.text).not.toContain("Let the nocal web app");
+    expect(t.harnesses).not.toHaveBeenCalled();
+  });
+
+  it("does not ask from npx", async () => {
+    const t = setup({
+      answers: ["n", "", "", ""],
+      harnesses: ["claude_code"],
+      host: { execPath: "/usr/local/bin/node", scriptPath: "/Users/ada/.npm/_npx/0a1b/node_modules/@nocal/cli/dist/index.js" },
+    });
+    expect(await t.run(["setup"])).toBe(0);
+    expect(t.stdout.text).not.toContain("Let the nocal web app");
+    expect(t.exec).not.toHaveBeenCalled();
+  });
+
+  it("--agent asks right after sign-in, even with no CLI installed, and says how to get one", async () => {
+    const t = setup({ answers: ["y", "", "", ""] });
+    expect(await t.run(["setup", "--agent"])).toBe(0);
+    const text = t.stdout.text;
+    expect(text).toContain("Let the nocal web app use Claude Code, Codex or Gemini CLI on this computer?");
+    expect(text.indexOf("Signed in as")).toBeLessThan(text.indexOf("Let the nocal web app"));
+    expect(text.indexOf("Let the nocal web app")).toBeLessThan(text.indexOf("Tab completion"));
+    expect(text).toContain("Install Claude Code (https://claude.com/claude-code), then press Check again in nocal.");
+    expect(bootstrapped(t)).toBe(true);
+  });
+
+  it("without a terminal, lists nocal agent install in run", async () => {
+    const t = setup({ tty: false, harnesses: ["claude_code"] });
+    expect(await t.run(["setup"])).toBe(0);
+    expect(JSON.parse(t.stdout.text)).toMatchObject({ run: ["nocal login", "nocal setup --yes", "nocal agent install"], agent_companion: false });
+    expect(bootstrapped(t)).toBe(false);
+  });
+
+  it("an AI agent's run does not list it", async () => {
+    const t = setup({ tty: false, harnesses: ["claude_code"], env: { CLAUDECODE: "1" } });
+    expect(await t.run(["setup"])).toBe(0);
+    expect((JSON.parse(t.stdout.text) as { run: string[] }).run).not.toContain("nocal agent install");
+    expect(t.harnesses).not.toHaveBeenCalled();
+  });
+
+  it("--yes does not set it up: it prints the command", async () => {
+    const t = setup({ tty: false, harnesses: ["claude_code"] });
+    t.store.set(API, { access_token: "tok", token_type: "Bearer" });
+    expect(await t.run(["setup", "--yes"])).toBe(0);
+    expect(JSON.parse(t.stdout.text)).toMatchObject({ agent_companion: false });
+    expect(t.stderr.text).toContain("To let the nocal web app use Claude Code on this computer, run: nocal agent install");
+    expect(bootstrapped(t)).toBe(false);
+  });
+
+  it("--yes --agent re-pairs a companion that is on already", async () => {
+    const t = setup({ tty: false, harnesses: ["claude_code"], registered: true });
+    t.store.set(API, { access_token: "tok", token_type: "Bearer" });
+    expect(await t.run(["setup", "--yes", "--agent"])).toBe(0);
+    expect(JSON.parse(t.stdout.text)).toMatchObject({ agent_companion: true });
+    expect(bootstrapped(t)).toBe(false);
+    expect(t.opened).toHaveLength(1);
+  });
+
+  it("--yes --agent sets it up and opens the pair link", async () => {
+    const t = setup({ tty: false });
+    t.store.set(API, { access_token: "tok", token_type: "Bearer" });
+    expect(await t.run(["setup", "--yes", "--agent"])).toBe(0);
+    expect(JSON.parse(t.stdout.text)).toMatchObject({ agent_companion: true });
+    expect(bootstrapped(t)).toBe(true);
+    expect(t.opened).toHaveLength(1);
+  });
+
+  it("--yes --agent says so when the install fails, and still finishes", async () => {
+    const t = setup({ tty: false });
+    t.store.set(API, { access_token: "tok", token_type: "Bearer" });
+    t.world.fail["launchctl bootstrap"] = { code: 5, stderr: "no" };
+    expect(await t.run(["setup", "--yes", "--agent"])).toBe(0);
+    expect(JSON.parse(t.stdout.text)).toMatchObject({ agent_companion: false });
+    expect(t.stderr.text).toContain(
+      "Did not set up the agent companion: Could not set up the LaunchAgent: launchctl bootstrap failed: no. Fix that, then run `nocal agent install` again.",
+    );
+  });
+
+  it("an AI agent may not run setup --yes --agent", async () => {
+    const t = setup({ tty: false, env: { CLAUDECODE: "1" } });
+    expect(await t.run(["setup", "--yes", "--agent"])).toBe(2);
+    expect(JSON.parse(t.stderr.text)).toMatchObject({ error: { code: "agent_not_allowed" } });
+    expect(t.exec).not.toHaveBeenCalled();
   });
 });
 

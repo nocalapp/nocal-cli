@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createSession, type Session } from "./auth/session.js";
@@ -8,6 +8,7 @@ import { authEndpoints, configDir, envTokenIgnoredFor, normalizeBaseUrl, request
 import { ApiClient } from "./http.js";
 import { Output, resolveOutputMode, type OutStream } from "./output.js";
 import { userAgent } from "./version.js";
+import type { Exec } from "./agent/service.js";
 import { ConfigFile, configPath, resolveProfileName, type ProfileConfig, type Settings } from "./config-file.js";
 
 /** Everything the CLI touches in the outside world. Tests pass fakes. */
@@ -32,6 +33,23 @@ export interface Runtime {
   host?: Host;
   /** Ask every 4 hours whether a newer nocal is out (see update.ts). Only the real runtime sets it. */
   updateNotice?: boolean;
+  /**
+   * `nocal agent`, and `setup` and `update` when they touch the companion.
+   * Each field defaults to the real thing. Tests pass fakes, so no service is
+   * ever registered and no server outlives a test.
+   */
+  agent?: Partial<AgentRuntime>;
+}
+
+/** What `nocal agent` touches outside the process, beyond `Host`. */
+export interface AgentRuntime {
+  uid: number;
+  /** Runs a service command (launchctl, systemctl, schtasks, netstat, taskkill). */
+  exec: Exec;
+  /** Resolves when the process is told to stop (Ctrl-C, or the service manager). */
+  untilStopped: () => Promise<void>;
+  /** How long `nocal agent install` waits for the companion to answer. */
+  answerWaitMs: number;
 }
 
 /** This nocal's own files, and how to run another program. */
@@ -231,6 +249,27 @@ export function nodeHost(): Host {
     arch: process.arch,
     home: homedir(),
     run: runProgram,
+  };
+}
+
+/** The real `nocal agent` runtime, with any fields a test overrides. */
+export function agentRuntime(overrides: Partial<AgentRuntime> = {}): AgentRuntime {
+  return {
+    uid: typeof process.getuid === "function" ? process.getuid() : 0,
+    exec: (command, args) =>
+      new Promise((resolve) => {
+        execFile(command, [...args], { timeout: 30_000, windowsHide: true }, (error, stdout, stderr) => {
+          const code = error ? (typeof error.code === "number" ? error.code : 1) : 0;
+          resolve({ code, stdout: String(stdout), stderr: String(stderr) });
+        });
+      }),
+    untilStopped: () =>
+      new Promise((resolve) => {
+        process.once("SIGINT", () => resolve());
+        process.once("SIGTERM", () => resolve());
+      }),
+    answerWaitMs: 10_000,
+    ...overrides,
   };
 }
 

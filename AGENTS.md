@@ -8,6 +8,16 @@ For any agent working in this repo (Claude Code, Codex, Cursor and others).
 coding agents. It calls the REST API directly. It is not an MCP client and
 runs no model.
 
+One exception: `nocal agent` (`src/agent/`) is a local companion server for
+the nocal web app. It starts Claude Code, Codex or Gemini CLI with fixed,
+locked-down flags and nocal's MCP server as its only tool source. It never
+sends the user's nocal login anywhere: the run carries its own run token
+from the API. Keep its security checks (loopback bind, Host and Origin
+checks, pairing, the start request validation in `server.ts`) on every
+route. The model runs in the local CLI: never call nocal's cloud AI from
+the CLI. Each run sets `NOCAL_AGENT=1` (`childEnv` in `runner.ts`), so it
+counts as an AI agent's run (`src/agent-run.ts`).
+
 ## Rules
 
 1. Branch off `main`. Never push to `main`. Open PRs as drafts.
@@ -121,7 +131,8 @@ The loopback login tests talk to a local server on 127.0.0.1 only.
 | `src/context.ts` | The `Runtime` (streams, env, fetch; tests pass fakes) and the per-command context. |
 | `src/config.ts` | API and auth URLs, the https rule, the config directory, `NOCAL_TIMEOUT`. |
 | `src/config-file.ts` | Profiles (`--profile`, `NOCAL_PROFILE`) and `config.json`: the `nocal config` keys and their checks. |
-| `src/private-file.ts` | Writes `credentials.json` and `config.json` safely (0600, temp file, then rename). |
+| `src/json.ts` | `isRecord` and `hasOwn`: the one guard for parsed JSON objects. |
+| `src/private-file.ts` | Writes `credentials.json`, `config.json` and the agent companion's files safely (0600, temp file, then rename), a cross-process file lock, and private (0700) folders. |
 | `src/commands/config.ts` | `config list`, `get`, `set` and `unset`. |
 | `src/commands/completion.ts` | `completion bash\|zsh\|fish`: builds the script from the Commander tree, generated commands included. |
 | `src/commands/` | One file per command. Register new ones in `src/commands/index.ts`. |
@@ -137,6 +148,8 @@ The loopback login tests talk to a local server on 127.0.0.1 only.
 | `src/commands/team.ts` | `team list` (read only), with `--org` advice on `organization_required`. |
 | `src/commands/needs-you.ts` | `needs-you list` and `needs-you dismiss`. |
 | `src/commands/proposals.ts` | `proposals list` and `proposals get` (read only; never approve or reject). |
+| `src/commands/agent.ts` | `agent serve`, `install`, `uninstall`, `status`, `pair` and `unpair`: the local agent companion and its always-on service. `installCompanion()` is shared with `nocal setup`. |
+| `src/agent/` | The companion: HTTP server and its checks (`server.ts`, `origins.ts`), pairing (`pairing.ts`), the per-CLI flags and stream parsers (`claude.ts`, `codex.ts`, `gemini.ts`, picked in `harness.ts`), detection (`detect.ts`), the run process (`runner.ts`), and the always-on service per OS (`service.ts`): the macOS LaunchAgent (`launchagent.ts`), the systemd user unit (`systemd.ts`) and the Windows Scheduled Task (`schtasks.ts`). `xml.ts` escapes text for the plist and the task XML. Every command the service code runs (launchctl, systemctl, schtasks, netstat, taskkill) goes through `AgentRuntime.exec`, so tests fake it. CLI runs (`runner.ts`) use `spawn` directly. |
 | `src/request.ts` | The typed request helper, keyed on the generated `paths` type. |
 | `src/paging.ts` | `--limit` and `--cursor`, the versioned cursor token, and the `{items, next}` list shape. |
 | `src/dates.ts` | Parses `--from` and `--to` (dates are local days), and one-day flags such as `--week`. |
@@ -150,7 +163,7 @@ The loopback login tests talk to a local server on 127.0.0.1 only.
 | `src/output.ts` | JSON or text output, and errors on stderr. |
 | `src/errors.ts` | Exit codes, error codes, `CliError`, `SilentExit`, the `conflict` error, and the terminal text cleaners. |
 | `src/version.ts` | The CLI version and User-Agent. |
-| `src/commands/setup.ts` | `setup`: sign in, tab completion and the Claude Code skill, as questions at a terminal; the commands to run without one. |
+| `src/commands/setup.ts` | `setup`: sign in, tab completion, the Claude Code skill and the agent companion, as questions at a terminal; the commands to run without one. |
 | `src/commands/update.ts` | `update`: replace the one-file binary (checksum, then a `--version` run, then a rename), or update an npm install with npm. |
 | `src/update.ts` | The update helpers and the update notice (every 4 hours, in the background; `update-check.json`). |
 | `src/style.ts` | `Pen`: the marks (`✓`, `!`, `✗`, `›`, `$`) and colours for setup, update and the notice. Colour only at a terminal, off with NO_COLOR or TERM=dumb. |

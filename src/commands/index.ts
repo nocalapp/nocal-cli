@@ -1,3 +1,4 @@
+import { agentCommand } from "./agent.js";
 import { apiCommand } from "./api.js";
 import { briefCommand } from "./brief.js";
 import { calendarsCommand } from "./calendars.js";
@@ -39,6 +40,7 @@ export const commands: CommandModule[] = [
   needsYouCommand,
   proposalsCommand,
   briefCommand,
+  agentCommand,
   apiCommand,
   configCommand,
   completionCommand,

@@ -1,7 +1,7 @@
 import { createInterface } from "node:readline";
 import { agentRun } from "../agent-run.js";
 import { LONG_TIMEOUT_SECONDS } from "../config.js";
-import { nodeHost, type CommandContext, type Host } from "../context.js";
+import { agentRuntime, nodeHost, type CommandContext, type Host } from "../context.js";
 import { Pen } from "../style.js";
 import {
   NPM_UPDATE,
@@ -26,6 +26,8 @@ import {
   type InstallMethod,
 } from "../update.js";
 import { VERSION } from "../version.js";
+import type { Service } from "../agent/service.js";
+import { registeredService } from "./agent.js";
 import type { CommandModule } from "./types.js";
 
 /** `nocal update --json` output. Public contract: add fields only. */
@@ -51,6 +53,9 @@ A nocal from install.sh or install.ps1 downloads the newest build from
 https://nocal.app (or NOCAL_UPDATE_SITE), checks it against the release's
 SHA256SUMS, runs it once, and only then puts it in place of this file.
 Nothing changes when a step fails.
+
+After an update, a registered agent companion (nocal agent install) is
+restarted, so it runs the new nocal.
 
 A nocal from npm updates with npm:
 
@@ -113,7 +118,7 @@ async function runUpdate(ctx: CommandContext): Promise<void> {
   }
 
   if (method === "npm") {
-    await npmUpdate(ctx, host, newest, json, pen);
+    if (await npmUpdate(ctx, host, newest, json, pen)) await restartCompanion(ctx, await companion(ctx, host));
     return;
   }
 
@@ -132,7 +137,7 @@ async function runUpdate(ctx: CommandContext): Promise<void> {
     throw updateFailed(`The nocal build from ${site} does not match its SHA256SUMS. Nothing was changed. Try again later.`);
   }
 
-  await replaceFile(binaryFile!, bytes, host.platform, async (file) => {
+  const check = async (file: string) => {
     const ran = await host.run(file, ["--version"], { timeoutMs: 30_000 });
     const said = ran.stdout.trim();
     if (ran.code !== 0 || parseVersionOutput(said) !== newest) {
@@ -142,16 +147,60 @@ async function runUpdate(ctx: CommandContext): Promise<void> {
           : `The new nocal did not run as it should (it said ${JSON.stringify(said.slice(0, 80))}). Nothing was changed.`,
       );
     }
-  });
+  };
+  const service = await companion(ctx, host);
+  // Windows: the companion may still run from nocal.exe.old, which can't be
+  // removed while it runs. Stop it just before the swap; it starts again below.
+  let stopped = false;
+  const beforeSwap = service?.stop
+    ? async () => {
+        stopped = true;
+        await service.stop!().catch(() => undefined);
+      }
+    : undefined;
+  try {
+    await replaceFile(binaryFile!, bytes, host.platform, check, beforeSwap);
+  } catch (err) {
+    // The update failed after the companion was stopped: start it again.
+    if (stopped) await restartCompanion(ctx, service);
+    throw err;
+  }
   result(true, `Updated nocal from ${VERSION} to ${newest}.`);
+  await restartCompanion(ctx, service);
+}
+
+/** The registered agent companion service, or null. Never fails the update. */
+async function companion(ctx: CommandContext, host: Host): Promise<Service | null> {
+  try {
+    return await registeredService(ctx, agentRuntime(ctx.runtime.agent), host);
+  } catch {
+    return null;
+  }
+}
+
+/** Restarts the companion so it runs the new nocal. A failure is a note, not an error. */
+async function restartCompanion(ctx: CommandContext, service: Service | null): Promise<void> {
+  if (!service) return;
+  const pen = Pen.for(ctx.runtime.stderr, ctx.runtime.env);
+  try {
+    await service.restart();
+    ctx.output().note("Restarted the nocal agent companion, so it runs the new nocal.");
+  } catch (err) {
+    ctx.output().note(
+      pen.caution(`Could not restart the nocal agent companion: ${(err as Error).message}. Run \`nocal agent install\` to start it again.`),
+    );
+  }
 }
 
 function isLink(file: string): boolean {
   return refusal(file)?.includes(" is a link to ") ?? false;
 }
 
-/** An npm install: never replace files npm owns. Run npm after a yes at a terminal, else print the command. */
-async function npmUpdate(ctx: CommandContext, host: Host, newest: string, json: boolean, pen: Pen): Promise<void> {
+/**
+ * An npm install: never replace files npm owns. Run npm after a yes at a
+ * terminal, else print the command. True when npm updated it.
+ */
+async function npmUpdate(ctx: CommandContext, host: Host, newest: string, json: boolean, pen: Pen): Promise<boolean> {
   const { runtime } = ctx;
   const out = ctx.output();
   const stdinTTY = Boolean((runtime.stdin as { isTTY?: boolean }).isTTY);
@@ -166,10 +215,11 @@ async function npmUpdate(ctx: CommandContext, host: Host, newest: string, json: 
       const ran = await host.run("npm", ["install", "-g", "@nocal/cli@latest"], { inherit: true });
       if (ran.code !== 0) throw updateFailed(`npm did not finish (exit ${ran.code}). Run it yourself: ${NPM_UPDATE}`);
       result(true, pen.ok(`Updated nocal from ${VERSION} to ${newest}.`));
-      return;
+      return true;
     }
   }
   result(false, `${pen.caution(`nocal ${newest} is out (you have ${VERSION}). This nocal came from npm. Update it with:`)}\n${pen.cmd(NPM_UPDATE)}`);
+  return false;
 }
 
 function readLine(stdin: NodeJS.ReadableStream): Promise<string> {

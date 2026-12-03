@@ -49,10 +49,23 @@ export type ErrorCode =
   | "not_available_yet"
   /** A command that was removed. The message names what to use instead. Nothing was sent. Exit 2. */
   | "command_removed"
-  /** An AI agent ran `nocal update` or `nocal setup --yes`. Only a person runs those. Nothing was changed. Exit 2. */
+  /** An AI agent ran `nocal update`, `nocal setup --yes`, or `nocal agent install` or `uninstall`. Only a person runs those. Nothing was changed. Exit 2. */
   | "agent_not_allowed"
   /** `nocal update` could not check or put the new nocal in place (no build, a bad checksum, a link, a new build that did not run). Nothing was changed. Exit 1. */
-  | "update_failed";
+  | "update_failed"
+  /**
+   * Another program holds the companion's port: `nocal agent serve` could not
+   * listen, or `install`, `pair` or `setup` found a listener that is not this
+   * nocal's companion (it failed the pair-code proof). Nothing was registered. Exit 1.
+   */
+  | "port_in_use"
+  /**
+   * `nocal agent install` (or `setup --agent`) could not set up the service:
+   * launchctl, systemctl or schtasks failed, Linux has no systemd user
+   * session, this OS has no service, or nocal runs from the npx cache.
+   * Anything it registered was removed. Exit 1.
+   */
+  | "install_failed";
 
 export interface CliErrorOptions {
   code: ErrorCode;

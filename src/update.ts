@@ -234,13 +234,15 @@ export function refusal(file: string): string | undefined {
  * rename it over the old file. When the check fails, the old file stays and
  * the new one is removed. Windows can't replace a running program but can
  * rename it, so the old one moves to `nocal.exe.old` first; the next update
- * removes that.
+ * removes that. `beforeSwap` runs just before (on Windows: to stop the agent
+ * companion, which may still run from `nocal.exe.old`).
  */
 export async function replaceFile(
   file: string,
   bytes: Uint8Array,
   platform: string,
   check: (newFile: string) => Promise<void>,
+  beforeSwap?: () => Promise<void>,
 ): Promise<void> {
   const windows = platform === "win32";
   const beside = windows ? file.replace(/(\.exe)?$/i, ".new.exe") : `${file}.new`;
@@ -263,6 +265,7 @@ export async function replaceFile(
     rmSync(beside, { force: true });
     throw err;
   }
+  if (beforeSwap) await beforeSwap();
   try {
     if (windows) {
       rmSync(old, { force: true });
