@@ -6,6 +6,8 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-03
+
 ### Changed
 
 - `nocal login` and `nocal setup`: the browser page at the end of sign-in
