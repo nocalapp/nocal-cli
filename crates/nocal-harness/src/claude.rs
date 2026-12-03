@@ -1,0 +1,155 @@
+//! Claude Code: the flags, the files in the run folder, and the stream-json
+//! parser. Flags checked against `claude --help` (v2.1.333). See "Local agent"
+//! in CONTRACT.md for why each one is there.
+//!
+//! Keep in step with nocal-cli src/agent/claude.ts.
+
+use std::path::Path;
+
+use serde_json::Value;
+
+use super::{LocalAgentEvent, StartRequest, StreamParser};
+
+pub const INSTALL_FIX: &str =
+    "Install Claude Code (https://claude.com/claude-code), then run `claude` once and log in.";
+pub const LOGIN_FIX: &str = "Run `claude auth login` in a terminal.";
+
+/// Set for every run. `--setting-sources project` does not stop the user's
+/// `~/.claude/CLAUDE.md` from loading; this does, and the user's Claude login
+/// still works (unlike `--bare`). `--safe-mode` is not used: it also turns
+/// off MCP servers, and the run needs nocal's.
+pub const ENV: &[(&str, &str)] = &[("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1")];
+
+pub const SYSTEM_FILE: &str = "system.md";
+pub const MCP_FILE: &str = "mcp.json";
+
+/// The CLI's arguments for one run in `dir`.
+pub fn args(req: &StartRequest, dir: &Path) -> Vec<String> {
+    let path = |name: &str| dir.join(name).display().to_string();
+    let mut args: Vec<String> = [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        // No built-in tools: no Bash, files, web, Task or Skill.
+        "--tools",
+        "",
+        // Only nocal's MCP server; the user's own servers are ignored.
+        "--strict-mcp-config",
+        "--mcp-config",
+    ]
+    .map(String::from)
+    .to_vec();
+    args.push(path(MCP_FILE));
+    args.extend(
+        [
+            "--allowedTools",
+            "mcp__nocal",
+            // Anything not allowed is denied, never prompted.
+            "--permission-mode",
+            "dontAsk",
+            // Only `<cwd>/.claude`, which does not exist: no user hooks or settings.
+            "--setting-sources",
+            "project",
+            // No transcript of calendar data left in ~/.claude/projects.
+            "--no-session-persistence",
+            // nocal's prompt replaces the coding prompt.
+            "--system-prompt-file",
+        ]
+        .map(String::from),
+    );
+    args.push(path(SYSTEM_FILE));
+    if let Some(model) = super::model_name(req) {
+        args.push("--model".into());
+        args.push(model);
+    }
+    args
+}
+
+/// Writes `system.md` and `mcp.json` (mode 0600) into the run folder.
+pub fn write_files(req: &StartRequest, dir: &Path) -> std::io::Result<()> {
+    super::write_private(&dir.join(SYSTEM_FILE), &req.system_prompt)?;
+    let config = serde_json::json!({
+        "mcpServers": {
+            "nocal": {
+                "type": "http",
+                "url": req.mcp_url,
+                "headers": { "Authorization": format!("Bearer {}", req.run_token) }
+            }
+        }
+    });
+    super::write_private(&dir.join(MCP_FILE), &config.to_string())
+}
+
+/// `harness_not_logged_in` when an error reads like a login problem.
+pub fn error_code(error: &str) -> &'static str {
+    super::error_code(error)
+}
+
+/// The stream-json parser. It keeps no state: the `result` line has it all.
+pub struct Parser;
+
+impl StreamParser for Parser {
+    fn line(&mut self, line: &str) -> Vec<LocalAgentEvent> {
+        parse_line(line)
+    }
+}
+
+/// One stdout line as events. Assistant text blocks become `Text`; tool use is
+/// skipped (the API emits the tool frames itself); the `result` line becomes
+/// `Done`. Lines that are not JSON, or of other types, give nothing.
+pub fn parse_line(line: &str) -> Vec<LocalAgentEvent> {
+    let Ok(v) = serde_json::from_str::<Value>(line) else {
+        return vec![];
+    };
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    match v["type"].as_str() {
+        Some("system") if v["subtype"] == "init" => vec![LocalAgentEvent::Started {
+            model: v["model"].as_str().map(str::to_string),
+        }],
+        Some("assistant") => v["message"]["content"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|block| block["type"] == "text")
+            .map(|block| text(&block["text"]))
+            .filter(|t| !t.trim().is_empty())
+            .map(|text| LocalAgentEvent::Text { text })
+            .collect(),
+        Some("result") => {
+            let ok = v["subtype"] == "success" && !v["is_error"].as_bool().unwrap_or(false);
+            let result = v["result"].as_str().map(str::to_string);
+            let error = (!ok).then(|| {
+                let mut e = result.clone().unwrap_or_default();
+                if e.trim().is_empty() {
+                    e = v["errors"]
+                        .as_array()
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(Value::as_str)
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        })
+                        .unwrap_or_default();
+                }
+                if e.trim().is_empty() {
+                    e = format!(
+                        "Claude Code stopped with an error ({}).",
+                        v["subtype"].as_str().unwrap_or("unknown")
+                    );
+                }
+                e
+            });
+            let error_code = error.as_deref().map(|e| error_code(e).to_string());
+            vec![LocalAgentEvent::Done {
+                ok,
+                error,
+                error_code,
+                result_text: if ok { result } else { None },
+                input_tokens: v["usage"]["input_tokens"].as_u64(),
+                output_tokens: v["usage"]["output_tokens"].as_u64(),
+            }]
+        }
+        _ => vec![],
+    }
+}

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { installedHarnesses } from "../src/agent/detect.js";
 import { fromShim, locateProgram, shimTarget } from "../src/agent/program.js";
 
-const SHIMS = join(import.meta.dirname, "fixtures", "win-shims");
+const SHIMS = join(import.meta.dirname, "..", "crates", "nocal-harness", "fixtures", "win-shims");
 
 /** The JavaScript file each npm package's shim launches. */
 const ENTRIES = {
@@ -19,7 +19,7 @@ type Name = keyof typeof ENTRIES;
 /**
  * npm's global folder on Windows, as `npm install -g` leaves it: the three
  * shims (`.cmd`, `.ps1` and the extensionless one for Git Bash) beside
- * node_modules. Shims are the real cmd-shim output in test/fixtures/win-shims.
+ * node_modules. Shims are the real cmd-shim output in crates/nocal-harness/fixtures/win-shims.
  */
 function npmDir(names: Name[], options: { entries?: boolean; nodeExe?: boolean; kinds?: string[] } = {}): string {
   const dir = mkdtempSync(join(tmpdir(), "nocal-npm-"));

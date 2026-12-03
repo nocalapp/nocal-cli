@@ -1,0 +1,965 @@
+//! nocal's local agent harness: nocal's agent, run through a coding-agent
+//! CLI the user installed and logged in to: Claude Code, Codex or Gemini CLI.
+//!
+//! The API owns the run. This crate only finds the CLI, starts it in an empty
+//! private folder with nocal's MCP server as its only tool source, turns its
+//! output into `LocalAgentEvent`s, and stops it. It is sync and has no
+//! runtime: `run` blocks its thread and reports through a callback.
+//!
+//! Two programs use it: the nocal desktop app (through its own Tauri glue)
+//! and the nocal CLI. The TypeScript CLI in `src/agent` is the reference
+//! until the Rust CLI replaces it. `fixtures/harness-golden.json` holds the
+//! flags, env, run files and stream parser cases. `test/harness-golden.test.ts`
+//! writes and checks it for the TypeScript CLI, and `golden_tests.rs` checks
+//! this crate against the same file.
+
+pub mod claude;
+pub mod codex;
+pub mod gemini;
+pub mod program;
+
+use std::ffi::OsString;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+
+/// How long one detection command (`--version`, `auth status`) may take.
+const CHECK_LIMIT: Duration = Duration::from_secs(15);
+/// How long a stopped group gets between SIGTERM and SIGKILL.
+const KILL_GRACE: Duration = Duration::from_secs(3);
+/// How many stderr lines become the error when the CLI fails without a result.
+const STDERR_TAIL_LINES: usize = 4;
+const PID_FILE: &str = "pid";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Harness {
+    ClaudeCode,
+    Codex,
+    GeminiCli,
+}
+
+impl Harness {
+    /// Also the order Auto tries them in (`agentEngine.ts`).
+    pub const ALL: [Harness; 3] = [Harness::ClaudeCode, Harness::Codex, Harness::GeminiCli];
+
+    pub fn program(self) -> &'static str {
+        match self {
+            Harness::ClaudeCode => "claude",
+            Harness::Codex => "codex",
+            Harness::GeminiCli => "gemini",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Harness::ClaudeCode => "Claude Code",
+            Harness::Codex => "Codex",
+            Harness::GeminiCli => "Gemini CLI",
+        }
+    }
+
+    fn install_fix(self) -> &'static str {
+        match self {
+            Harness::ClaudeCode => claude::INSTALL_FIX,
+            Harness::Codex => codex::INSTALL_FIX,
+            Harness::GeminiCli => gemini::INSTALL_FIX,
+        }
+    }
+
+    fn login_fix(self) -> &'static str {
+        match self {
+            Harness::ClaudeCode => claude::LOGIN_FIX,
+            Harness::Codex => codex::LOGIN_FIX,
+            Harness::GeminiCli => gemini::LOGIN_FIX,
+        }
+    }
+
+    /// The CLI's arguments for one run in `dir`.
+    pub fn args(self, req: &StartRequest, dir: &Path) -> Vec<String> {
+        match self {
+            Harness::ClaudeCode => claude::args(req, dir),
+            Harness::Codex => codex::args(req, dir),
+            Harness::GeminiCli => gemini::args(req, dir),
+        }
+    }
+
+    /// Env vars the run sets, on top of the user's.
+    pub fn env(self, req: &StartRequest, dir: &Path) -> Vec<(String, String)> {
+        match self {
+            Harness::ClaudeCode => claude::ENV
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            Harness::Codex => codex::env(req),
+            Harness::GeminiCli => gemini::env(req, dir),
+        }
+    }
+
+    /// Writes the run's files (mode 0600) into its folder.
+    pub fn write_files(self, req: &StartRequest, dir: &Path) -> std::io::Result<()> {
+        match self {
+            Harness::ClaudeCode => claude::write_files(req, dir),
+            Harness::Codex => codex::write_files(req, dir),
+            Harness::GeminiCli => gemini::write_files(req, dir),
+        }
+    }
+
+    /// A new parser for one run's stdout.
+    pub fn parser(self, req: &StartRequest) -> Box<dyn StreamParser> {
+        match self {
+            Harness::ClaudeCode => Box::new(claude::Parser),
+            Harness::Codex => Box::new(codex::Parser::new(req)),
+            Harness::GeminiCli => Box::new(gemini::Parser::new(req)),
+        }
+    }
+}
+
+/// Turns a CLI's stdout lines into events. One per run, so it can keep state.
+pub trait StreamParser {
+    /// One stdout line as events. Lines that are not JSON give nothing.
+    fn line(&mut self, line: &str) -> Vec<LocalAgentEvent>;
+    /// The last error the stream named without ending the run. Used when the
+    /// CLI exits without a result.
+    fn last_error(&self) -> Option<String> {
+        None
+    }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Problem {
+    pub text: String,
+    /// What to do about it.
+    pub fix: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalHarness {
+    pub id: Harness,
+    pub name: &'static str,
+    /// Full path of the CLI, when found.
+    pub path: Option<String>,
+    pub version: Option<String>,
+    /// `None` when the check could not tell.
+    pub logged_in: Option<bool>,
+    /// What is wrong, each with a fix. Empty when ready.
+    pub problems: Vec<Problem>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartRequest {
+    pub run_id: String,
+    pub harness: Harness,
+    #[serde(default)]
+    pub model: Option<String>,
+    pub system_prompt: String,
+    pub first_message: String,
+    pub mcp_url: String,
+    pub run_token: String,
+    pub budget_seconds: u64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum LocalAgentEvent {
+    /// The CLI started a session. `model` is the model it reports.
+    Started { model: Option<String> },
+    /// One assistant text block.
+    Text { text: String },
+    /// The last stderr lines, sent once before `Done` when there are any.
+    Stderr { tail: String },
+    /// The run ended. Always the last event.
+    Done {
+        ok: bool,
+        error: Option<String>,
+        error_code: Option<String>,
+        result_text: Option<String>,
+        input_tokens: Option<u64>,
+        output_tokens: Option<u64>,
+    },
+}
+
+impl LocalAgentEvent {
+    /// A `Done` event for a run that failed.
+    pub fn failed(error: String, code: &str) -> Self {
+        LocalAgentEvent::Done {
+            ok: false,
+            error: Some(error),
+            error_code: Some(code.to_string()),
+            result_text: None,
+            input_tokens: None,
+            output_tokens: None,
+        }
+    }
+}
+
+pub const CODE_STOPPED: &str = "stopped";
+pub const CODE_BUDGET: &str = "budget_exceeded";
+pub const CODE_FAILED: &str = "harness_failed";
+pub const CODE_NOT_LOGGED_IN: &str = "harness_not_logged_in";
+pub const CODE_MISSING: &str = "harness_missing";
+
+/// Error text that means the CLI is not logged in, for every harness. The
+/// same list as `LOGIN_NEEDLES` in nocal-cli src/agent/types.ts.
+const LOGIN_NEEDLES: &[&str] = &[
+    "not logged in",
+    "/login",
+    "auth login",
+    "codex login",
+    "invalid api key",
+    "authentication_error",
+    "oauth token has expired",
+    "please log in",
+    "401 unauthorized",
+    "missing bearer",
+    "token_expired",
+    "refresh token",
+    "please set an auth method",
+    "gemini_api_key",
+];
+
+/// `harness_not_logged_in` when an error reads like a login problem.
+pub fn error_code(error: &str) -> &'static str {
+    let text = error.to_ascii_lowercase();
+    if LOGIN_NEEDLES.iter().any(|needle| text.contains(needle)) {
+        CODE_NOT_LOGGED_IN
+    } else {
+        CODE_FAILED
+    }
+}
+
+// --- Finding the CLI ---------------------------------------------------------
+
+/// Folders CLIs usually install into. A GUI app opened from Finder starts with
+/// a short PATH, so these are searched after the login shell's PATH.
+fn extra_dirs(home: Option<&Path>) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = home
+        .map(|h| {
+            [
+                ".local/bin",
+                ".claude/local",
+                ".npm-global/bin",
+                ".bun/bin",
+                ".volta/bin",
+            ]
+            .iter()
+            .map(|d| h.join(d))
+            .collect()
+        })
+        .unwrap_or_default();
+    if cfg!(windows) {
+        // npm's global folder, where `npm install -g` puts the shims.
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            dirs.push(PathBuf::from(appdata).join("npm"));
+        }
+    } else {
+        dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    }
+    dirs
+}
+
+/// The user's home folder: `HOME`, else (Windows) `USERPROFILE`.
+pub(crate) fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
+}
+
+/// The login shell's PATH, read once. Empty when it cannot be read.
+fn login_shell_path() -> &'static OsString {
+    static PATH: OnceLock<OsString> = OnceLock::new();
+    PATH.get_or_init(|| {
+        // Windows has no login shell; its GUI apps get the full PATH.
+        if cfg!(windows) {
+            return OsString::new();
+        }
+        let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
+        // A marker, so anything a profile prints before it is skipped.
+        let out = output(
+            Path::new(&shell),
+            &["-lc", "printf '__NOCAL_PATH__%s' \"$PATH\""],
+            None,
+            Duration::from_secs(5),
+        );
+        out.and_then(|out| {
+            out.stdout
+                .split_once("__NOCAL_PATH__")
+                .map(|(_, p)| p.trim().into())
+        })
+        .unwrap_or_default()
+    })
+}
+
+/// Every folder searched for a CLI, in order, without repeats.
+fn search_dirs() -> Vec<PathBuf> {
+    let home = home_dir();
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let host = std::env::var_os("PATH").unwrap_or_default();
+    for list in [login_shell_path().clone(), host] {
+        dirs.extend(std::env::split_paths(&list));
+    }
+    dirs.extend(extra_dirs(home.as_deref()));
+    let mut seen = std::collections::HashSet::new();
+    // Only absolute folders: a relative entry such as `.` would depend on the
+    // folder the app started in.
+    dirs.retain(|d| d.is_absolute() && seen.insert(d.clone()));
+    dirs
+}
+
+/// The PATH a CLI runs with: the same folders it was found in.
+pub fn run_path() -> OsString {
+    std::env::join_paths(search_dirs()).unwrap_or_default()
+}
+
+/// Finds `program` in `dirs` and says how to start it with no shell.
+pub fn which_in(program: &str, dirs: &[PathBuf]) -> Option<program::Located> {
+    let pathext = std::env::var("PATHEXT").ok();
+    program::locate(program, dirs, cfg!(windows), pathext.as_deref())
+}
+
+pub fn which(program: &str) -> Option<program::Located> {
+    which_in(program, &search_dirs())
+}
+
+/// A command that opens no console window on Windows. Every process the
+/// host starts goes through this: a GUI app's child gets a new console
+/// otherwise, which flashes on screen.
+pub(crate) fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[allow(unused_mut)]
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
+/// What a finished command printed.
+pub struct Output {
+    pub success: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// Runs a command to the end, or kills it after `limit`. Stdout and stderr
+/// are read on threads so a full pipe cannot stall the child.
+fn output(
+    program: &Path,
+    args: &[&str],
+    path_env: Option<&OsString>,
+    limit: Duration,
+) -> Option<Output> {
+    let mut command = command(program);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if let Some(path) = path_env {
+        command.env("PATH", path);
+    }
+    let mut child = command.spawn().ok()?;
+    let read = |mut pipe: Box<dyn Read + Send>| {
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = pipe.read_to_string(&mut text);
+            text
+        })
+    };
+    let stdout = read(Box::new(child.stdout.take()?));
+    let stderr = read(Box::new(child.stderr.take()?));
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if start.elapsed() < limit => std::thread::sleep(Duration::from_millis(50)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+    Some(Output {
+        success: status.success(),
+        stdout: stdout.join().unwrap_or_default(),
+        stderr: stderr.join().unwrap_or_default(),
+    })
+}
+
+/// `2.1.333 (Claude Code)` -> `2.1.333`. The first word that starts with a
+/// digit, after an optional `v`.
+pub fn parse_version(out: &str) -> Option<String> {
+    let line = out.lines().find(|l| !l.trim().is_empty())?;
+    line.split_whitespace()
+        .map(|w| w.trim_start_matches('v'))
+        .find(|w| w.starts_with(|c: char| c.is_ascii_digit()))
+        .map(str::to_string)
+}
+
+/// `claude auth status --json` -> its `loggedIn`.
+pub fn parse_logged_in(out: &str) -> Option<bool> {
+    let value: serde_json::Value = serde_json::from_str(out.trim()).ok()?;
+    value.get("loggedIn")?.as_bool()
+}
+
+fn check(harness: Harness) -> LocalHarness {
+    let located = which(harness.program());
+    let mut found = LocalHarness {
+        id: harness,
+        name: harness.name(),
+        path: located.as_ref().map(|l| l.path().display().to_string()),
+        version: None,
+        logged_in: None,
+        problems: vec![],
+    };
+    let launch = match located {
+        None => {
+            found.problems.push(Problem {
+                text: format!("{} is not installed.", harness.name()),
+                fix: harness.install_fix().into(),
+            });
+            return found;
+        }
+        Some(program::Located::Unrunnable { why, .. }) => {
+            found.problems.push(Problem {
+                text: format!(
+                    "{} is installed, but nocal can't start it: {why}",
+                    harness.name()
+                ),
+                fix: harness.install_fix().into(),
+            });
+            return found;
+        }
+        Some(program::Located::Ok { launch, .. }) => launch,
+    };
+    let path_env = run_path();
+    let run = |args: &[&str]| {
+        let mut all: Vec<&str> = launch.args.iter().map(String::as_str).collect();
+        all.extend_from_slice(args);
+        output(&launch.program, &all, Some(&path_env), CHECK_LIMIT)
+    };
+    found.version = run(&["--version"]).and_then(|out| parse_version(&out.stdout));
+    found.logged_in = match harness {
+        Harness::ClaudeCode => {
+            run(&["auth", "status", "--json"]).and_then(|out| parse_logged_in(&out.stdout))
+        }
+        Harness::Codex => run(&["login", "status"]).and_then(|out| {
+            codex::parse_logged_in(out.success, &format!("{}\n{}", out.stdout, out.stderr))
+        }),
+        // Gemini CLI has no status command; read its settings and env.
+        Harness::GeminiCli => {
+            gemini::logged_in(home_dir().as_deref(), &|key| std::env::var(key).ok())
+        }
+    };
+    if found.logged_in == Some(false) {
+        found.problems.push(Problem {
+            text: format!("{} is not logged in.", harness.name()),
+            fix: harness.login_fix().into(),
+        });
+    }
+    found
+}
+
+/// Checks every CLI, in parallel: each check may take a few seconds.
+pub fn detect() -> Vec<LocalHarness> {
+    let checks: Vec<_> = Harness::ALL
+        .into_iter()
+        .map(|h| std::thread::spawn(move || check(h)))
+        .collect();
+    checks
+        .into_iter()
+        .zip(Harness::ALL)
+        .map(|(c, h)| c.join().unwrap_or_else(|_| check_failed(h)))
+        .collect()
+}
+
+fn check_failed(harness: Harness) -> LocalHarness {
+    LocalHarness {
+        id: harness,
+        name: harness.name(),
+        path: None,
+        version: None,
+        logged_in: None,
+        problems: vec![],
+    }
+}
+
+// --- Running -----------------------------------------------------------------
+
+/// Where a run happens and with what. Separate from `StartRequest` so tests
+/// can point it at a fake CLI.
+pub struct RunSetup {
+    pub program: program::Launch,
+    pub path_env: OsString,
+    /// The folder that holds one folder per run, such as the desktop app's
+    /// `<app cache dir>/local-agent`. The run's own folder goes inside.
+    pub base_dir: PathBuf,
+}
+
+/// The request's model, trimmed. None when it is empty.
+pub(crate) fn model_name(req: &StartRequest) -> Option<String> {
+    req.model
+        .as_deref()
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(str::to_string)
+}
+
+/// A run id is used as a folder name, so it must be a plain token.
+fn safe_run_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// A model reaches the CLI's command line, so it must be a plain name, never
+/// a flag. The same rule as the companion's `MODEL_RE` in nocal-cli.
+fn safe_model(model: Option<&str>) -> bool {
+    let Some(model) = model.map(str::trim).filter(|m| !m.is_empty()) else {
+        return true;
+    };
+    model.len() <= 64
+        && model.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && model
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._:[]-".contains(c))
+}
+
+#[cfg(unix)]
+pub(crate) fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)
+}
+
+/// Writes a file only the user can read (mode 0600).
+pub(crate) fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)?.write_all(text.as_bytes())
+}
+
+#[derive(Clone, Copy)]
+enum Signal {
+    Term,
+    Kill,
+}
+
+/// Signals a whole process group (the CLI and everything it started).
+#[cfg(unix)]
+fn signal_group(pgid: u32, signal: Signal) {
+    let signal = match signal {
+        Signal::Term => libc::SIGTERM,
+        Signal::Kill => libc::SIGKILL,
+    };
+    // SAFETY: killpg only sends a signal; an unknown group gives ESRCH.
+    unsafe {
+        libc::killpg(pgid as libc::pid_t, signal);
+    }
+}
+
+/// Windows has no process groups: `taskkill /T` stops the CLI and everything
+/// it started. There is no gentle stop, so both signals kill.
+#[cfg(windows)]
+fn signal_group(pid: u32, _signal: Signal) {
+    let _ = command("taskkill")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+#[cfg(not(any(unix, windows)))]
+fn signal_group(_pgid: u32, _signal: Signal) {}
+
+/// Env vars a run never inherits. `CLAUDECODE` and `CLAUDE_CODE_ENTRYPOINT`
+/// are set when the app was started from a Claude Code terminal (a dev
+/// build): the CLI would treat this run as nested inside that one. The
+/// user's nocal login is not the run's business: it has its run token.
+pub const REMOVED_ENV: &[&str] = &["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "NOCAL_TOKEN"];
+/// Env vars every run gets. `NOCAL_AGENT` marks a nocal command the CLI runs
+/// as an AI agent's: no update notice, no `nocal update`. `NOCAL_AGENT_RUN`
+/// marks a command inside one of nocal's own runs, so `nocal ask` refuses
+/// (no run starts another).
+pub const SET_ENV: &[(&str, &str)] = &[("NOCAL_AGENT", "1"), ("NOCAL_AGENT_RUN", "1")];
+
+/// Last `n` non-empty lines.
+fn tail(lines: &[String], n: usize) -> String {
+    let kept: Vec<&str> = lines
+        .iter()
+        .map(|l| l.as_str())
+        .filter(|l| !l.trim().is_empty())
+        .collect();
+    kept[kept.len().saturating_sub(n)..].join("\n")
+}
+
+/// The longest run budget the host accepts.
+pub const MAX_BUDGET_SECONDS: u64 = 1800;
+/// How long the run waits for the stderr reader after the CLI exits. A
+/// program the CLI started can hold stderr open; the run does not wait on it.
+const STDERR_WAIT: Duration = Duration::from_millis(500);
+
+/// The MCP URL a run may connect to: https, or http on a loopback host, with
+/// the path `/mcp` (or `/mcp/`), and no user, query or fragment. The same
+/// rule as the nocal companion's `mcpUrlAllowed`, without its API list: the
+/// desktop app gets this URL from its own API.
+pub fn mcp_url_allowed(value: &str) -> bool {
+    let Ok(url) = url::Url::parse(value) else {
+        return false;
+    };
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return false;
+    }
+    if url.path() != "/mcp" && url.path() != "/mcp/" {
+        return false;
+    }
+    let loopback = match url.host() {
+        Some(url::Host::Domain(d)) => d.eq_ignore_ascii_case("localhost"),
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    };
+    match url.scheme() {
+        "https" => true,
+        "http" => loopback,
+        _ => false,
+    }
+}
+
+/// Why the run was stopped from outside the CLI.
+#[derive(Clone, Copy, PartialEq)]
+enum StopReason {
+    Stopped,
+    Budget,
+}
+
+/// Runs the CLI to the end. Calls `on_event` for each event, ending with
+/// exactly one `Done`. `on_event` returns false when nobody listens any more,
+/// which stops the run. Stops the process group when `cancel` is set or the
+/// budget runs out. The run's folder is gone when this returns.
+pub fn run(
+    req: &StartRequest,
+    setup: &RunSetup,
+    cancel: &AtomicBool,
+    mut on_event: impl FnMut(LocalAgentEvent) -> bool,
+) {
+    if !safe_run_id(&req.run_id) {
+        on_event(LocalAgentEvent::failed("Bad run id.".into(), CODE_FAILED));
+        return;
+    }
+    if !safe_model(req.model.as_deref()) {
+        on_event(LocalAgentEvent::failed(
+            "The model must be a plain model name.".into(),
+            CODE_FAILED,
+        ));
+        return;
+    }
+    if !(1..=MAX_BUDGET_SECONDS).contains(&req.budget_seconds) {
+        on_event(LocalAgentEvent::failed(
+            format!("The run budget must be 1 to {MAX_BUDGET_SECONDS} s."),
+            CODE_FAILED,
+        ));
+        return;
+    }
+    if !mcp_url_allowed(&req.mcp_url) {
+        on_event(LocalAgentEvent::failed(
+            "The MCP URL must be nocal's https or loopback /mcp URL.".into(),
+            CODE_FAILED,
+        ));
+        return;
+    }
+    let dir = setup.base_dir.join(&req.run_id);
+    let result = run_in(req, setup, &dir, cancel, &mut on_event);
+    let _ = std::fs::remove_dir_all(&dir);
+    if let Err(error) = result {
+        on_event(LocalAgentEvent::failed(
+            format!("Could not start {}: {error}", req.harness.name()),
+            CODE_FAILED,
+        ));
+    }
+}
+
+fn run_in(
+    req: &StartRequest,
+    setup: &RunSetup,
+    dir: &Path,
+    cancel: &AtomicBool,
+    on_event: &mut impl FnMut(LocalAgentEvent) -> bool,
+) -> std::io::Result<()> {
+    create_private_dir(dir)?;
+    let harness = req.harness;
+    harness.write_files(req, dir)?;
+    let mut parser = harness.parser(req);
+    let mut command = command(&setup.program.program);
+    command
+        .args(&setup.program.args)
+        .args(harness.args(req, dir))
+        .current_dir(dir)
+        .env("PATH", &setup.path_env);
+    for key in REMOVED_ENV {
+        command.env_remove(key);
+    }
+    command
+        .envs(harness.env(req, dir))
+        .envs(SET_ENV.iter().copied())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut child = command.spawn()?;
+    let pgid = child.id();
+    write_private(
+        &dir.join(PID_FILE),
+        &format!("{pgid}\n{}\n", setup.program.program.display()),
+    )?;
+
+    // The first message, then EOF, so the CLI answers once and exits.
+    if let Some(mut stdin) = child.stdin.take() {
+        let message = req.first_message.clone();
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(message.as_bytes());
+        });
+    }
+
+    let stderr = child.stderr.take().expect("stderr is piped");
+    let stderr_lines: Arc<Mutex<Vec<String>>> = Arc::default();
+    let (stderr_done_tx, stderr_done) = mpsc::channel::<()>();
+    {
+        let stderr_lines = stderr_lines.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                let mut lines = stderr_lines.lock().unwrap();
+                lines.push(line);
+                if lines.len() > 50 {
+                    lines.remove(0);
+                }
+            }
+            let _ = stderr_done_tx.send(());
+        });
+    }
+    let stdout = child.stdout.take().expect("stdout is piped");
+    let (tx, rx) = mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                return;
+            }
+        }
+    });
+
+    let started = Instant::now();
+    let budget = Duration::from_secs(req.budget_seconds);
+    let deadline = started.checked_add(budget);
+    // The hard deadline: the budget, the kill grace and a little more. The
+    // run ends then even if the CLI never reports its exit.
+    let hard_deadline = deadline.and_then(|d| d.checked_add(KILL_GRACE + Duration::from_secs(1)));
+    let past = |at: Option<Instant>| at.is_some_and(|at| Instant::now() >= at);
+    let mut stop: Option<(StopReason, Instant)> = None;
+    let mut killed = false;
+    let mut stdout_open = true;
+    let mut done: Option<LocalAgentEvent> = None;
+    let status: Option<ExitStatus> = loop {
+        if stop.is_none() {
+            let reason = if cancel.load(Ordering::Relaxed) {
+                Some(StopReason::Stopped)
+            } else if past(deadline) {
+                Some(StopReason::Budget)
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                signal_group(pgid, Signal::Term);
+                stop = Some((reason, Instant::now()));
+            }
+        }
+        if let Some((_, at)) = stop
+            && !killed
+            && at.elapsed() >= KILL_GRACE
+        {
+            signal_group(pgid, Signal::Kill);
+            let _ = child.kill();
+            killed = true;
+        }
+        // Normally the run ends when the CLI exits and its output closes. A
+        // program it started can keep stdout open; once the CLI was killed,
+        // its exit is enough, so the run always ends.
+        if (killed || !stdout_open)
+            && let Some(status) = child.try_wait()?
+        {
+            break Some(status);
+        }
+        if past(hard_deadline) {
+            signal_group(pgid, Signal::Kill);
+            let _ = child.kill();
+            if stop.is_none() {
+                stop = Some((StopReason::Budget, Instant::now()));
+            }
+            break child.try_wait().ok().flatten();
+        }
+        if stdout_open {
+            match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(line) => {
+                    for event in parser.line(&line) {
+                        if matches!(event, LocalAgentEvent::Done { .. }) {
+                            // Held back: the stderr tail goes first.
+                            done = Some(event);
+                        } else if !on_event(event) {
+                            cancel.store(true, Ordering::Relaxed);
+                        }
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => stdout_open = false,
+            }
+        } else {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    // Anything the CLI left running in its group goes too. Windows has no
+    // group left once the CLI is gone, and taskkill /T needs the live parent.
+    #[cfg(unix)]
+    signal_group(pgid, Signal::Term);
+
+    // Lines still queued from stdout count, up to the result.
+    while let Ok(line) = rx.try_recv() {
+        for event in parser.line(&line) {
+            if matches!(event, LocalAgentEvent::Done { .. }) {
+                done = Some(event);
+            } else {
+                on_event(event);
+            }
+        }
+    }
+    let _ = stderr_done.recv_timeout(STDERR_WAIT);
+    let lines = stderr_lines.lock().unwrap().clone();
+    let stderr_tail = tail(&lines, STDERR_TAIL_LINES);
+    if !stderr_tail.is_empty() {
+        on_event(LocalAgentEvent::Stderr {
+            tail: stderr_tail.clone(),
+        });
+    }
+    let done = match (stop.map(|(reason, _)| reason), done) {
+        // A result that arrived before the stop still counts.
+        (_, Some(done @ LocalAgentEvent::Done { ok: true, .. })) => done,
+        (Some(StopReason::Stopped), _) => LocalAgentEvent::failed("Stopped.".into(), CODE_STOPPED),
+        (Some(StopReason::Budget), _) => LocalAgentEvent::failed(
+            format!(
+                "{} ran past its {} s limit.",
+                req.harness.name(),
+                req.budget_seconds
+            ),
+            CODE_BUDGET,
+        ),
+        (None, Some(done)) => done,
+        (None, None) => {
+            let error = parser
+                .last_error()
+                .or_else(|| (!stderr_tail.is_empty()).then_some(stderr_tail))
+                .unwrap_or_else(|| match status {
+                    Some(status) => format!("{} exited ({status}).", req.harness.name()),
+                    None => format!("{} did not exit.", req.harness.name()),
+                });
+            let code = error_code(&error);
+            LocalAgentEvent::failed(error, code)
+        }
+    };
+    on_event(done);
+    Ok(())
+}
+
+/// Stops runs an earlier app session left behind (it quit or crashed), and
+/// deletes their folders. A group is killed only while its leader still has
+/// the run's folder in its command line or as its working folder, since pids
+/// get reused.
+pub fn stop_leftover_runs(base_dir: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(base_dir) else {
+        return 0;
+    };
+    let mut stopped = 0;
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        let pid = std::fs::read_to_string(dir.join(PID_FILE))
+            .ok()
+            .and_then(|text| text.lines().next()?.trim().parse::<u32>().ok());
+        // Windows: pids are reused and there is no cheap check that the
+        // process is still the run's, so only the folder goes.
+        #[cfg(windows)]
+        let pid: Option<u32> = pid.and(None);
+        if let Some(pid) = pid {
+            let command = command("ps")
+                .args(["-o", "command=", "-p", &pid.to_string()])
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+                .unwrap_or_default();
+            let dir_text = dir.to_string_lossy();
+            // lsof prints the resolved path (/private/var, not /var).
+            let real = std::fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
+            if command.contains(&*dir_text)
+                || process_cwd(pid).is_some_and(|cwd| Path::new(&cwd) == real)
+            {
+                signal_group(pid, Signal::Kill);
+                stopped += 1;
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    stopped
+}
+
+/// A process's working folder. Linux reads `/proc`; macOS asks `lsof`.
+/// None when it cannot tell.
+#[cfg(target_os = "linux")]
+fn process_cwd(pid: u32) -> Option<String> {
+    std::fs::read_link(format!("/proc/{pid}/cwd"))
+        .ok()
+        .map(|p| p.display().to_string())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn process_cwd(pid: u32) -> Option<String> {
+    let out = command("lsof")
+        .args(["-a", "-p", &pid.to_string(), "-d", "cwd", "-Fn"])
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .find_map(|l| l.strip_prefix('n').map(str::to_string))
+}
+
+#[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
+mod tests;

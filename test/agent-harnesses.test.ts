@@ -11,10 +11,10 @@ import { childEnv, runLocalAgent, stopLeftoverRuns } from "../src/agent/runner.j
 import { validateStart } from "../src/agent/server.js";
 import { errorCode, type HarnessId, type LocalAgentEvent, type StartRequest } from "../src/agent/types.js";
 
-// The same stream fixtures the nocal desktop app's tests read.
+// The same stream fixtures the Rust crate nocal-harness reads.
 // codex-*.jsonl come from a
 // real Codex 0.169.0 run against a fake MCP server.
-const fixture = (name: string) => readFileSync(new URL(`./fixtures/local-agent/${name}`, import.meta.url), "utf8");
+const fixture = (name: string) => readFileSync(new URL(`../crates/nocal-harness/fixtures/${name}`, import.meta.url), "utf8");
 
 const req = (harness: HarnessId, extra: Partial<StartRequest> = {}): StartRequest => ({
   runId: "run-1",
@@ -251,7 +251,7 @@ describe("fake CLI runs", () => {
 [ "$NOCAL_RUN_TOKEN" = "nocal_run_secret" ] || { echo "no token" >&2; exit 4; }
 [ -f system.md ] && [ ! -f mcp.json ] || { echo "bad files" >&2; exit 5; }
 case "$*" in *nocal_run_secret*) echo "token in args" >&2; exit 6;; esac
-cat '${new URL("./fixtures/local-agent/codex-success.jsonl", import.meta.url).pathname}'`,
+cat '${new URL("../crates/nocal-harness/fixtures/codex-success.jsonl", import.meta.url).pathname}'`,
     );
     expect(events.map((e) => e.type)).toEqual(["started", "text", "done"]);
     expect(events.at(-1)).toMatchObject({ ok: true, resultText: "You have one meeting today: Standup at 09:00." });
@@ -284,7 +284,7 @@ exit 41`,
   });
 
   it("streams a Gemini run", async () => {
-    const { events } = await runFake("gemini_cli", `cat >/dev/null\ncat '${new URL("./fixtures/local-agent/gemini-success.jsonl", import.meta.url).pathname}'`);
+    const { events } = await runFake("gemini_cli", `cat >/dev/null\ncat '${new URL("../crates/nocal-harness/fixtures/gemini-success.jsonl", import.meta.url).pathname}'`);
     expect(events.map((e) => e.type)).toEqual(["started", "text", "text", "done"]);
   });
 });
