@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "nocal API",
-    "version": "4.2.0",
+    "version": "4.3.0",
     "description": "The API for nocal"
   },
   "paths": {
@@ -612,6 +612,14 @@
               "type": "string"
             },
             "description": "A run id from the last page. Lists only runs that started before it."
+          },
+          {
+            "in": "query",
+            "name": "conversation_id",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A run's `conversation_id`. Lists only the runs of that conversation, newest first."
           }
         ],
         "tags": [
@@ -678,7 +686,7 @@
                 }
               }
             },
-            "description": "A `text/event-stream` body. Each event is one `data:` line that holds a JSON\nobject with exactly one `type`. Every frame except a replayed `ping` has a\n`seq` that counts up through the run. Exactly one terminal frame ends a run.\n\nEvery frame also has `ts`: the server time the frame was made, as an ISO 8601\nUTC string with milliseconds, for example `\"2026-10-07T22:54:03.571Z\"`. A\nreplayed frame keeps its original `ts`.\n\nFrame types and their other fields:\n\n- `run_started`: `run_id`, `kind`. A `plan_week` run adds `week_start`, the\n  first day of the week it plans. The run chooses it: a later week the input\n  names, else this week, or next week once this week is over (Friday\n  afternoon, the weekend, or no working time left).\n- `text_delta`: `text`. Part of the model's answer. Sent live, never stored.\n- `thinking_delta`: `text`. Part of the model's thought summary, when the\n  model sends one. Sent live, never stored, so a replay has none.\n- `text`: `text`, `first_seq`. One model turn's whole text. Stored for replay\n  and sent only by the events endpoint, never live.\n- `tool_started`: `tool_name`, `call_id`, `target`. A web search\n  (`tool_name` `web_search`) also has `query`, and a page fetch\n  (`web_fetch`) also has `url`. The model provider runs these two itself, in\n  ask runs only, and their `target` is always `null`.\n- `tool_finished`: `tool_name`, `call_id`, `ok`, `summary`, `target`.\n- `proposal_created`: `proposal_id`.\n- `proposal_updated`: `proposal_id`. The run changed an item of this proposal,\n  for example undid a note change. Read the proposal again.\n- `working_on_updated`: `thread_ids`.\n- `brief_created`: `brief_id`.\n- `open_requested`: `target`. Asks the app to open the target, in the same\n  shape as a tool step's `target`. Sent only in an `ask` run started with\n  `input.open_kinds`, when the router answered it without the model, and\n  only for a kind in that list: `day` (`id` the date, `YYYY-MM-DD`), `week`\n  (`id` the week's Monday), `needs_you` (`id` `\"\"`) or `note` (`id` the\n  note id). A one-line `text_delta` follows, so a client that ignores the\n  frame still shows an answer.\n- `ping`: no other fields. Sent after about 15 seconds with no other frame.\n  Never stored.\n- `run_completed` (terminal): `proposal_ids`, and `sources` when the answer\n  used the web: a list of `{url, title}` for the pages it drew on, at most\n  10. `title` may be `\"\"`. Older runs and runs without web pages have no\n  `sources` field. A run that searched with Google Search (Gemini) also has\n  `attribution_html`: HTML the provider's terms say to show, unmodified,\n  with the answer (Google's search suggestions widget). It is sent live\n  only: a replay of a stored run has no `attribution_html`.\n- `run_failed` (terminal): `error_code`, and `message` when one is known.\n  Codes include `budget_exceeded`, `provider_error`, `model_refused`,\n  `internal_error` and `run_lost`.\n- `run_cancelled` (terminal).\n\n`target` names the one item a tool call works on, or is `null` when the tool\nhas none (list and search tools). It is an object with `kind` (`note`,\n`event`, `week`, `proposal` or `events`), `id` and `title`. For `week`, `id` is the\nweek's Monday (`YYYY-MM-DD`) and `title` is that week's note title. `title` is\n`null` when it is not known. An `events_show` step's `tool_finished` target\nhas kind `events` and also `ids`: the ids of the cards it showed, in order\n(an event id, or `<event id>_<recurrence id>` for an occurrence of a\nrecurring event). `id` is the first of them and `title` is `null`. Call\n`events_show` with `event_ids` set to `ids` to show the same cards. Its\n`tool_started` frame has no target. On `tool_finished`, `target` comes from the result\nwhen the result names one, else it repeats the `tool_started` target. When the\ncall failed (`ok` false), `target` repeats the start target only when that has\na title, else it is `null`. Frames stored before `target` existed have no\n`target` field.\n\nClients must ignore frame types and fields they do not know."
+            "description": "A `text/event-stream` body. Each event is one `data:` line that holds a JSON\nobject with exactly one `type`. Every frame except a replayed `ping` has a\n`seq` that counts up through the run. Exactly one terminal frame ends a run.\n\nEvery frame also has `ts`: the server time the frame was made, as an ISO 8601\nUTC string with milliseconds, for example `\"2026-10-07T22:54:03.571Z\"`. A\nreplayed frame keeps its original `ts`.\n\nFrame types and their other fields:\n\n- `run_started`: `run_id`, `kind`. An `ask` run adds `conversation_id` (the\n  id of the conversation's first ask) and `previous_run_id` (null for a first\n  ask). A `plan_week` run adds `week_start`, the\n  first day of the week it plans. The run chooses it: a later week the input\n  names, else this week, or next week once this week is over (Friday\n  afternoon, the weekend, or no working time left).\n- `text_delta`: `text`. Part of the model's answer. Sent live, never stored.\n- `thinking_delta`: `text`. Part of the model's thought summary, when the\n  model sends one. Sent live, never stored, so a replay has none.\n- `text`: `text`, `first_seq`. One model turn's whole text. Stored for replay\n  and sent only by the events endpoint, never live.\n- `tool_started`: `tool_name`, `call_id`, `target`. A web search\n  (`tool_name` `web_search`) also has `query`, and a page fetch\n  (`web_fetch`) also has `url`. The model provider runs these two itself, in\n  ask runs only, and their `target` is always `null`.\n- `tool_finished`: `tool_name`, `call_id`, `ok`, `summary`, `target`.\n- `proposal_created`: `proposal_id`.\n- `proposal_updated`: `proposal_id`. The run changed an item of this proposal,\n  for example undid a note change. Read the proposal again.\n- `working_on_updated`: `thread_ids`.\n- `brief_created`: `brief_id`.\n- `open_requested`: `target`. Asks the app to open the target, in the same\n  shape as a tool step's `target`. Sent only in an `ask` run started with\n  `input.open_kinds`, when the router answered it without the model, and\n  only for a kind in that list: `day` (`id` the date, `YYYY-MM-DD`), `week`\n  (`id` the week's Monday), `needs_you` (`id` `\"\"`) or `note` (`id` the\n  note id). A one-line `text_delta` follows, so a client that ignores the\n  frame still shows an answer.\n- `ping`: no other fields. Sent after about 15 seconds with no other frame.\n  Never stored.\n- `run_completed` (terminal): `proposal_ids`, and `sources` when the answer\n  used the web: a list of `{url, title}` for the pages it drew on, at most\n  10. `title` may be `\"\"`. Older runs and runs without web pages have no\n  `sources` field. A run that searched with Google Search (Gemini) also has\n  `attribution_html`: HTML the provider's terms say to show, unmodified,\n  with the answer (Google's search suggestions widget). It is sent live\n  only: a replay of a stored run has no `attribution_html`.\n- `run_failed` (terminal): `error_code`, and `message` when one is known.\n  Codes include `budget_exceeded`, `provider_error`, `model_refused`,\n  `internal_error` and `run_lost`.\n- `run_cancelled` (terminal).\n\n`target` names the one item a tool call works on, or is `null` when the tool\nhas none (list and search tools). It is an object with `kind` (`note`,\n`event`, `week`, `proposal` or `events`), `id` and `title`. For `week`, `id` is the\nweek's Monday (`YYYY-MM-DD`) and `title` is that week's note title. `title` is\n`null` when it is not known. An `events_show` step's `tool_finished` target\nhas kind `events` and also `ids`: the ids of the cards it showed, in order\n(an event id, or `<event id>_<recurrence id>` for an occurrence of a\nrecurring event). `id` is the first of them and `title` is `null`. Call\n`events_show` with `event_ids` set to `ids` to show the same cards. Its\n`tool_started` frame has no target. On `tool_finished`, `target` comes from the result\nwhen the result names one, else it repeats the `tool_started` target. When the\ncall failed (`ok` false), `target` repeats the start target only when that has\na title, else it is `null`. Frames stored before `target` existed have no\n`target` field.\n\nClients must ignore frame types and fields they do not know."
           },
           "400": {
             "content": {
@@ -688,7 +696,7 @@
                 }
               }
             },
-            "description": "`invalid_body`, `invalid_kind`, `kind_not_available`, `invalid_input`, `invalid_week_start`, `message_required`, `message_too_long` or `invalid_open_kinds` (`open_kinds` is not a list)."
+            "description": "`invalid_body`, `invalid_kind`, `kind_not_available`, `invalid_input`, `invalid_week_start`, `message_required`, `message_too_long`, `invalid_open_kinds` (`open_kinds` is not a list) or `invalid_previous_run_id`."
           },
           "401": {
             "content": {
@@ -843,7 +851,7 @@
                 }
               }
             },
-            "description": "A `text/event-stream` body of AG-UI 1.0 events (https://docs.ag-ui.com). Each\nevent is one `data:` line with a JSON object, as the `ag-ui-protocol` encoder\nwrites it. Field names are camelCase, nocal ones included. Clients can\nvalidate events with the AG-UI 1.0 schema\n(https://ag-ui.com/spec/1.0/schema.json).\n\nEvery stream opens with `RUN_STARTED` (`protocolVersion` `\"1.0\"`). `runId` is\nthe nocal run id; the server makes it. `threadId` is opaque: today it equals\n`runId`; it may become a conversation id. One terminal event ends a run.\n\nRun frames and the AG-UI events they become:\n\n- `run_started`: `RUN_STARTED`.\n- `text_delta`: `TEXT_MESSAGE_START` (role `assistant`, first delta of a\n  turn), `TEXT_MESSAGE_CONTENT`, and `TEXT_MESSAGE_END` before the next event\n  that is not text or reasoning. The message stays open while the turn thinks,\n  so one turn is one text message. `messageId` is `<run id>:text:<seq>`, the\n  `seq` of the turn's first text.\n- `text` (replay only): `TEXT_MESSAGE_START`, `TEXT_MESSAGE_CONTENT`,\n  `TEXT_MESSAGE_END` with the turn's text, under the same `messageId` as the\n  live stream. A stream that resumes inside a turn sends only the text after\n  the client's last event, so a client that appends content gets the exact\n  text.\n- `thinking_delta` (live only, a replay has none): `REASONING_START`,\n  `REASONING_MESSAGE_START`, `REASONING_MESSAGE_CONTENT`,\n  `REASONING_MESSAGE_END`, `REASONING_END`.\n- `tool_started`: `TOOL_CALL_START` (`toolCallId`, `toolCallName`),\n  `TOOL_CALL_ARGS` (the arguments as JSON, at most 4 KB; long strings are cut,\n  and arguments still too big are `{\"truncated\":true}`), `TOOL_CALL_END`. All\n  tools run on the server.\n- `tool_finished`: `TOOL_CALL_RESULT` (`messageId`\n  `<run id>:tool-result:<call id>`; `content` a short summary such as\n  `3 events` or `error: event_not_found`, never the full result;\n  `metadata.nocal` `{ok, errorCode}`).\n- `target` on `tool_started` and `tool_finished`: `ACTIVITY_SNAPSHOT` with\n  `activityType` `nocal.target`, `messageId` `<run id>:target:<call id>`, and\n  `content` `{toolCallId, toolName, phase, target, ok}`. `phase` is `started`\n  or `finished`; `ok` is only on `finished`; `target` is `{kind, id, title}`\n  or null. Sent only when the call has a target.\n- `proposal_created`: `ACTIVITY_SNAPSHOT` with `activityType`\n  `nocal.proposal`, `messageId` `<run id>:proposal:<proposal id>`, `content`\n  `{proposalId}`.\n- `proposal_updated`: the same `ACTIVITY_SNAPSHOT` as `proposal_created`.\n- `brief_created`: `ACTIVITY_SNAPSHOT` with `activityType` `nocal.brief`,\n  `messageId` `<run id>:brief:<brief id>`, `content` `{briefId}`.\n- `working_on_updated`: `CUSTOM` named `nocal.working_on_updated`, `value`\n  `{threadIds}`.\n- `run_completed`: `RUN_FINISHED` with `outcome` `{\"type\": \"success\"}` and\n  `result` `{proposalIds}`, plus `sources` (`[{url, title}]`) when the\n  answer used the web, and `attributionHtml` (HTML) after a Google search, live only.\n- `run_cancelled`: `RUN_FINISHED` with `outcome` `{\"type\": \"cancelled\"}`.\n- `run_failed`: `RUN_ERROR` with `code` and `message`. Codes include\n  `budget_exceeded`, `provider_error`, `model_refused`, `internal_error` and\n  `run_lost`.\n- `open_requested`: no event. Only in-app runs send it; runs started here are\n  never routed.\n- `ping`: no event. An SSE comment line (`: ping`) keeps a quiet stream open.\n\n`timestamp` is milliseconds since the Unix epoch.\n\nClosing the stream does not stop the run: it keeps going on the server. To\nstop it, `POST /agent/runs/<runId>/cancel/`, then reconnect to read\n`RUN_FINISHED` with outcome `cancelled`.\n\nResume (a nocal transport detail; AG-UI does not define one): the last event\nof each run frame carries its position twice. One is the SSE `id:` line: the\nframe's `seq`, plus `:end` on the terminal event. The other is `rawEvent`\n`{\"nocal\": {\"seq\": <seq>, \"end\": <true on the terminal event>}}`. Reconnect\nwith `GET /agent/runs/<id>/ag-ui/?after=<id>` or with the id as the\n`Last-Event-ID` header; when both are sent, the larger wins. Every reconnect\nopens with `RUN_STARTED` again. Once the run has ended and the client has its\nterminal event, the endpoint answers 204, so an `EventSource` stops\nreconnecting.\n\nA stock `@ag-ui/client` `HttpAgent` cannot resume on its own. Its `run()`\nalways POSTs (this endpoint allows only GET, so that is a 405). It has no\n`connect()`, so `connectAgent()` does nothing. Its SSE parser drops `id:`\nlines, and an empty 204 body fails `getReader()`. To resume with it:\n\n1. Keep the last `rawEvent.nocal` you got (`seq` and `end`).\n2. Subclass `HttpAgent` and override `connect()`. GET\n   `/agent/runs/<runId>/ag-ui/?after=<seq>`, or `?after=<seq>:end` when `end`\n   is true, with the exported `runHttpRequest` and\n   `transformHttpEventStream`. Then call `connectAgent()`.\n3. Handle a 204 (\"the run is already complete\") before the stream is read:\n   return `EMPTY` from `connect()`, or have a `fetch` wrapper replace the\n   response with `new Response('', {status: 200})`. `new Response(null, ...)`\n   still fails `getReader()`.\n\nClients must ignore event types, activity types, custom names and fields they\ndo not know."
+            "description": "A `text/event-stream` body of AG-UI 1.0 events (https://docs.ag-ui.com). Each\nevent is one `data:` line with a JSON object, as the `ag-ui-protocol` encoder\nwrites it. Field names are camelCase, nocal ones included. Clients can\nvalidate events with the AG-UI 1.0 schema\n(https://ag-ui.com/spec/1.0/schema.json).\n\nEvery stream opens with `RUN_STARTED` (`protocolVersion` `\"1.0\"`). `runId` is\nthe nocal run id; the server makes it. `threadId` is the run's\n`conversation_id`: the id of the conversation's first ask, so for a run that\nis no follow-up it equals `runId`. One terminal event ends a run.\n\nRun frames and the AG-UI events they become:\n\n- `run_started`: `RUN_STARTED`.\n- `text_delta`: `TEXT_MESSAGE_START` (role `assistant`, first delta of a\n  turn), `TEXT_MESSAGE_CONTENT`, and `TEXT_MESSAGE_END` before the next event\n  that is not text or reasoning. The message stays open while the turn thinks,\n  so one turn is one text message. `messageId` is `<run id>:text:<seq>`, the\n  `seq` of the turn's first text.\n- `text` (replay only): `TEXT_MESSAGE_START`, `TEXT_MESSAGE_CONTENT`,\n  `TEXT_MESSAGE_END` with the turn's text, under the same `messageId` as the\n  live stream. A stream that resumes inside a turn sends only the text after\n  the client's last event, so a client that appends content gets the exact\n  text.\n- `thinking_delta` (live only, a replay has none): `REASONING_START`,\n  `REASONING_MESSAGE_START`, `REASONING_MESSAGE_CONTENT`,\n  `REASONING_MESSAGE_END`, `REASONING_END`.\n- `tool_started`: `TOOL_CALL_START` (`toolCallId`, `toolCallName`),\n  `TOOL_CALL_ARGS` (the arguments as JSON, at most 4 KB; long strings are cut,\n  and arguments still too big are `{\"truncated\":true}`), `TOOL_CALL_END`. All\n  tools run on the server.\n- `tool_finished`: `TOOL_CALL_RESULT` (`messageId`\n  `<run id>:tool-result:<call id>`; `content` a short summary such as\n  `3 events` or `error: event_not_found`, never the full result;\n  `metadata.nocal` `{ok, errorCode}`).\n- `target` on `tool_started` and `tool_finished`: `ACTIVITY_SNAPSHOT` with\n  `activityType` `nocal.target`, `messageId` `<run id>:target:<call id>`, and\n  `content` `{toolCallId, toolName, phase, target, ok}`. `phase` is `started`\n  or `finished`; `ok` is only on `finished`; `target` is `{kind, id, title}`\n  or null. Sent only when the call has a target.\n- `proposal_created`: `ACTIVITY_SNAPSHOT` with `activityType`\n  `nocal.proposal`, `messageId` `<run id>:proposal:<proposal id>`, `content`\n  `{proposalId}`.\n- `proposal_updated`: the same `ACTIVITY_SNAPSHOT` as `proposal_created`.\n- `brief_created`: `ACTIVITY_SNAPSHOT` with `activityType` `nocal.brief`,\n  `messageId` `<run id>:brief:<brief id>`, `content` `{briefId}`.\n- `working_on_updated`: `CUSTOM` named `nocal.working_on_updated`, `value`\n  `{threadIds}`.\n- `run_completed`: `RUN_FINISHED` with `outcome` `{\"type\": \"success\"}` and\n  `result` `{proposalIds}`, plus `sources` (`[{url, title}]`) when the\n  answer used the web, and `attributionHtml` (HTML) after a Google search, live only.\n- `run_cancelled`: `RUN_FINISHED` with `outcome` `{\"type\": \"cancelled\"}`.\n- `run_failed`: `RUN_ERROR` with `code` and `message`. Codes include\n  `budget_exceeded`, `provider_error`, `model_refused`, `internal_error` and\n  `run_lost`.\n- `open_requested`: no event. Only in-app runs send it; runs started here are\n  never routed.\n- `ping`: no event. An SSE comment line (`: ping`) keeps a quiet stream open.\n\n`timestamp` is milliseconds since the Unix epoch.\n\nClosing the stream does not stop the run: it keeps going on the server. To\nstop it, `POST /agent/runs/<runId>/cancel/`, then reconnect to read\n`RUN_FINISHED` with outcome `cancelled`.\n\nResume (a nocal transport detail; AG-UI does not define one): the last event\nof each run frame carries its position twice. One is the SSE `id:` line: the\nframe's `seq`, plus `:end` on the terminal event. The other is `rawEvent`\n`{\"nocal\": {\"seq\": <seq>, \"end\": <true on the terminal event>}}`. Reconnect\nwith `GET /agent/runs/<id>/ag-ui/?after=<id>` or with the id as the\n`Last-Event-ID` header; when both are sent, the larger wins. Every reconnect\nopens with `RUN_STARTED` again. Once the run has ended and the client has its\nterminal event, the endpoint answers 204, so an `EventSource` stops\nreconnecting.\n\nA stock `@ag-ui/client` `HttpAgent` cannot resume on its own. Its `run()`\nalways POSTs (this endpoint allows only GET, so that is a 405). It has no\n`connect()`, so `connectAgent()` does nothing. Its SSE parser drops `id:`\nlines, and an empty 204 body fails `getReader()`. To resume with it:\n\n1. Keep the last `rawEvent.nocal` you got (`seq` and `end`).\n2. Subclass `HttpAgent` and override `connect()`. GET\n   `/agent/runs/<runId>/ag-ui/?after=<seq>`, or `?after=<seq>:end` when `end`\n   is true, with the exported `runHttpRequest` and\n   `transformHttpEventStream`. Then call `connectAgent()`.\n3. Handle a 204 (\"the run is already complete\") before the stream is read:\n   return `EMPTY` from `connect()`, or have a `fetch` wrapper replace the\n   response with `new Response('', {status: 200})`. `new Response(null, ...)`\n   still fails `getReader()`.\n\nClients must ignore event types, activity types, custom names and fields they\ndo not know."
           },
           "204": {
             "description": "The run has ended and the client has its terminal event."
@@ -982,7 +990,7 @@
                 }
               }
             },
-            "description": "A `text/event-stream` body. Each event is one `data:` line that holds a JSON\nobject with exactly one `type`. Every frame except a replayed `ping` has a\n`seq` that counts up through the run. Exactly one terminal frame ends a run.\n\nEvery frame also has `ts`: the server time the frame was made, as an ISO 8601\nUTC string with milliseconds, for example `\"2026-10-07T22:54:03.571Z\"`. A\nreplayed frame keeps its original `ts`.\n\nFrame types and their other fields:\n\n- `run_started`: `run_id`, `kind`. A `plan_week` run adds `week_start`, the\n  first day of the week it plans. The run chooses it: a later week the input\n  names, else this week, or next week once this week is over (Friday\n  afternoon, the weekend, or no working time left).\n- `text_delta`: `text`. Part of the model's answer. Sent live, never stored.\n- `thinking_delta`: `text`. Part of the model's thought summary, when the\n  model sends one. Sent live, never stored, so a replay has none.\n- `text`: `text`, `first_seq`. One model turn's whole text. Stored for replay\n  and sent only by the events endpoint, never live.\n- `tool_started`: `tool_name`, `call_id`, `target`. A web search\n  (`tool_name` `web_search`) also has `query`, and a page fetch\n  (`web_fetch`) also has `url`. The model provider runs these two itself, in\n  ask runs only, and their `target` is always `null`.\n- `tool_finished`: `tool_name`, `call_id`, `ok`, `summary`, `target`.\n- `proposal_created`: `proposal_id`.\n- `proposal_updated`: `proposal_id`. The run changed an item of this proposal,\n  for example undid a note change. Read the proposal again.\n- `working_on_updated`: `thread_ids`.\n- `brief_created`: `brief_id`.\n- `open_requested`: `target`. Asks the app to open the target, in the same\n  shape as a tool step's `target`. Sent only in an `ask` run started with\n  `input.open_kinds`, when the router answered it without the model, and\n  only for a kind in that list: `day` (`id` the date, `YYYY-MM-DD`), `week`\n  (`id` the week's Monday), `needs_you` (`id` `\"\"`) or `note` (`id` the\n  note id). A one-line `text_delta` follows, so a client that ignores the\n  frame still shows an answer.\n- `ping`: no other fields. Sent after about 15 seconds with no other frame.\n  Never stored.\n- `run_completed` (terminal): `proposal_ids`, and `sources` when the answer\n  used the web: a list of `{url, title}` for the pages it drew on, at most\n  10. `title` may be `\"\"`. Older runs and runs without web pages have no\n  `sources` field. A run that searched with Google Search (Gemini) also has\n  `attribution_html`: HTML the provider's terms say to show, unmodified,\n  with the answer (Google's search suggestions widget). It is sent live\n  only: a replay of a stored run has no `attribution_html`.\n- `run_failed` (terminal): `error_code`, and `message` when one is known.\n  Codes include `budget_exceeded`, `provider_error`, `model_refused`,\n  `internal_error` and `run_lost`.\n- `run_cancelled` (terminal).\n\n`target` names the one item a tool call works on, or is `null` when the tool\nhas none (list and search tools). It is an object with `kind` (`note`,\n`event`, `week`, `proposal` or `events`), `id` and `title`. For `week`, `id` is the\nweek's Monday (`YYYY-MM-DD`) and `title` is that week's note title. `title` is\n`null` when it is not known. An `events_show` step's `tool_finished` target\nhas kind `events` and also `ids`: the ids of the cards it showed, in order\n(an event id, or `<event id>_<recurrence id>` for an occurrence of a\nrecurring event). `id` is the first of them and `title` is `null`. Call\n`events_show` with `event_ids` set to `ids` to show the same cards. Its\n`tool_started` frame has no target. On `tool_finished`, `target` comes from the result\nwhen the result names one, else it repeats the `tool_started` target. When the\ncall failed (`ok` false), `target` repeats the start target only when that has\na title, else it is `null`. Frames stored before `target` existed have no\n`target` field.\n\nClients must ignore frame types and fields they do not know."
+            "description": "A `text/event-stream` body. Each event is one `data:` line that holds a JSON\nobject with exactly one `type`. Every frame except a replayed `ping` has a\n`seq` that counts up through the run. Exactly one terminal frame ends a run.\n\nEvery frame also has `ts`: the server time the frame was made, as an ISO 8601\nUTC string with milliseconds, for example `\"2026-10-07T22:54:03.571Z\"`. A\nreplayed frame keeps its original `ts`.\n\nFrame types and their other fields:\n\n- `run_started`: `run_id`, `kind`. An `ask` run adds `conversation_id` (the\n  id of the conversation's first ask) and `previous_run_id` (null for a first\n  ask). A `plan_week` run adds `week_start`, the\n  first day of the week it plans. The run chooses it: a later week the input\n  names, else this week, or next week once this week is over (Friday\n  afternoon, the weekend, or no working time left).\n- `text_delta`: `text`. Part of the model's answer. Sent live, never stored.\n- `thinking_delta`: `text`. Part of the model's thought summary, when the\n  model sends one. Sent live, never stored, so a replay has none.\n- `text`: `text`, `first_seq`. One model turn's whole text. Stored for replay\n  and sent only by the events endpoint, never live.\n- `tool_started`: `tool_name`, `call_id`, `target`. A web search\n  (`tool_name` `web_search`) also has `query`, and a page fetch\n  (`web_fetch`) also has `url`. The model provider runs these two itself, in\n  ask runs only, and their `target` is always `null`.\n- `tool_finished`: `tool_name`, `call_id`, `ok`, `summary`, `target`.\n- `proposal_created`: `proposal_id`.\n- `proposal_updated`: `proposal_id`. The run changed an item of this proposal,\n  for example undid a note change. Read the proposal again.\n- `working_on_updated`: `thread_ids`.\n- `brief_created`: `brief_id`.\n- `open_requested`: `target`. Asks the app to open the target, in the same\n  shape as a tool step's `target`. Sent only in an `ask` run started with\n  `input.open_kinds`, when the router answered it without the model, and\n  only for a kind in that list: `day` (`id` the date, `YYYY-MM-DD`), `week`\n  (`id` the week's Monday), `needs_you` (`id` `\"\"`) or `note` (`id` the\n  note id). A one-line `text_delta` follows, so a client that ignores the\n  frame still shows an answer.\n- `ping`: no other fields. Sent after about 15 seconds with no other frame.\n  Never stored.\n- `run_completed` (terminal): `proposal_ids`, and `sources` when the answer\n  used the web: a list of `{url, title}` for the pages it drew on, at most\n  10. `title` may be `\"\"`. Older runs and runs without web pages have no\n  `sources` field. A run that searched with Google Search (Gemini) also has\n  `attribution_html`: HTML the provider's terms say to show, unmodified,\n  with the answer (Google's search suggestions widget). It is sent live\n  only: a replay of a stored run has no `attribution_html`.\n- `run_failed` (terminal): `error_code`, and `message` when one is known.\n  Codes include `budget_exceeded`, `provider_error`, `model_refused`,\n  `internal_error` and `run_lost`.\n- `run_cancelled` (terminal).\n\n`target` names the one item a tool call works on, or is `null` when the tool\nhas none (list and search tools). It is an object with `kind` (`note`,\n`event`, `week`, `proposal` or `events`), `id` and `title`. For `week`, `id` is the\nweek's Monday (`YYYY-MM-DD`) and `title` is that week's note title. `title` is\n`null` when it is not known. An `events_show` step's `tool_finished` target\nhas kind `events` and also `ids`: the ids of the cards it showed, in order\n(an event id, or `<event id>_<recurrence id>` for an occurrence of a\nrecurring event). `id` is the first of them and `title` is `null`. Call\n`events_show` with `event_ids` set to `ids` to show the same cards. Its\n`tool_started` frame has no target. On `tool_finished`, `target` comes from the result\nwhen the result names one, else it repeats the `tool_started` target. When the\ncall failed (`ok` false), `target` repeats the start target only when that has\na title, else it is `null`. Frames stored before `target` existed have no\n`target` field.\n\nClients must ignore frame types and fields they do not know."
           },
           "400": {
             "content": {
@@ -1127,7 +1135,7 @@
                 }
               }
             },
-            "description": "A `text/event-stream` body of AG-UI 1.0 events (https://docs.ag-ui.com). Each\nevent is one `data:` line with a JSON object, as the `ag-ui-protocol` encoder\nwrites it. Field names are camelCase, nocal ones included. Clients can\nvalidate events with the AG-UI 1.0 schema\n(https://ag-ui.com/spec/1.0/schema.json).\n\nEvery stream opens with `RUN_STARTED` (`protocolVersion` `\"1.0\"`). `runId` is\nthe nocal run id; the server makes it. `threadId` is opaque: today it equals\n`runId`; it may become a conversation id. One terminal event ends a run.\n\nRun frames and the AG-UI events they become:\n\n- `run_started`: `RUN_STARTED`.\n- `text_delta`: `TEXT_MESSAGE_START` (role `assistant`, first delta of a\n  turn), `TEXT_MESSAGE_CONTENT`, and `TEXT_MESSAGE_END` before the next event\n  that is not text or reasoning. The message stays open while the turn thinks,\n  so one turn is one text message. `messageId` is `<run id>:text:<seq>`, the\n  `seq` of the turn's first text.\n- `text` (replay only): `TEXT_MESSAGE_START`, `TEXT_MESSAGE_CONTENT`,\n  `TEXT_MESSAGE_END` with the turn's text, under the same `messageId` as the\n  live stream. A stream that resumes inside a turn sends only the text after\n  the client's last event, so a client that appends content gets the exact\n  text.\n- `thinking_delta` (live only, a replay has none): `REASONING_START`,\n  `REASONING_MESSAGE_START`, `REASONING_MESSAGE_CONTENT`,\n  `REASONING_MESSAGE_END`, `REASONING_END`.\n- `tool_started`: `TOOL_CALL_START` (`toolCallId`, `toolCallName`),\n  `TOOL_CALL_ARGS` (the arguments as JSON, at most 4 KB; long strings are cut,\n  and arguments still too big are `{\"truncated\":true}`), `TOOL_CALL_END`. All\n  tools run on the server.\n- `tool_finished`: `TOOL_CALL_RESULT` (`messageId`\n  `<run id>:tool-result:<call id>`; `content` a short summary such as\n  `3 events` or `error: event_not_found`, never the full result;\n  `metadata.nocal` `{ok, errorCode}`).\n- `target` on `tool_started` and `tool_finished`: `ACTIVITY_SNAPSHOT` with\n  `activityType` `nocal.target`, `messageId` `<run id>:target:<call id>`, and\n  `content` `{toolCallId, toolName, phase, target, ok}`. `phase` is `started`\n  or `finished`; `ok` is only on `finished`; `target` is `{kind, id, title}`\n  or null. Sent only when the call has a target.\n- `proposal_created`: `ACTIVITY_SNAPSHOT` with `activityType`\n  `nocal.proposal`, `messageId` `<run id>:proposal:<proposal id>`, `content`\n  `{proposalId}`.\n- `proposal_updated`: the same `ACTIVITY_SNAPSHOT` as `proposal_created`.\n- `brief_created`: `ACTIVITY_SNAPSHOT` with `activityType` `nocal.brief`,\n  `messageId` `<run id>:brief:<brief id>`, `content` `{briefId}`.\n- `working_on_updated`: `CUSTOM` named `nocal.working_on_updated`, `value`\n  `{threadIds}`.\n- `run_completed`: `RUN_FINISHED` with `outcome` `{\"type\": \"success\"}` and\n  `result` `{proposalIds}`, plus `sources` (`[{url, title}]`) when the\n  answer used the web, and `attributionHtml` (HTML) after a Google search, live only.\n- `run_cancelled`: `RUN_FINISHED` with `outcome` `{\"type\": \"cancelled\"}`.\n- `run_failed`: `RUN_ERROR` with `code` and `message`. Codes include\n  `budget_exceeded`, `provider_error`, `model_refused`, `internal_error` and\n  `run_lost`.\n- `open_requested`: no event. Only in-app runs send it; runs started here are\n  never routed.\n- `ping`: no event. An SSE comment line (`: ping`) keeps a quiet stream open.\n\n`timestamp` is milliseconds since the Unix epoch.\n\nClosing the stream does not stop the run: it keeps going on the server. To\nstop it, `POST /agent/runs/<runId>/cancel/`, then reconnect to read\n`RUN_FINISHED` with outcome `cancelled`.\n\nResume (a nocal transport detail; AG-UI does not define one): the last event\nof each run frame carries its position twice. One is the SSE `id:` line: the\nframe's `seq`, plus `:end` on the terminal event. The other is `rawEvent`\n`{\"nocal\": {\"seq\": <seq>, \"end\": <true on the terminal event>}}`. Reconnect\nwith `GET /agent/runs/<id>/ag-ui/?after=<id>` or with the id as the\n`Last-Event-ID` header; when both are sent, the larger wins. Every reconnect\nopens with `RUN_STARTED` again. Once the run has ended and the client has its\nterminal event, the endpoint answers 204, so an `EventSource` stops\nreconnecting.\n\nA stock `@ag-ui/client` `HttpAgent` cannot resume on its own. Its `run()`\nalways POSTs (this endpoint allows only GET, so that is a 405). It has no\n`connect()`, so `connectAgent()` does nothing. Its SSE parser drops `id:`\nlines, and an empty 204 body fails `getReader()`. To resume with it:\n\n1. Keep the last `rawEvent.nocal` you got (`seq` and `end`).\n2. Subclass `HttpAgent` and override `connect()`. GET\n   `/agent/runs/<runId>/ag-ui/?after=<seq>`, or `?after=<seq>:end` when `end`\n   is true, with the exported `runHttpRequest` and\n   `transformHttpEventStream`. Then call `connectAgent()`.\n3. Handle a 204 (\"the run is already complete\") before the stream is read:\n   return `EMPTY` from `connect()`, or have a `fetch` wrapper replace the\n   response with `new Response('', {status: 200})`. `new Response(null, ...)`\n   still fails `getReader()`.\n\nClients must ignore event types, activity types, custom names and fields they\ndo not know."
+            "description": "A `text/event-stream` body of AG-UI 1.0 events (https://docs.ag-ui.com). Each\nevent is one `data:` line with a JSON object, as the `ag-ui-protocol` encoder\nwrites it. Field names are camelCase, nocal ones included. Clients can\nvalidate events with the AG-UI 1.0 schema\n(https://ag-ui.com/spec/1.0/schema.json).\n\nEvery stream opens with `RUN_STARTED` (`protocolVersion` `\"1.0\"`). `runId` is\nthe nocal run id; the server makes it. `threadId` is the run's\n`conversation_id`: the id of the conversation's first ask, so for a run that\nis no follow-up it equals `runId`. One terminal event ends a run.\n\nRun frames and the AG-UI events they become:\n\n- `run_started`: `RUN_STARTED`.\n- `text_delta`: `TEXT_MESSAGE_START` (role `assistant`, first delta of a\n  turn), `TEXT_MESSAGE_CONTENT`, and `TEXT_MESSAGE_END` before the next event\n  that is not text or reasoning. The message stays open while the turn thinks,\n  so one turn is one text message. `messageId` is `<run id>:text:<seq>`, the\n  `seq` of the turn's first text.\n- `text` (replay only): `TEXT_MESSAGE_START`, `TEXT_MESSAGE_CONTENT`,\n  `TEXT_MESSAGE_END` with the turn's text, under the same `messageId` as the\n  live stream. A stream that resumes inside a turn sends only the text after\n  the client's last event, so a client that appends content gets the exact\n  text.\n- `thinking_delta` (live only, a replay has none): `REASONING_START`,\n  `REASONING_MESSAGE_START`, `REASONING_MESSAGE_CONTENT`,\n  `REASONING_MESSAGE_END`, `REASONING_END`.\n- `tool_started`: `TOOL_CALL_START` (`toolCallId`, `toolCallName`),\n  `TOOL_CALL_ARGS` (the arguments as JSON, at most 4 KB; long strings are cut,\n  and arguments still too big are `{\"truncated\":true}`), `TOOL_CALL_END`. All\n  tools run on the server.\n- `tool_finished`: `TOOL_CALL_RESULT` (`messageId`\n  `<run id>:tool-result:<call id>`; `content` a short summary such as\n  `3 events` or `error: event_not_found`, never the full result;\n  `metadata.nocal` `{ok, errorCode}`).\n- `target` on `tool_started` and `tool_finished`: `ACTIVITY_SNAPSHOT` with\n  `activityType` `nocal.target`, `messageId` `<run id>:target:<call id>`, and\n  `content` `{toolCallId, toolName, phase, target, ok}`. `phase` is `started`\n  or `finished`; `ok` is only on `finished`; `target` is `{kind, id, title}`\n  or null. Sent only when the call has a target.\n- `proposal_created`: `ACTIVITY_SNAPSHOT` with `activityType`\n  `nocal.proposal`, `messageId` `<run id>:proposal:<proposal id>`, `content`\n  `{proposalId}`.\n- `proposal_updated`: the same `ACTIVITY_SNAPSHOT` as `proposal_created`.\n- `brief_created`: `ACTIVITY_SNAPSHOT` with `activityType` `nocal.brief`,\n  `messageId` `<run id>:brief:<brief id>`, `content` `{briefId}`.\n- `working_on_updated`: `CUSTOM` named `nocal.working_on_updated`, `value`\n  `{threadIds}`.\n- `run_completed`: `RUN_FINISHED` with `outcome` `{\"type\": \"success\"}` and\n  `result` `{proposalIds}`, plus `sources` (`[{url, title}]`) when the\n  answer used the web, and `attributionHtml` (HTML) after a Google search, live only.\n- `run_cancelled`: `RUN_FINISHED` with `outcome` `{\"type\": \"cancelled\"}`.\n- `run_failed`: `RUN_ERROR` with `code` and `message`. Codes include\n  `budget_exceeded`, `provider_error`, `model_refused`, `internal_error` and\n  `run_lost`.\n- `open_requested`: no event. Only in-app runs send it; runs started here are\n  never routed.\n- `ping`: no event. An SSE comment line (`: ping`) keeps a quiet stream open.\n\n`timestamp` is milliseconds since the Unix epoch.\n\nClosing the stream does not stop the run: it keeps going on the server. To\nstop it, `POST /agent/runs/<runId>/cancel/`, then reconnect to read\n`RUN_FINISHED` with outcome `cancelled`.\n\nResume (a nocal transport detail; AG-UI does not define one): the last event\nof each run frame carries its position twice. One is the SSE `id:` line: the\nframe's `seq`, plus `:end` on the terminal event. The other is `rawEvent`\n`{\"nocal\": {\"seq\": <seq>, \"end\": <true on the terminal event>}}`. Reconnect\nwith `GET /agent/runs/<id>/ag-ui/?after=<id>` or with the id as the\n`Last-Event-ID` header; when both are sent, the larger wins. Every reconnect\nopens with `RUN_STARTED` again. Once the run has ended and the client has its\nterminal event, the endpoint answers 204, so an `EventSource` stops\nreconnecting.\n\nA stock `@ag-ui/client` `HttpAgent` cannot resume on its own. Its `run()`\nalways POSTs (this endpoint allows only GET, so that is a 405). It has no\n`connect()`, so `connectAgent()` does nothing. Its SSE parser drops `id:`\nlines, and an empty 204 body fails `getReader()`. To resume with it:\n\n1. Keep the last `rawEvent.nocal` you got (`seq` and `end`).\n2. Subclass `HttpAgent` and override `connect()`. GET\n   `/agent/runs/<runId>/ag-ui/?after=<seq>`, or `?after=<seq>:end` when `end`\n   is true, with the exported `runHttpRequest` and\n   `transformHttpEventStream`. Then call `connectAgent()`.\n3. Handle a 204 (\"the run is already complete\") before the stream is read:\n   return `EMPTY` from `connect()`, or have a `fetch` wrapper replace the\n   response with `new Response('', {status: 200})`. `new Response(null, ...)`\n   still fails `getReader()`.\n\nClients must ignore event types, activity types, custom names and fields they\ndo not know."
           },
           "400": {
             "content": {
@@ -1137,7 +1145,7 @@
                 }
               }
             },
-            "description": "`invalid_body`, `invalid_kind`, `kind_not_available`, `invalid_input`, `invalid_week_start`, `message_required`, `message_too_long` or `invalid_open_kinds` (`open_kinds` is not a list)."
+            "description": "`invalid_body`, `invalid_kind`, `kind_not_available`, `invalid_input`, `invalid_week_start`, `message_required`, `message_too_long`, `invalid_open_kinds` (`open_kinds` is not a list) or `invalid_previous_run_id`."
           },
           "401": {
             "content": {
@@ -1195,7 +1203,7 @@
     "/agent/runs/local/": {
       "post": {
         "operationId": "start_local_agent_run",
-        "description": "``POST /agent/runs/local/``: start a run whose model loop runs in a coding-agent CLI on the person's computer (desktop app only). The answer holds the prompts and a run token. The CLI calls nocal's tools at ``mcp_url`` with the token; nocal stores the tool frames. The app reports the model's text and the end with ``POST /agent/runs/<id>/report/`` and follows the run with ``GET /agent/runs/<id>/events/``. Same checks as ``POST /agent/runs/`` except the daily cap: the person's own provider runs the model.",
+        "description": "``POST /agent/runs/local/``: start a run whose model loop runs in a coding-agent CLI on the person's computer. The desktop app calls it with its Knox token; the nocal CLI calls it with an OAuth token that holds ``agent:run``. The answer holds the prompts and a run token. The CLI calls nocal's tools at ``mcp_url`` with the token; nocal stores the tool frames. The app reports the model's text and the end with ``POST /agent/runs/<id>/report/`` and follows the run with ``GET /agent/runs/<id>/events/``. Same checks as ``POST /agent/runs/`` except the daily cap: the person's own provider runs the model.",
         "tags": [
           "agent"
         ],
@@ -1211,7 +1219,7 @@
         },
         "security": [
           {
-            "knoxApiToken": []
+            "nocalBearerAuth": []
           }
         ],
         "responses": {
@@ -1233,10 +1241,10 @@
                 }
               }
             },
-            "description": "`invalid_body`, `kind_not_available`, `executor_not_available`, `invalid_model`, or an input error of `POST /agent/runs/`."
+            "description": "`invalid_body`, `kind_not_available`, `executor_not_available`, `invalid_model`, `invalid_previous_run_id`, or an input error of `POST /agent/runs/`."
           },
           "401": {
-            "description": "Not signed in."
+            "description": "Not signed in, or a run token."
           },
           "402": {
             "content": {
@@ -1247,6 +1255,16 @@
               }
             },
             "description": "`agent_runs_not_entitled`."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentError"
+                }
+              }
+            },
+            "description": "`insufficient_scope`: an OAuth token without `agent:run`. `missing_scopes` lists the scopes it lacks, `required_scopes` all it needs."
           },
           "409": {
             "content": {
@@ -1268,7 +1286,10 @@
             },
             "description": "`rate_limited`."
           }
-        }
+        },
+        "x-oauth-scopes": [
+          "agent:run"
+        ]
       }
     },
     "/agent/team/": {
@@ -11166,15 +11187,40 @@
               "$ref": "#/components/schemas/AgentRunSource"
             },
             "description": "The web pages a completed run's answer drew on, as in its `run_completed` frame. Empty for most runs."
+          },
+          "executor": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentRunExecutorEnum"
+              }
+            ],
+            "description": "Where the model ran: `cloud` (nocal AI) or the person's own CLI.\n\n* `cloud` - nocal AI\n* `claude_code` - Claude Code\n* `codex` - Codex\n* `gemini_cli` - Gemini CLI"
+          },
+          "model": {
+            "type": "string",
+            "description": "The model the run used, when known."
+          },
+          "conversation_id": {
+            "type": "string",
+            "description": "The conversation: the id of its first ask. A run that is no follow-up has its own id here."
+          },
+          "previous_run_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "The ask this run follows up, or null."
           }
         },
         "required": [
           "brief_id",
+          "conversation_id",
           "error_code",
+          "executor",
           "finished_at",
           "id",
           "kind",
+          "model",
           "output_text",
+          "previous_run_id",
           "proposal_ids",
           "sources",
           "started_at",
@@ -11200,6 +11246,16 @@
           "status"
         ]
       },
+      "AgentRunExecutorEnum": {
+        "enum": [
+          "cloud",
+          "claude_code",
+          "codex",
+          "gemini_cli"
+        ],
+        "type": "string",
+        "description": "* `cloud` - nocal AI\n* `claude_code` - Claude Code\n* `codex` - Codex\n* `gemini_cli` - Gemini CLI"
+      },
       "AgentRunInput": {
         "type": "object",
         "description": "The ``input`` object of a run start. Which fields count depends on\n``kind``; kinds ignore fields they do not use.",
@@ -11220,6 +11276,11 @@
               "$ref": "#/components/schemas/OpenKindsEnum"
             },
             "description": "`ask` only. The target kinds the client opens from an `open_requested` frame. Then a request that only needs the app to open one of them may end at once with that frame, without the model. Kinds this API does not know are ignored, so a newer client never fails an ask. Ignored on the AG-UI endpoint."
+          },
+          "previous_run_id": {
+            "type": "string",
+            "description": "`ask` only. Makes this ask a follow-up of that earlier ask, one of your own runs. The first message then holds the conversation's earlier asks and answers. Its runs share `conversation_id`. Another person's or an unknown run: 400 `invalid_previous_run_id`.",
+            "maxLength": 64
           }
         }
       },
@@ -11274,11 +11335,36 @@
           "started_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "executor": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentRunExecutorEnum"
+              }
+            ],
+            "description": "Where the model ran: `cloud` (nocal AI) or the person's own CLI.\n\n* `cloud` - nocal AI\n* `claude_code` - Claude Code\n* `codex` - Codex\n* `gemini_cli` - Gemini CLI"
+          },
+          "model": {
+            "type": "string",
+            "description": "The model the run used, when known."
+          },
+          "conversation_id": {
+            "type": "string",
+            "description": "The conversation: the id of its first ask. A run that is no follow-up has its own id here."
+          },
+          "previous_run_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "The ask this run follows up, or null."
           }
         },
         "required": [
+          "conversation_id",
+          "executor",
           "id",
           "kind",
+          "model",
+          "previous_run_id",
           "started_at",
           "status",
           "title"
@@ -11377,7 +11463,7 @@
         "properties": {
           "threadId": {
             "type": "string",
-            "description": "Required by AG-UI. Not used. The events' `threadId` is opaque: today it equals `runId`."
+            "description": "Required by AG-UI. Not used. The events' `threadId` is the run's `conversation_id`."
           },
           "runId": {
             "type": "string",
@@ -13815,6 +13901,11 @@
               "$ref": "#/components/schemas/OpenKindsEnum"
             },
             "description": "As in `POST /agent/runs/`. Kinds this API does not know are ignored."
+          },
+          "previous_run_id": {
+            "type": "string",
+            "description": "As in `POST /agent/runs/`: continue that earlier ask. `first_message` then holds the earlier turns, so the CLI needs no state of its own. Any executor and model may continue any of the person's conversations.",
+            "maxLength": 64
           }
         },
         "required": [
@@ -13929,13 +14020,24 @@
           "done": {
             "type": "boolean",
             "description": "True when nocal already answered and completed the run: start nothing."
+          },
+          "conversation_id": {
+            "type": "string",
+            "description": "The conversation: the id of its first ask. This run's own id for a first ask."
+          },
+          "previous_run_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "The ask this run follows up, or null. Null after you sent one: the server ignored it."
           }
         },
         "required": [
           "budget_seconds",
+          "conversation_id",
           "done",
           "first_message",
           "mcp_url",
+          "previous_run_id",
           "run_id",
           "run_token",
           "system_prompt"
@@ -19595,7 +19697,7 @@
       "nocalBearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Accepts Knox bearer tokens for first-party clients and OAuth 2.0 bearer tokens issued by nocal at https://auth.nocal.app/oauth/authorize/ with scopes: events:read, events:write, notes:read, notes:write, folders:read, folders:write, account:read, agent:read, agent:write, webhooks:read, webhooks:write, offline_access."
+        "description": "Accepts Knox bearer tokens for first-party clients and OAuth 2.0 bearer tokens issued by nocal at https://auth.nocal.app/oauth/authorize/ with scopes: events:read, events:write, notes:read, notes:write, folders:read, folders:write, account:read, agent:read, agent:write, agent:run, webhooks:read, webhooks:write, offline_access."
       }
     }
   }

@@ -27,7 +27,7 @@
   "prefs get": {"args":[],"flags":{},"response":"json"},
   "runs cancel": {"args":["run_id"],"flags":{},"response":"json"},
   "runs get": {"args":["run_id"],"flags":{},"response":"json"},
-  "runs list": {"args":[],"flags":{"cursor":{"type":"string"},"limit":{"type":"integer"}},"response":"before"},
+  "runs list": {"args":[],"flags":{"conversation-id":{"type":"string"},"cursor":{"type":"string"},"limit":{"type":"integer"}},"response":"before"},
   "senders allow list": {"args":[],"flags":{"cursor":{"type":"string"},"limit":{"type":"integer"}},"response":"page"},
   "senders block list": {"args":[],"flags":{"cursor":{"type":"string"},"limit":{"type":"integer"}},"response":"page"}
 }
