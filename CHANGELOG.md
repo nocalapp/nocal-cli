@@ -6,6 +6,12 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `nocal login` and `nocal setup`: the browser page at the end of sign-in
+  is now a styled nocal page, in light and dark mode. It sends a strict
+  Content-Security-Policy and loads nothing from the network.
+
 ## [0.2.1] - 2026-12-03
 
 ### Changed
