@@ -4,11 +4,14 @@
  * The nocal site serves the builds at `/cli/nocal-<os>-<arch>`
  * (`nocal-windows-x64.exe` for Windows), the newest version at
  * `/cli/version` (plain text), and the checksums at `/cli/SHA256SUMS`. The
- * site redirects each file to the newest GitHub release.
+ * site redirects each file to the newest GitHub release. From 0.2.3 each
+ * build also comes gzip-compressed, at the same name plus `.gz`, and
+ * SHA256SUMS lists both.
  */
 import { createHash } from "node:crypto";
 import { chmodSync, constants, accessSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
+import { gunzipSync } from "node:zlib";
 import { agentRun } from "./agent-run.js";
 import { configDir, normalizeBaseUrl, type Env } from "./config.js";
 import type { Host, Runtime } from "./context.js";
@@ -81,6 +84,18 @@ export function sumFor(sums: string, name: string): string | undefined {
 
 export function sha256Hex(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
+}
+
+/** The most a gzip-compressed build may unpack to: well above a real build. */
+export const MAX_BUILD_BYTES = 512 * 1024 * 1024;
+
+/** The bytes inside a gzip file, or undefined when they are not gzip or unpack too large. */
+export function gunzipBuild(bytes: Uint8Array): Uint8Array | undefined {
+  try {
+    return new Uint8Array(gunzipSync(bytes, { maxOutputLength: MAX_BUILD_BYTES }));
+  } catch {
+    return undefined;
+  }
 }
 
 /** A version as the site sends it: short, one word, no markup. */
