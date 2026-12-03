@@ -1,0 +1,26 @@
+[package]
+name = "nocal"
+# Keep in step with package.json: a unit test checks it.
+version = "0.2.4"
+description = "Command-line client for the nocal REST API, for scripts and coding agents."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# JSON in and out. preserve_order keeps key order as the API sent it, like JSON.parse.
+serde = { version = "1", features = ["derive"] }
+# unbounded_depth: no 128-level parse limit, as JSON.parse (js::parse caps it).
+# float_roundtrip: parse each number to the nearest double, as JSON.parse.
+serde_json = { version = "1", features = ["preserve_order", "unbounded_depth", "float_roundtrip"] }
+# WHATWG URL parsing, the same rules as the TS CLI's `new URL()`. Already used by nocal-harness.
+url = "2"
+# Blocking HTTP client. rustls with ring and the Mozilla roots (no OpenSSL);
+# gzip, because fetch() also asks for and decodes gzip.
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+
+[target.'cfg(unix)'.dependencies]
+# getuid, to refuse a config folder another user owns.
+libc = "0.2"

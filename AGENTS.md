@@ -228,6 +228,7 @@ again with `RECORD=1` and review the diff. See
 | `skills/nocal/` | The Agent Skill for coding agents: `SKILL.md` (how to use the CLI) and `reference.md` (JSON shapes). |
 | `scripts/generate-api.mjs` | Builds `src/generated/api.ts` from `schema/nocal-api.json`, or a schema file or URL. |
 | `Cargo.toml` | The Cargo workspace and the size-tuned release profile. |
+| `crates/nocal/` | The Rust port of the CLI core (in progress): one module per TS module with the same name, with the same messages and rules. |
 | `crates/nocal-harness/` | The Rust local agent harness. `fixtures/` holds the golden file, the stream fixtures and the Windows npm shims that the Rust and TS tests share. |
 | `crates/nocal-contract/` | The black-box contract tests (dev only): a fake API server, the case runner, the recorder, the help walk and the case files. |
 
