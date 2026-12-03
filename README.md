@@ -118,18 +118,17 @@ Each answer is saved at once.
 4. **The web app's agent.** When Claude Code, Codex or Gemini CLI is on
    your PATH, setup asks "Let the nocal web app use Claude Code on this
    computer?" (with the CLIs it found). Enter means yes: it runs the same
-   steps as `nocal agent install`, so the agent companion starts at login,
-   then it opens nocal in your browser to pair it (see "Local agent for the
-   web app"). It says the companion is on only when the companion answers;
-   when it does not, setup prints the log file and the pair link. With
+   steps as `nocal agent install`, so the agent companion starts at login
+   (see "Local agent for the web app"). It does not open your browser: to
+   use the companion from nocal in a browser, run `nocal agent pair`. It
+   says the companion is on only when the companion answers; when it does
+   not, setup prints the log file. With
    `--agent`, this question comes right after sign-in, and when no CLI is
    found, setup says to install Claude Code and then press Check again in
    nocal. Setup does not ask from npx.
 
 When the companion is set up already, setup does not ask. It checks that
-the companion answers (and starts it again when it does not), then opens a
-new pair link. So running `nocal setup --agent` again always ends with a
-link that works.
+the companion answers, and starts it again when it does not.
 
 Without a terminal (a pipe, CI, `--json`, or an AI agent's run), setup asks
 nothing. It prints the commands to run instead, and `--json` prints
