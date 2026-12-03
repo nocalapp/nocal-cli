@@ -95,8 +95,8 @@ describe("nocal setup at a terminal", () => {
     const t = setup({ answers: ["y", "y", "y", "y"] });
     expect(await t.run(["setup"])).toBe(0);
     const text = t.stdout.text;
-    expect(text).toContain("■ Set up nocal\nFour questions. Press Enter to skip one.");
-    expect(text).toContain("Sign in\nOpens nocal in your browser. Type y to sign in.\n› ✓ Signed in as ada@example.com.");
+    expect(text).toContain("■ Set up nocal\nFour questions. Each one says what Enter does.");
+    expect(text).toContain("Sign in\nOpens nocal in your browser. Press Enter to sign in, or type n to skip.\n› ✓ Signed in as ada@example.com.");
     expect(text).toContain("✓ Wrote ~/.zfunc/_nocal.");
     expect(text).toContain('Add this line to ~/.zshrc?\n  $ fpath+=("$HOME/.zfunc"); autoload -Uz compinit && compinit');
     expect(text).toContain("✓ Added it to ~/.zshrc.");
@@ -111,19 +111,26 @@ describe("nocal setup at a terminal", () => {
     }
   });
 
-  it("Enter skips every question and changes nothing", async () => {
+  it("Enter signs in and skips the other questions", async () => {
     const t = setup({ answers: ["", "", ""] });
     expect(await t.run(["setup"])).toBe(0);
-    expect(t.login).not.toHaveBeenCalled();
+    expect(t.login).toHaveBeenCalledTimes(1);
     expect(existsSync(join(t.home, ".zfunc"))).toBe(false);
     expect(existsSync(join(t.home, ".claude", "skills"))).toBe(false);
     expect(t.stdout.text).toContain("Try it");
   });
 
-  it("asks again after an answer that is not y or Enter", async () => {
+  it("n skips signing in and says how to sign in later", async () => {
+    const t = setup({ answers: ["n", "", ""] });
+    expect(await t.run(["setup"])).toBe(0);
+    expect(t.login).not.toHaveBeenCalled();
+    expect(t.stdout.text).toContain("Sign in later with: nocal login");
+  });
+
+  it("asks again after an answer that is not y, n or Enter", async () => {
     const t = setup({ answers: ["maybe", "y", "", ""] });
     expect(await t.run(["setup"])).toBe(0);
-    expect(t.stdout.text).toContain("› Type y, or press Enter to skip.\n› ✓ Signed in");
+    expect(t.stdout.text).toContain("› Press Enter for yes, or type n to skip.\n› ✓ Signed in");
   });
 
   it("stops asking at the end of input (Ctrl-D) and keeps what was saved", async () => {

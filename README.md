@@ -94,7 +94,8 @@ For an npm install, run `nocal agent uninstall`, then
 nocal setup
 ```
 
-At a terminal, setup asks up to five questions. Press Enter to skip one.
+At a terminal, setup asks up to five questions. Enter signs you in and turns
+on the agent companion, and skips the other questions.
 Each answer is saved at once.
 
 1. **Sign in.** It runs the browser login (`nocal login`), or says you are
