@@ -134,11 +134,9 @@ impl Ctx {
         } else {
             env_value(&self.env, "NOCAL_TOKEN").map(str::to_string)
         };
-        let profile = if env_token.is_none() {
-            self.profile()?
-        } else {
-            String::new()
-        };
+        // As the TS CLI: a bad --profile or NOCAL_PROFILE is a usage error
+        // even when NOCAL_TOKEN means no profile is read.
+        let profile = self.profile()?;
         let timeout_ms = self.timeout_ms()?;
         let session = match env_token {
             Some(token) => Session::Env(token),
@@ -157,5 +155,39 @@ impl Ctx {
             user_agent: user_agent(),
             timeout_ms,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::args::OptValue;
+
+    #[test]
+    fn bad_profile_fails_even_with_an_env_token() {
+        let env: Env = [
+            ("NOCAL_TOKEN", "t"),
+            ("NOCAL_API_URL", "http://127.0.0.1:9"),
+            ("NOCAL_CONFIG_DIR", "/nonexistent-nocal-test"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        let mut globals = OptMap::new();
+        globals.insert("profile".into(), OptValue::Str("bad/x".into()));
+        let err = Ctx::new(env.clone(), globals).api().err().unwrap();
+        assert_eq!(err.code, "usage");
+        assert!(err.message.starts_with("--profile must be a profile name"));
+
+        let mut env = env;
+        env.insert("NOCAL_PROFILE".into(), "a b".into());
+        let err = Ctx::new(env.clone(), OptMap::new()).api().err().unwrap();
+        assert!(
+            err.message
+                .starts_with("NOCAL_PROFILE must be a profile name")
+        );
+
+        env.insert("NOCAL_PROFILE".into(), "work".into());
+        assert!(Ctx::new(env, OptMap::new()).api().is_ok());
     }
 }

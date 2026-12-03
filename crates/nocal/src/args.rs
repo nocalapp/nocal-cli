@@ -411,17 +411,19 @@ impl<'a> Parser<'a> {
                 }
                 continue;
             }
-            // `-abc` or `-Fvalue`.
-            if arg.len() > 2
+            // `-abc` or `-Fvalue`. Commander counts UTF-16 units; split by
+            // chars, since a flag is ASCII and never matches half a char.
+            if crate::js::utf16_len(&arg) > 2
                 && arg.starts_with('-')
                 && !arg.starts_with("--")
-                && let Some(opt) = cmd.options.iter().find(|o| o.is(&arg[..2]))
+                && let Some((flag, rest)) = split_short(&arg)
+                && let Some(opt) = cmd.options.iter().find(|o| o.is(flag))
             {
                 if opt.value {
-                    self.set_option(depth, opt, Some(arg[2..].to_string()))?;
+                    self.set_option(depth, opt, Some(rest.to_string()))?;
                 } else {
                     self.set_option(depth, opt, None)?;
-                    group = Some(format!("-{}", &arg[2..]));
+                    group = Some(format!("-{rest}"));
                 }
                 continue;
             }
@@ -613,6 +615,12 @@ pub fn walk<'a>(root: &'a Cmd, path: &[usize]) -> (&'a Cmd, Vec<&'a Cmd>) {
         chain.push(cmd);
     }
     (cmd, chain)
+}
+
+/// `-xrest` as (`-x`, `rest`), split after the second char.
+fn split_short(arg: &str) -> Option<(&str, &str)> {
+    let (at, c) = arg.char_indices().nth(1)?;
+    Some(arg.split_at(at + c.len_utf8()))
 }
 
 /// Commander's edit distance (optimal string alignment), capped at 3.
@@ -1038,6 +1046,20 @@ mod tests {
             "error: command-argument value 'foo' is invalid for argument 'key'. Allowed choices are api_url, org."
         );
         assert_eq!(err(&["config", "nope"]), "error: unknown command 'nope'");
+    }
+
+    #[test]
+    fn non_ascii_short_options_do_not_panic() {
+        assert_eq!(err(&["-é"]), "error: unknown option '-é'");
+        assert_eq!(err(&["-😀"]), "error: unknown option '-😀'");
+        assert_eq!(
+            err(&["api", "GET", "/x", "-iä"]),
+            "error: unknown option '-ä'"
+        );
+        let Outcome::Run { opts, .. } = run(&["api", "GET", "/x", "-Fé=1", "-F😀=2"]) else {
+            panic!()
+        };
+        assert_eq!(opts.list("field"), vec!["é=1", "😀=2"]);
     }
 
     #[test]
