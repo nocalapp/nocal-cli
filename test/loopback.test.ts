@@ -124,3 +124,79 @@ describe("loopback callback server", () => {
     await expect(server.waitForCode()).rejects.toMatchObject({ code: "login_timeout", exitCode: ExitCode.Auth });
   });
 });
+
+describe("loopback callback page", () => {
+  async function page(response: Response) {
+    const html = await response.text();
+    return { html, csp: response.headers.get("content-security-policy") ?? "" };
+  }
+
+  function expectSelfContained(html: string, csp: string) {
+    expect(html).not.toMatch(/<script|<link|<img|@import|url\(|https?:\/\/(?!www\.w3\.org)/i);
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toMatch(/style-src 'sha256-[A-Za-z0-9+/=]+'/);
+    expect(csp).not.toContain("unsafe-inline");
+    expect(csp).not.toMatch(/script-src/);
+  }
+
+  it("shows the signed-in page with a strict CSP", async () => {
+    const server = await start();
+    const response = await hit(server, "code=abc123&state=expected-state");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    const { html, csp } = await page(response);
+    expect(html).toContain("You&#39;re signed in");
+    expect(html).toContain("Go back to your terminal. You can close this tab.");
+    expect(html).toContain("prefers-color-scheme:dark");
+    expect(html).not.toContain("abc123");
+    expectSelfContained(html, csp);
+  });
+
+  it("pins the exact inline style block in the CSP", async () => {
+    const { createHash } = await import("node:crypto");
+    const server = await start();
+    const { html, csp } = await page(await hit(server, "code=abc123&state=expected-state"));
+    const style = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? "";
+    const hash = createHash("sha256").update(style).digest("base64");
+    expect(csp).toContain(`style-src 'sha256-${hash}'`);
+    expect(html.match(/<style>/g)).toHaveLength(1);
+    expect(html).not.toMatch(/\sstyle=/);
+  });
+
+  it("shows the already-finished page on a second callback", async () => {
+    const server = await start();
+    await hit(server, "code=first&state=expected-state");
+    const response = await hit(server, "code=second&state=expected-state");
+    expect(response.status).toBe(400);
+    const { html, csp } = await page(response);
+    expect(html).toContain("This sign-in is already finished");
+    expectSelfContained(html, csp);
+  });
+
+  it("shows the failed page and escapes the OAuth error", async () => {
+    const server = await start();
+    const evil = encodeURIComponent(`<script>alert("x")</script>&'`);
+    const response = await hit(server, `error=${evil}&state=expected-state`);
+    expect(response.status).toBe(400);
+    const { html, csp } = await page(response);
+    expect(html).toContain("Sign-in failed");
+    expect(html).toContain("&#60;script&#62;alert(&#34;x&#34;)&#60;/script&#62;&#38;&#39;");
+    expect(html).not.toContain("<script");
+    expectSelfContained(html, csp);
+    await expect(server.waitForCode()).rejects.toBeInstanceOf(OAuthCallbackError);
+  });
+
+  it("uses the same page for a wrong state and an unknown path", async () => {
+    const server = await start();
+    const mismatch = await hit(server, "code=abc&state=attacker");
+    expect(mismatch.status).toBe(400);
+    expect((await page(mismatch)).html).toContain("This sign-in does not match");
+    const notFound = await hit(server, "", "/favicon.ico");
+    expect(notFound.status).toBe(404);
+    const { html, csp } = await page(notFound);
+    expect(html).toContain("Not found");
+    expectSelfContained(html, csp);
+  });
+});

@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { CliError, ExitCode, authError, stripControl } from "../errors.js";
+import { CALLBACK_PAGE_CSP, renderCallbackPage, type CallbackPageView } from "./callback-page.js";
 
 /**
  * How the login callback server picks its port (RFC 8252 section 7.3).
@@ -113,11 +114,11 @@ function handleCallback(
 ): { code: string } | { error: Error } | undefined {
   const url = new URL(req.url ?? "/", `http://${LOOPBACK_HOST}`);
   if (req.method !== "GET" || url.pathname !== CALLBACK_PATH) {
-    respond(res, 404, "Not found.");
+    respond(res, 404, { tone: "error", headline: "Not found", detail: "This address only takes the nocal CLI sign-in." });
     return undefined;
   }
   if (alreadyDone) {
-    respond(res, 400, "This login is already finished. You can close this tab.");
+    respond(res, 400, { tone: "ok", headline: "This sign-in is already finished", detail: BACK_TO_TERMINAL });
     return undefined;
   }
 
@@ -126,39 +127,47 @@ function handleCallback(
     // Not from this login: maybe a stale tab, maybe another page poking the
     // port. Turn it away and keep waiting. Only a valid callback or the
     // timeout ends the login.
-    respond(res, 400, "This response does not match the login in progress. Finish the login in the tab the nocal CLI opened.");
+    respond(res, 400, {
+      tone: "error",
+      headline: "This sign-in does not match",
+      detail: "It is not the sign-in in progress. Finish signing in from the tab the nocal CLI opened.",
+    });
     return undefined;
   }
 
   const oauthError = params.get("error");
   if (oauthError) {
     const description = stripControl(params.get("error_description") ?? undefined);
-    respond(res, 400, `Login failed: ${oauthError}. You can close this tab.`);
+    respond(res, 400, { tone: "error", headline: "Sign-in failed", detail: BACK_TO_TERMINAL, code: oauthError.slice(0, 200) });
     return { error: new OAuthCallbackError(stripControl(oauthError), description) };
   }
 
   const code = params.get("code");
   if (!code) {
-    respond(res, 400, "Login failed: no authorization code. Run nocal login again.");
+    respond(res, 400, {
+      tone: "error",
+      headline: "Sign-in failed",
+      detail: "No authorization code came back. Run nocal login again.",
+    });
     return { error: authError("Login failed: the callback had no authorization code.", "auth_failed") };
   }
 
-  respond(res, 200, "You are logged in to the nocal CLI. You can close this tab.");
+  respond(res, 200, { tone: "ok", headline: "You're signed in", detail: BACK_TO_TERMINAL });
   return { code };
 }
 
-function respond(res: ServerResponse, status: number, message: string): void {
-  const body = `<!doctype html><meta charset="utf-8"><title>nocal CLI</title><p>${escapeHtml(message)}</p>\n`;
+const BACK_TO_TERMINAL = "Go back to your terminal. You can close this tab.";
+
+function respond(res: ServerResponse, status: number, view: CallbackPageView): void {
   res.writeHead(status, {
     "Content-Type": "text/html; charset=utf-8",
+    "Content-Security-Policy": CALLBACK_PAGE_CSP,
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
     Connection: "close",
   });
-  res.end(body);
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  res.end(renderCallbackPage(view));
 }
 
 async function listenOnFirstFreePort(server: Server, ports: number[]): Promise<number> {
