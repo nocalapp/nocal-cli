@@ -115,7 +115,11 @@ pub fn run_case(bin: &[String], case: &Case) -> Value {
     };
     let stdout = out_reader.join().expect("stdout reader");
     let stderr = err_reader.join().expect("stderr reader");
-    let requests = api.requests();
+    let mut requests = api.requests();
+    // A command that sends requests at the same time sends them in any order.
+    if case.0["requests_unordered"] == json!(true) {
+        requests.sort_by_key(|r| serde_json::to_string(r).expect("json"));
+    }
     drop(api);
 
     let mut result = Map::new();

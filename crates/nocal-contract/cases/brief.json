@@ -74,7 +74,7 @@
               }
             ],
             "run_id": "run9",
-            "updated_at": "{{DAY+0}}T07:00:00Z"
+            "updated_at": "{{NOW}}"
           },
           "close": {
             "id": "cl1",
@@ -83,7 +83,7 @@
             "summary": "Done for today.",
             "sections": [],
             "run_id": null,
-            "updated_at": "{{DAY+0}}T18:00:00Z"
+            "updated_at": "{{NOW}}"
           }
         },
         "stderr": null,

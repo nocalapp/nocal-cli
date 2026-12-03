@@ -77,6 +77,8 @@ text (`"config": {"config.json": {"profiles": {"default": {"output": "text"}}}}`
 | `config` | Files to write in the config folder: a string is written as is, anything else as JSON. |
 | `files` | Files to write in the work folder, the same way. |
 | `routes` | The fake API's answers. |
+| `requests_unordered` | `true` when the command sends some requests at the same time: the request log is sorted before the compare. |
+| `check_files` | Paths (relative to the work folder, or `{{CONFIG_DIR}}/...`) whose content goes into `expect.files`, such as a download or `config.json`. |
 | `expect` | What must happen. `RECORD=1` writes it. |
 
 A route matches a request when each of `method`, `path` and `query` that
@@ -97,7 +99,13 @@ route matches gets a 404 `{"detail": "fake API: no route for ..."}`.
 | `exit` | The exit code. |
 | `stdout`, `stderr` | The stream parsed as one JSON value, or `null` when it is empty. Compared as JSON, not bytes. |
 | `stdout_text`, `stderr_text` | Used instead when the stream is not one JSON value (text mode, help). Compared as text. |
-| `requests` | Every request the fake API got, in order: `method`, `path` (as sent, not decoded), `query` (decoded, when there is one) and `body` (parsed JSON, the parts of a multipart form, or text). |
+| `requests` | Every request the fake API got, in order: `method`, `path` (as sent, not decoded), `query` (decoded, when there is one), `headers` (only `X-...` headers, such as `nocal api -H`) and `body` (parsed JSON, the parts of a multipart form, or text). |
+| `files` | With `check_files`: each file's content, as `{"json": ...}` when it is JSON, else as text, or `null` when there is no file. |
+
+An expected string may hold `{{ANY}}`, which matches any text. Use it only
+for text the runtime writes, such as an OS error message
+(`"Could not read --file file missing.md: {{ANY}}"`) or the version. A new
+recording keeps an `expect` that still passes, so the wildcards stay.
 
 ## Placeholders
 
@@ -111,13 +119,29 @@ and `routes`:
 | `{{CONFIG_DIR}}` | The config folder |
 | `{{API}}` | The fake API's base URL |
 | `{{DAY+n}}`, `{{DAY-n}}` | Today plus or minus n days in UTC (`YYYY-MM-DD`), n from 0 to 14 |
+| `{{NOW}}` | Output only: a date and time on yesterday, today or tomorrow, such as a `modified_at` the CLI sets from the clock |
 
 Dates in `routes` should be in 2025 or earlier, or use a `{{DAY...}}`
 placeholder. A literal date near today would turn into a placeholder in
 the output and break the case later.
 
+## The help walk
+
+`tests/help.rs` runs `nocal --help` and the help of every command it lists,
+all the way down. It checks that every generated command in
+`manifest/_surface.json` exists with its arguments and flags, and that
+every command and flag in `help-tree.json` still exists. A binary may add
+commands and flags, never drop one. `RECORD=1` writes `help-tree.json`.
+Only names are compared, not help text.
+
 ## Not covered yet
 
-- The agent companion (`agent serve` and its `/v1/*` routes), pairing and
-  `ask` runs, against a fake engine.
-- `login`, `logout` with a saved login, `setup` and `update`.
+- The agent companion (`agent serve` and its `/v1/*` routes, Origin and
+  Host checks, pairing, NDJSON runs), `agent install` and the other
+  `agent` commands, and `ask` runs against a fake engine.
+- `login`, `logout`, a saved login and its refresh on 401, `setup`,
+  `update` and the update notice.
+- `completion` scripts, and help text itself (the walk checks names only).
+- Prompts at a terminal (the y/N confirm): stdin is never a terminal here.
+- Removed-command stubs: `_surface.json` has no `removed` entry yet. The
+  sweep adds a case for each one when there is.

@@ -848,6 +848,7 @@
           }
         }
       ],
+      "requests_unordered": true,
       "expect": {
         "exit": 0,
         "stdout": {
@@ -981,6 +982,7 @@
           }
         }
       ],
+      "requests_unordered": true,
       "expect": {
         "exit": 0,
         "stdout_text": "> What's on tomorrow?\n  2025-12-02T08:00:00Z  codex, gpt-5.5\n\nTwo meetings.\nOne at 10.\n\n> And Friday?\n  2025-12-02T10:00:00Z  claude_code, sonnet\n\n(failed: harness_missing)\n",
@@ -1026,6 +1028,7 @@
           }
         }
       ],
+      "requests_unordered": true,
       "expect": {
         "exit": 4,
         "stdout": null,
@@ -1076,6 +1079,7 @@
           }
         }
       ],
+      "requests_unordered": true,
       "expect": {
         "exit": 4,
         "stdout": null,
@@ -1104,6 +1108,7 @@
         "get",
         "bad/id"
       ],
+      "requests_unordered": true,
       "expect": {
         "exit": 2,
         "stdout": null,
@@ -1157,6 +1162,7 @@
           }
         }
       ],
+      "requests_unordered": true,
       "expect": {
         "exit": 4,
         "stdout": null,
