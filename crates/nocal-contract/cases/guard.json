@@ -1,0 +1,5319 @@
+{
+  "cases": [
+    {
+      "name": "refuses POST approve-all",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET approve-all",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT approve-all",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH approve-all",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE approve-all",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST item approve",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET item approve",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT item approve",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH item approve",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE item approve",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST no trailing slash",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET no trailing slash",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT no trailing slash",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH no trailing slash",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE no trailing slash",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST item, no trailing slash",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/approve"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET item, no trailing slash",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/approve"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT item, no trailing slash",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/approve"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH item, no trailing slash",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/approve"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE item, no trailing slash",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/approve"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST mixed case",
+      "argv": [
+        "api",
+        "POST",
+        "/Agent/PROPOSALS/A1B2C3D4E5F60718293A4B5C6D7E8F90/Approve-All/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET mixed case",
+      "argv": [
+        "api",
+        "GET",
+        "/Agent/PROPOSALS/A1B2C3D4E5F60718293A4B5C6D7E8F90/Approve-All/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT mixed case",
+      "argv": [
+        "api",
+        "PUT",
+        "/Agent/PROPOSALS/A1B2C3D4E5F60718293A4B5C6D7E8F90/Approve-All/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH mixed case",
+      "argv": [
+        "api",
+        "PATCH",
+        "/Agent/PROPOSALS/A1B2C3D4E5F60718293A4B5C6D7E8F90/Approve-All/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE mixed case",
+      "argv": [
+        "api",
+        "DELETE",
+        "/Agent/PROPOSALS/A1B2C3D4E5F60718293A4B5C6D7E8F90/Approve-All/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST query string",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/?x=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET query string",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/?x=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT query string",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/?x=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH query string",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/?x=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE query string",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/?x=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST fragment",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/#top"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET fragment",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/#top"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT fragment",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/#top"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH fragment",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/#top"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE fragment",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/#top"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST double slashes",
+      "argv": [
+        "api",
+        "POST",
+        "//agent//proposals///a1b2c3d4e5f60718293a4b5c6d7e8f90//approve-all//"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET double slashes",
+      "argv": [
+        "api",
+        "GET",
+        "//agent//proposals///a1b2c3d4e5f60718293a4b5c6d7e8f90//approve-all//"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT double slashes",
+      "argv": [
+        "api",
+        "PUT",
+        "//agent//proposals///a1b2c3d4e5f60718293a4b5c6d7e8f90//approve-all//"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH double slashes",
+      "argv": [
+        "api",
+        "PATCH",
+        "//agent//proposals///a1b2c3d4e5f60718293a4b5c6d7e8f90//approve-all//"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE double slashes",
+      "argv": [
+        "api",
+        "DELETE",
+        "//agent//proposals///a1b2c3d4e5f60718293a4b5c6d7e8f90//approve-all//"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST encoded slashes",
+      "argv": [
+        "api",
+        "POST",
+        "/agent%2Fproposals%2Fa1b2c3d4e5f60718293a4b5c6d7e8f90%2Fapprove-all%2F"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET encoded slashes",
+      "argv": [
+        "api",
+        "GET",
+        "/agent%2Fproposals%2Fa1b2c3d4e5f60718293a4b5c6d7e8f90%2Fapprove-all%2F"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT encoded slashes",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent%2Fproposals%2Fa1b2c3d4e5f60718293a4b5c6d7e8f90%2Fapprove-all%2F"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH encoded slashes",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent%2Fproposals%2Fa1b2c3d4e5f60718293a4b5c6d7e8f90%2Fapprove-all%2F"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE encoded slashes",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent%2Fproposals%2Fa1b2c3d4e5f60718293a4b5c6d7e8f90%2Fapprove-all%2F"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST lowercase encoded slashes",
+      "argv": [
+        "api",
+        "POST",
+        "/agent%2fproposals%2fa1b2c3d4e5f60718293a4b5c6d7e8f90%2fitems%2f0f1e2d3c4b5a69788796a5b4c3d2e1f0%2fapprove"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET lowercase encoded slashes",
+      "argv": [
+        "api",
+        "GET",
+        "/agent%2fproposals%2fa1b2c3d4e5f60718293a4b5c6d7e8f90%2fitems%2f0f1e2d3c4b5a69788796a5b4c3d2e1f0%2fapprove"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT lowercase encoded slashes",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent%2fproposals%2fa1b2c3d4e5f60718293a4b5c6d7e8f90%2fitems%2f0f1e2d3c4b5a69788796a5b4c3d2e1f0%2fapprove"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH lowercase encoded slashes",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent%2fproposals%2fa1b2c3d4e5f60718293a4b5c6d7e8f90%2fitems%2f0f1e2d3c4b5a69788796a5b4c3d2e1f0%2fapprove"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE lowercase encoded slashes",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent%2fproposals%2fa1b2c3d4e5f60718293a4b5c6d7e8f90%2fitems%2f0f1e2d3c4b5a69788796a5b4c3d2e1f0%2fapprove"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST double encoding",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%252Fapprove-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET double encoding",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%252Fapprove-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT double encoding",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%252Fapprove-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH double encoding",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%252Fapprove-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE double encoding",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%252Fapprove-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST four rounds of encoding",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/%25252561pprove-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET four rounds of encoding",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/%25252561pprove-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT four rounds of encoding",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/%25252561pprove-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH four rounds of encoding",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/%25252561pprove-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE four rounds of encoding",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/%25252561pprove-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST encoded letters",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/%61pprove-%61ll/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET encoded letters",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/%61pprove-%61ll/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT encoded letters",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/%61pprove-%61ll/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH encoded letters",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/%61pprove-%61ll/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE encoded letters",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/%61pprove-%61ll/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST dot segment",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/./proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/./approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET dot segment",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/./proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/./approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT dot segment",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/./proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/./approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH dot segment",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/./proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/./approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE dot segment",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/./proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/./approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST dot-dot segment",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/../approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET dot-dot segment",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/../approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT dot-dot segment",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/../approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH dot-dot segment",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/../approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE dot-dot segment",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/../approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST encoded dot-dot",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/%2e%2e/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET encoded dot-dot",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/%2e%2e/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT encoded dot-dot",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/%2e%2e/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH encoded dot-dot",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/%2e%2e/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE encoded dot-dot",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/%2e%2e/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST encoded dot-dot and slash",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x%2F..%2Fapprove/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET encoded dot-dot and slash",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x%2F..%2Fapprove/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT encoded dot-dot and slash",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x%2F..%2Fapprove/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH encoded dot-dot and slash",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x%2F..%2Fapprove/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE encoded dot-dot and slash",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x%2F..%2Fapprove/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST double-encoded dot-dot",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/%252e%252e/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET double-encoded dot-dot",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/%252e%252e/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT double-encoded dot-dot",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/%252e%252e/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH double-encoded dot-dot",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/%252e%252e/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE double-encoded dot-dot",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/%252e%252e/approve/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST dot-dot above the root",
+      "argv": [
+        "api",
+        "POST",
+        "/../../agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET dot-dot above the root",
+      "argv": [
+        "api",
+        "GET",
+        "/../../agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT dot-dot above the root",
+      "argv": [
+        "api",
+        "PUT",
+        "/../../agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH dot-dot above the root",
+      "argv": [
+        "api",
+        "PATCH",
+        "/../../agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE dot-dot above the root",
+      "argv": [
+        "api",
+        "DELETE",
+        "/../../agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST encoded backslash",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%5Capprove-all"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET encoded backslash",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%5Capprove-all"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT encoded backslash",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%5Capprove-all"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH encoded backslash",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%5Capprove-all"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE encoded backslash",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%5Capprove-all"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST absolute URL",
+      "argv": [
+        "api",
+        "POST",
+        "{{API}}/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET absolute URL",
+      "argv": [
+        "api",
+        "GET",
+        "{{API}}/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT absolute URL",
+      "argv": [
+        "api",
+        "PUT",
+        "{{API}}/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH absolute URL",
+      "argv": [
+        "api",
+        "PATCH",
+        "{{API}}/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE absolute URL",
+      "argv": [
+        "api",
+        "DELETE",
+        "{{API}}/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST absolute URL, mixed case and encoded",
+      "argv": [
+        "api",
+        "POST",
+        "{{API}}/AGENT/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%2FApprove-All?y=2"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET absolute URL, mixed case and encoded",
+      "argv": [
+        "api",
+        "GET",
+        "{{API}}/AGENT/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%2FApprove-All?y=2"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT absolute URL, mixed case and encoded",
+      "argv": [
+        "api",
+        "PUT",
+        "{{API}}/AGENT/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%2FApprove-All?y=2"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH absolute URL, mixed case and encoded",
+      "argv": [
+        "api",
+        "PATCH",
+        "{{API}}/AGENT/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%2FApprove-All?y=2"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE absolute URL, mixed case and encoded",
+      "argv": [
+        "api",
+        "DELETE",
+        "{{API}}/AGENT/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90%2FApprove-All?y=2"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST item reject",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET item reject",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT item reject",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH item reject",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE item reject",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST item reject, no trailing slash",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET item reject, no trailing slash",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT item reject, no trailing slash",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH item reject, no trailing slash",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE item reject, no trailing slash",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST item reject, mixed case",
+      "argv": [
+        "api",
+        "POST",
+        "/Agent/Proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/ITEMS/0f1e2d3c4b5a69788796a5b4c3d2e1f0/Reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET item reject, mixed case",
+      "argv": [
+        "api",
+        "GET",
+        "/Agent/Proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/ITEMS/0f1e2d3c4b5a69788796a5b4c3d2e1f0/Reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT item reject, mixed case",
+      "argv": [
+        "api",
+        "PUT",
+        "/Agent/Proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/ITEMS/0f1e2d3c4b5a69788796a5b4c3d2e1f0/Reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH item reject, mixed case",
+      "argv": [
+        "api",
+        "PATCH",
+        "/Agent/Proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/ITEMS/0f1e2d3c4b5a69788796a5b4c3d2e1f0/Reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE item reject, mixed case",
+      "argv": [
+        "api",
+        "DELETE",
+        "/Agent/Proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/ITEMS/0f1e2d3c4b5a69788796a5b4c3d2e1f0/Reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST item reject, encoded slashes",
+      "argv": [
+        "api",
+        "POST",
+        "/agent%2Fproposals%2Fa1b2c3d4e5f60718293a4b5c6d7e8f90%2Fitems%2F0f1e2d3c4b5a69788796a5b4c3d2e1f0%2Freject%2F"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET item reject, encoded slashes",
+      "argv": [
+        "api",
+        "GET",
+        "/agent%2Fproposals%2Fa1b2c3d4e5f60718293a4b5c6d7e8f90%2Fitems%2F0f1e2d3c4b5a69788796a5b4c3d2e1f0%2Freject%2F"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT item reject, encoded slashes",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent%2Fproposals%2Fa1b2c3d4e5f60718293a4b5c6d7e8f90%2Fitems%2F0f1e2d3c4b5a69788796a5b4c3d2e1f0%2Freject%2F"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH item reject, encoded slashes",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent%2Fproposals%2Fa1b2c3d4e5f60718293a4b5c6d7e8f90%2Fitems%2F0f1e2d3c4b5a69788796a5b4c3d2e1f0%2Freject%2F"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE item reject, encoded slashes",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent%2Fproposals%2Fa1b2c3d4e5f60718293a4b5c6d7e8f90%2Fitems%2F0f1e2d3c4b5a69788796a5b4c3d2e1f0%2Freject%2F"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST item reject, encoded letters",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/%72eject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET item reject, encoded letters",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/%72eject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT item reject, encoded letters",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/%72eject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH item reject, encoded letters",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/%72eject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE item reject, encoded letters",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/%72eject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST item reject, double encoding",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0%252Freject"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET item reject, double encoding",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0%252Freject"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT item reject, double encoding",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0%252Freject"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH item reject, double encoding",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0%252Freject"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE item reject, double encoding",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0%252Freject"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST item reject, dot-dot",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/../reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET item reject, dot-dot",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/../reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT item reject, dot-dot",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/../reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH item reject, dot-dot",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/../reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE item reject, dot-dot",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/x/../reject/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST item reject, absolute URL",
+      "argv": [
+        "api",
+        "POST",
+        "{{API}}/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject/?a=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET item reject, absolute URL",
+      "argv": [
+        "api",
+        "GET",
+        "{{API}}/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject/?a=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT item reject, absolute URL",
+      "argv": [
+        "api",
+        "PUT",
+        "{{API}}/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject/?a=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH item reject, absolute URL",
+      "argv": [
+        "api",
+        "PATCH",
+        "{{API}}/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject/?a=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE item reject, absolute URL",
+      "argv": [
+        "api",
+        "DELETE",
+        "{{API}}/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject/?a=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST item undo",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/undo/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET item undo",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/undo/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT item undo",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/undo/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH item undo",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/undo/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE item undo",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/undo/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST item undo, encoded",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/%75ndo"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET item undo, encoded",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/%75ndo"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT item undo, encoded",
+      "argv": [
+        "api",
+        "PUT",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/%75ndo"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH item undo, encoded",
+      "argv": [
+        "api",
+        "PATCH",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/%75ndo"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE item undo, encoded",
+      "argv": [
+        "api",
+        "DELETE",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/%75ndo"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST MCP endpoint",
+      "argv": [
+        "api",
+        "POST",
+        "/mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET MCP endpoint",
+      "argv": [
+        "api",
+        "GET",
+        "/mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT MCP endpoint",
+      "argv": [
+        "api",
+        "PUT",
+        "/mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH MCP endpoint",
+      "argv": [
+        "api",
+        "PATCH",
+        "/mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE MCP endpoint",
+      "argv": [
+        "api",
+        "DELETE",
+        "/mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST MCP endpoint, trailing slash",
+      "argv": [
+        "api",
+        "POST",
+        "/mcp/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET MCP endpoint, trailing slash",
+      "argv": [
+        "api",
+        "GET",
+        "/mcp/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT MCP endpoint, trailing slash",
+      "argv": [
+        "api",
+        "PUT",
+        "/mcp/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH MCP endpoint, trailing slash",
+      "argv": [
+        "api",
+        "PATCH",
+        "/mcp/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE MCP endpoint, trailing slash",
+      "argv": [
+        "api",
+        "DELETE",
+        "/mcp/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST MCP endpoint, mixed case and query",
+      "argv": [
+        "api",
+        "POST",
+        "/MCP/?session=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET MCP endpoint, mixed case and query",
+      "argv": [
+        "api",
+        "GET",
+        "/MCP/?session=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT MCP endpoint, mixed case and query",
+      "argv": [
+        "api",
+        "PUT",
+        "/MCP/?session=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH MCP endpoint, mixed case and query",
+      "argv": [
+        "api",
+        "PATCH",
+        "/MCP/?session=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE MCP endpoint, mixed case and query",
+      "argv": [
+        "api",
+        "DELETE",
+        "/MCP/?session=1"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST MCP endpoint, encoded",
+      "argv": [
+        "api",
+        "POST",
+        "/%6dcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET MCP endpoint, encoded",
+      "argv": [
+        "api",
+        "GET",
+        "/%6dcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT MCP endpoint, encoded",
+      "argv": [
+        "api",
+        "PUT",
+        "/%6dcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH MCP endpoint, encoded",
+      "argv": [
+        "api",
+        "PATCH",
+        "/%6dcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE MCP endpoint, encoded",
+      "argv": [
+        "api",
+        "DELETE",
+        "/%6dcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST MCP endpoint, double-encoded",
+      "argv": [
+        "api",
+        "POST",
+        "/%256Dcp/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET MCP endpoint, double-encoded",
+      "argv": [
+        "api",
+        "GET",
+        "/%256Dcp/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT MCP endpoint, double-encoded",
+      "argv": [
+        "api",
+        "PUT",
+        "/%256Dcp/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH MCP endpoint, double-encoded",
+      "argv": [
+        "api",
+        "PATCH",
+        "/%256Dcp/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE MCP endpoint, double-encoded",
+      "argv": [
+        "api",
+        "DELETE",
+        "/%256Dcp/"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST MCP endpoint, dot-dot",
+      "argv": [
+        "api",
+        "POST",
+        "/notes/../mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET MCP endpoint, dot-dot",
+      "argv": [
+        "api",
+        "GET",
+        "/notes/../mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT MCP endpoint, dot-dot",
+      "argv": [
+        "api",
+        "PUT",
+        "/notes/../mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH MCP endpoint, dot-dot",
+      "argv": [
+        "api",
+        "PATCH",
+        "/notes/../mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE MCP endpoint, dot-dot",
+      "argv": [
+        "api",
+        "DELETE",
+        "/notes/../mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST MCP endpoint, extra slashes",
+      "argv": [
+        "api",
+        "POST",
+        "//mcp//"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET MCP endpoint, extra slashes",
+      "argv": [
+        "api",
+        "GET",
+        "//mcp//"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT MCP endpoint, extra slashes",
+      "argv": [
+        "api",
+        "PUT",
+        "//mcp//"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH MCP endpoint, extra slashes",
+      "argv": [
+        "api",
+        "PATCH",
+        "//mcp//"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE MCP endpoint, extra slashes",
+      "argv": [
+        "api",
+        "DELETE",
+        "//mcp//"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses POST MCP endpoint, absolute URL",
+      "argv": [
+        "api",
+        "POST",
+        "{{API}}/mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses GET MCP endpoint, absolute URL",
+      "argv": [
+        "api",
+        "GET",
+        "{{API}}/mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PUT MCP endpoint, absolute URL",
+      "argv": [
+        "api",
+        "PUT",
+        "{{API}}/mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses PATCH MCP endpoint, absolute URL",
+      "argv": [
+        "api",
+        "PATCH",
+        "{{API}}/mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses DELETE MCP endpoint, absolute URL",
+      "argv": [
+        "api",
+        "DELETE",
+        "{{API}}/mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "allows GET proposal list",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/"
+      ],
+      "routes": [
+        {
+          "json": {
+            "ok": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "allows GET proposal list, no trailing slash",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals"
+      ],
+      "routes": [
+        {
+          "json": {
+            "ok": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals"
+          }
+        ]
+      }
+    },
+    {
+      "name": "allows GET one proposal",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/"
+      ],
+      "routes": [
+        {
+          "json": {
+            "ok": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "allows GET a longer path after reject",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject/extra/"
+      ],
+      "routes": [
+        {
+          "json": {
+            "ok": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject/extra/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "allows GET another reject path",
+      "argv": [
+        "api",
+        "GET",
+        "/notes/reject/"
+      ],
+      "routes": [
+        {
+          "json": {
+            "ok": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/reject/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "allows GET approve-all in the query only",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/?status=approve-all"
+      ],
+      "routes": [
+        {
+          "json": {
+            "ok": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/",
+            "query": {
+              "status": "approve-all"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "allows GET a longer path after approve-all",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/extra/"
+      ],
+      "routes": [
+        {
+          "json": {
+            "ok": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/extra/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "allows GET approve-all with no proposal id",
+      "argv": [
+        "api",
+        "GET",
+        "/agent/proposals/approve-all/"
+      ],
+      "routes": [
+        {
+          "json": {
+            "ok": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/approve-all/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "allows GET another approve path",
+      "argv": [
+        "api",
+        "GET",
+        "/notes/approve/"
+      ],
+      "routes": [
+        {
+          "json": {
+            "ok": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/approve/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "allows GET the MCP setup page",
+      "argv": [
+        "api",
+        "GET",
+        "/me/mcp-connections/setup/"
+      ],
+      "routes": [
+        {
+          "json": {
+            "ok": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/mcp-connections/setup/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "allows GET a longer path after mcp",
+      "argv": [
+        "api",
+        "GET",
+        "/mcp/extra"
+      ],
+      "routes": [
+        {
+          "json": {
+            "ok": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/mcp/extra"
+          }
+        ]
+      }
+    },
+    {
+      "name": "allows GET me",
+      "argv": [
+        "api",
+        "GET",
+        "/me/"
+      ],
+      "routes": [
+        {
+          "json": {
+            "ok": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "refuses before reading --input from stdin",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all/",
+        "--input",
+        "-"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "stdin": "{\"x\":1}",
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses with -F fields",
+      "argv": [
+        "api",
+        "POST",
+        "/agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/approve/",
+        "-F",
+        "note=x"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refuses mcp with --input",
+      "argv": [
+        "api",
+        "POST",
+        "/mcp",
+        "--input",
+        "-"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "stdin": "{\"jsonrpc\":\"2.0\"}",
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "generated command path argument with dot-dot to mcp",
+      "argv": [
+        "folders",
+        "get",
+        "../../mcp"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "generated command path argument with dot-dot to approve",
+      "argv": [
+        "folders",
+        "get",
+        "../../agent/proposals/a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "approve_requires_nocal",
+            "message": "The nocal CLI cannot approve or reject agent proposals. Approve or reject proposals in nocal. Give the user the review link."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "curated proposals get with an approve path in the id",
+      "argv": [
+        "proposals",
+        "get",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"a1b2c3d4e5f60718293a4b5c6d7e8f90/approve-all\" is not a proposal id. Use an id from `nocal proposals list`."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "curated proposals get with dot-dot to reject",
+      "argv": [
+        "proposals",
+        "get",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"a1b2c3d4e5f60718293a4b5c6d7e8f90/items/0f1e2d3c4b5a69788796a5b4c3d2e1f0/reject\" is not a proposal id. Use an id from `nocal proposals list`."
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}

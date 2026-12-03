@@ -1,0 +1,1190 @@
+{
+  "cases": [
+    {
+      "name": "list success",
+      "argv": [
+        "conversations",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "limit": "50"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "kind": "ask",
+                "status": "completed",
+                "title": "And Friday?",
+                "started_at": "2025-12-02T10:00:00Z",
+                "executor": "claude_code",
+                "model": "sonnet",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              {
+                "id": "dddddddddddddddddddddddddddddddd",
+                "kind": "brief",
+                "status": "completed",
+                "title": "",
+                "started_at": "2025-12-02T09:30:00Z",
+                "executor": "cloud",
+                "model": "",
+                "conversation_id": "dddddddddddddddddddddddddddddddd",
+                "previous_run_id": null
+              },
+              {
+                "id": "cccccccccccccccccccccccccccccccc",
+                "kind": "ask",
+                "status": "completed",
+                "title": "Who is Sam?",
+                "started_at": "2025-12-02T09:00:00Z",
+                "executor": "cloud",
+                "model": "",
+                "conversation_id": "cccccccccccccccccccccccccccccccc",
+                "previous_run_id": null
+              },
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kind": "ask",
+                "status": "completed",
+                "title": "What's on tomorrow?",
+                "started_at": "2025-12-02T08:00:00Z",
+                "executor": "codex",
+                "model": "gpt-5.5",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": null
+              }
+            ],
+            "has_more": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "title": "What's on tomorrow?",
+              "executor": "claude_code",
+              "model": "sonnet",
+              "last_run_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "last_started_at": "2025-12-02T10:00:00Z"
+            },
+            {
+              "conversation_id": "cccccccccccccccccccccccccccccccc",
+              "title": "Who is Sam?",
+              "executor": "cloud",
+              "model": null,
+              "last_run_id": "cccccccccccccccccccccccccccccccc",
+              "last_started_at": "2025-12-02T09:00:00Z"
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text",
+      "argv": [
+        "conversations",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "limit": "50"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "kind": "ask",
+                "status": "completed",
+                "title": "And Friday?",
+                "started_at": "2025-12-02T10:00:00Z",
+                "executor": "claude_code",
+                "model": "sonnet",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              {
+                "id": "dddddddddddddddddddddddddddddddd",
+                "kind": "brief",
+                "status": "completed",
+                "title": "",
+                "started_at": "2025-12-02T09:30:00Z",
+                "executor": "cloud",
+                "model": "",
+                "conversation_id": "dddddddddddddddddddddddddddddddd",
+                "previous_run_id": null
+              },
+              {
+                "id": "cccccccccccccccccccccccccccccccc",
+                "kind": "ask",
+                "status": "completed",
+                "title": "Who is Sam?",
+                "started_at": "2025-12-02T09:00:00Z",
+                "executor": "cloud",
+                "model": "",
+                "conversation_id": "cccccccccccccccccccccccccccccccc",
+                "previous_run_id": null
+              },
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kind": "ask",
+                "status": "completed",
+                "title": "What's on tomorrow?",
+                "started_at": "2025-12-02T08:00:00Z",
+                "executor": "codex",
+                "model": "gpt-5.5",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": null
+              }
+            ],
+            "has_more": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  2025-12-02T10:00:00Z  claude_code  What's on tomorrow?\ncccccccccccccccccccccccccccccccc  2025-12-02T09:00:00Z  cloud  Who is Sam?\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list empty text",
+      "argv": [
+        "conversations",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "limit": "50"
+          },
+          "json": {
+            "runs": [],
+            "has_more": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "No conversations yet. Start one with `nocal ask \"<question>\"`.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list older api",
+      "argv": [
+        "conversations",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "limit": "50"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "kind": "ask",
+                "status": "completed",
+                "title": "two",
+                "started_at": "2025-12-02T10:00:00Z"
+              },
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kind": "ask",
+                "status": "completed",
+                "title": "one",
+                "started_at": "2025-12-02T08:00:00Z"
+              }
+            ],
+            "has_more": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "conversation_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "title": "two",
+              "executor": null,
+              "model": null,
+              "last_run_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "last_started_at": "2025-12-02T10:00:00Z"
+            },
+            {
+              "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "title": "one",
+              "executor": null,
+              "model": null,
+              "last_run_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "last_started_at": "2025-12-02T08:00:00Z"
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list --limit 1 next page",
+      "argv": [
+        "conversations",
+        "list",
+        "--limit",
+        "1"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "limit": "50"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "kind": "ask",
+                "status": "completed",
+                "title": "And Friday?",
+                "started_at": "2025-12-02T10:00:00Z",
+                "executor": "claude_code",
+                "model": "sonnet",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              {
+                "id": "dddddddddddddddddddddddddddddddd",
+                "kind": "brief",
+                "status": "completed",
+                "title": "",
+                "started_at": "2025-12-02T09:30:00Z",
+                "executor": "cloud",
+                "model": "",
+                "conversation_id": "dddddddddddddddddddddddddddddddd",
+                "previous_run_id": null
+              },
+              {
+                "id": "cccccccccccccccccccccccccccccccc",
+                "kind": "ask",
+                "status": "completed",
+                "title": "Who is Sam?",
+                "started_at": "2025-12-02T09:00:00Z",
+                "executor": "cloud",
+                "model": "",
+                "conversation_id": "cccccccccccccccccccccccccccccccc",
+                "previous_run_id": null
+              },
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kind": "ask",
+                "status": "completed",
+                "title": "What's on tomorrow?",
+                "started_at": "2025-12-02T08:00:00Z",
+                "executor": "codex",
+                "model": "gpt-5.5",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": null
+              }
+            ],
+            "has_more": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "title": "What's on tomorrow?",
+              "executor": "claude_code",
+              "model": "sonnet",
+              "last_run_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "last_started_at": "2025-12-02T10:00:00Z"
+            }
+          ],
+          "next": "eyJ2IjoxLCJiZWZvcmUiOiJkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZCIsImxpbWl0IjoxfQ"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list --cursor page 2",
+      "argv": [
+        "conversations",
+        "list",
+        "--cursor",
+        "eyJ2IjoxLCJiZWZvcmUiOiJkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZCIsImxpbWl0IjoxfQ"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "limit": "50",
+            "before": "dddddddddddddddddddddddddddddddd"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "cccccccccccccccccccccccccccccccc",
+                "kind": "ask",
+                "status": "completed",
+                "title": "Who is Sam?",
+                "started_at": "2025-12-02T09:00:00Z",
+                "executor": "cloud",
+                "model": "",
+                "conversation_id": "cccccccccccccccccccccccccccccccc",
+                "previous_run_id": null
+              },
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kind": "ask",
+                "status": "completed",
+                "title": "What's on tomorrow?",
+                "started_at": "2025-12-02T08:00:00Z",
+                "executor": "codex",
+                "model": "gpt-5.5",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": null
+              }
+            ],
+            "has_more": false
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "conversation_id": "cccccccccccccccccccccccccccccccc",
+            "limit": "1"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "cccccccccccccccccccccccccccccccc",
+                "kind": "ask",
+                "status": "completed",
+                "title": "Who is Sam?",
+                "started_at": "2025-12-02T09:00:00Z",
+                "executor": "cloud",
+                "model": "",
+                "conversation_id": "cccccccccccccccccccccccccccccccc",
+                "previous_run_id": null
+              }
+            ],
+            "has_more": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "conversation_id": "cccccccccccccccccccccccccccccccc",
+              "title": "Who is Sam?",
+              "executor": "cloud",
+              "model": null,
+              "last_run_id": "cccccccccccccccccccccccccccccccc",
+              "last_started_at": "2025-12-02T09:00:00Z"
+            }
+          ],
+          "next": "eyJ2IjoxLCJiZWZvcmUiOiJjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjYyIsImxpbWl0IjoxfQ"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "limit": "50",
+              "before": "dddddddddddddddddddddddddddddddd"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "conversation_id": "cccccccccccccccccccccccccccccccc",
+              "limit": "1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list --cursor page 3 skips shown conversation",
+      "argv": [
+        "conversations",
+        "list",
+        "--cursor",
+        "eyJ2IjoxLCJiZWZvcmUiOiJjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjYyIsImxpbWl0IjoxfQ"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "limit": "50",
+            "before": "cccccccccccccccccccccccccccccccc"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kind": "ask",
+                "status": "completed",
+                "title": "What's on tomorrow?",
+                "started_at": "2025-12-02T08:00:00Z",
+                "executor": "codex",
+                "model": "gpt-5.5",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": null
+              }
+            ],
+            "has_more": false
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "limit": "1"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "kind": "ask",
+                "status": "completed",
+                "title": "And Friday?",
+                "started_at": "2025-12-02T10:00:00Z",
+                "executor": "codex",
+                "model": "gpt-5.5",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ],
+            "has_more": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "limit": "50",
+              "before": "cccccccccccccccccccccccccccccccc"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "limit": "1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list follows has_more",
+      "argv": [
+        "conversations",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "limit": "50"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "kind": "ask",
+                "status": "completed",
+                "title": "And Friday?",
+                "started_at": "2025-12-02T10:00:00Z",
+                "executor": "claude_code",
+                "model": "sonnet",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              {
+                "id": "dddddddddddddddddddddddddddddddd",
+                "kind": "brief",
+                "status": "completed",
+                "title": "",
+                "started_at": "2025-12-02T09:30:00Z",
+                "executor": "cloud",
+                "model": "",
+                "conversation_id": "dddddddddddddddddddddddddddddddd",
+                "previous_run_id": null
+              }
+            ],
+            "has_more": true
+          },
+          "once": true
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "limit": "50",
+            "before": "dddddddddddddddddddddddddddddddd"
+          },
+          "json": {
+            "runs": [],
+            "has_more": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "title": "And Friday?",
+              "executor": "claude_code",
+              "model": "sonnet",
+              "last_run_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "last_started_at": "2025-12-02T10:00:00Z"
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "limit": "50"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "limit": "50",
+              "before": "dddddddddddddddddddddddddddddddd"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list bad limit",
+      "argv": [
+        "conversations",
+        "list",
+        "--limit",
+        "51"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--limit must be a whole number from 1 to 50."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list bad cursor",
+      "argv": [
+        "conversations",
+        "list",
+        "--cursor",
+        "not-a-cursor"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--cursor must be the `next` value from an earlier page of the same list."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list cursor limit mismatch",
+      "argv": [
+        "conversations",
+        "list",
+        "--cursor",
+        "eyJ2IjoxLCJiZWZvcmUiOiJkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZCIsImxpbWl0IjoxfQ",
+        "--limit",
+        "2"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--limit must match the page size of the list the cursor came from. Leave out --limit to keep it."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list insufficient_scope",
+      "argv": [
+        "conversations",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "status": 403,
+          "json": {
+            "detail": "Missing required scope: agent:read"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "insufficient_scope",
+            "message": "HTTP 403: Missing required scope: agent:read. Use a NOCAL_TOKEN with that scope, or unset NOCAL_TOKEN and run `nocal login`.",
+            "status": 403,
+            "details": {
+              "detail": "Missing required scope: agent:read"
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get success",
+      "argv": [
+        "conversations",
+        "get",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "limit": "50"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "kind": "ask",
+                "status": "completed",
+                "title": "And Friday?",
+                "started_at": "2025-12-02T10:00:00Z",
+                "executor": "claude_code",
+                "model": "sonnet",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kind": "ask",
+                "status": "completed",
+                "title": "What's on tomorrow?",
+                "started_at": "2025-12-02T08:00:00Z",
+                "executor": "codex",
+                "model": "gpt-5.5",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": null
+              }
+            ],
+            "has_more": false
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+          "json": {
+            "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "kind": "ask",
+            "status": "completed",
+            "output_text": "Two meetings.",
+            "error_code": "",
+            "executor": "codex",
+            "model": "gpt-5.5",
+            "started_at": "2025-12-02T08:00:00Z",
+            "finished_at": "2025-12-02T08:01:00Z"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/",
+          "json": {
+            "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "kind": "ask",
+            "status": "failed",
+            "output_text": "",
+            "error_code": "harness_missing",
+            "executor": "claude_code",
+            "model": "sonnet",
+            "started_at": "2025-12-02T08:00:00Z",
+            "finished_at": "2025-12-02T10:00:05Z"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "turns": [
+            {
+              "run_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "question": "What's on tomorrow?",
+              "answer": "Two meetings.",
+              "status": "completed",
+              "error_code": null,
+              "executor": "codex",
+              "model": "gpt-5.5",
+              "started_at": "2025-12-02T08:00:00Z",
+              "finished_at": "2025-12-02T08:01:00Z"
+            },
+            {
+              "run_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "question": "And Friday?",
+              "answer": "",
+              "status": "failed",
+              "error_code": "harness_missing",
+              "executor": "claude_code",
+              "model": "sonnet",
+              "started_at": "2025-12-02T10:00:00Z",
+              "finished_at": "2025-12-02T10:00:05Z"
+            }
+          ]
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "limit": "50"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get text",
+      "argv": [
+        "conversations",
+        "get",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "limit": "50"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "kind": "ask",
+                "status": "completed",
+                "title": "And Friday?",
+                "started_at": "2025-12-02T10:00:00Z",
+                "executor": "claude_code",
+                "model": "sonnet",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kind": "ask",
+                "status": "completed",
+                "title": "What's on tomorrow?",
+                "started_at": "2025-12-02T08:00:00Z",
+                "executor": "codex",
+                "model": "gpt-5.5",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": null
+              }
+            ],
+            "has_more": false
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+          "json": {
+            "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "kind": "ask",
+            "status": "completed",
+            "output_text": "Two meetings.\nOne at 10.",
+            "error_code": "",
+            "executor": "codex",
+            "model": "gpt-5.5",
+            "started_at": "2025-12-02T08:00:00Z",
+            "finished_at": "2025-12-02T08:01:00Z"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/",
+          "json": {
+            "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "kind": "ask",
+            "status": "failed",
+            "output_text": "",
+            "error_code": "harness_missing",
+            "executor": "claude_code",
+            "model": "sonnet",
+            "started_at": "2025-12-02T08:00:00Z",
+            "finished_at": "2025-12-02T08:01:00Z"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "> What's on tomorrow?\n  2025-12-02T08:00:00Z  codex, gpt-5.5\n\nTwo meetings.\nOne at 10.\n\n> And Friday?\n  2025-12-02T10:00:00Z  claude_code, sonnet\n\n(failed: harness_missing)\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "limit": "50"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get conversation_not_found",
+      "argv": [
+        "conversations",
+        "get",
+        "cccccccccccccccccccccccccccccccc"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "conversation_id": "cccccccccccccccccccccccccccccccc",
+            "limit": "50"
+          },
+          "json": {
+            "runs": [],
+            "has_more": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "conversation_not_found",
+            "message": "No conversation has id cccccccccccccccccccccccccccccccc. List them with `nocal conversations list`."
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "conversation_id": "cccccccccccccccccccccccccccccccc",
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get older api",
+      "argv": [
+        "conversations",
+        "get",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "limit": "50"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kind": "ask",
+                "status": "completed",
+                "title": "one",
+                "started_at": "2025-12-02T08:00:00Z"
+              }
+            ],
+            "has_more": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "This nocal API can't list a conversation yet: it needs a newer nocal API. Read one run with `nocal runs get`."
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get bad id",
+      "argv": [
+        "conversations",
+        "get",
+        "bad/id"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "conversation_id must be an id that nocal printed: bad/id"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "get run 404 api_error",
+      "argv": [
+        "conversations",
+        "get",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "limit": "50"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kind": "ask",
+                "status": "completed",
+                "title": "What's on tomorrow?",
+                "started_at": "2025-12-02T08:00:00Z",
+                "executor": "codex",
+                "model": "gpt-5.5",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "previous_run_id": null
+              }
+            ],
+            "has_more": false
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+          "status": 404,
+          "json": {
+            "detail": "Not found."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: Not found.",
+            "status": 404,
+            "details": {
+              "detail": "Not found."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "limit": "50"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"
+          }
+        ]
+      }
+    }
+  ]
+}

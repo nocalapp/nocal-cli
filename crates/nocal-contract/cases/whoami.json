@@ -1,0 +1,139 @@
+{
+  "cases": [
+    {
+      "name": "success",
+      "argv": [
+        "whoami"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": null,
+            "extra": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "user": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": null
+          },
+          "api_url": "{{API}}"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "text mode",
+      "argv": [
+        "whoami"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Logged in to {{API}} as Ada <ada@example.com>\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "401 is auth_failed",
+      "argv": [
+        "whoami"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "status": 401,
+          "json": {
+            "detail": "Invalid token."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 3,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "auth_required",
+            "message": "The API rejected NOCAL_TOKEN. It may have expired. Set a new token, or unset it to use your saved login. (Invalid token.)",
+            "status": 401,
+            "details": {
+              "detail": "Invalid token."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no login",
+      "argv": [
+        "whoami"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "expect": {
+        "exit": 3,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "auth_required",
+            "message": "Not logged in to {{API}}. Run `nocal login`, or set NOCAL_TOKEN."
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}

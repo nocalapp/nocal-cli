@@ -1,0 +1,305 @@
+{
+  "cases": [
+    {
+      "name": "today success",
+      "argv": [
+        "brief",
+        "today"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/briefs/today/",
+          "json": {
+            "date": "{{DAY+0}}",
+            "brief": {
+              "id": "br1",
+              "date": "{{DAY+0}}",
+              "kind": "brief",
+              "summary": "A busy day.\nThree meetings.",
+              "sections": [
+                {
+                  "heading": "Today",
+                  "items": [
+                    "Standup at 9",
+                    "1:1 with Amy",
+                    7
+                  ]
+                },
+                {
+                  "items": [
+                    "No heading item"
+                  ]
+                },
+                "junk"
+              ],
+              "run_id": "run9",
+              "updated_at": "{{DAY+0}}T07:00:00Z",
+              "extra": true
+            },
+            "close": {
+              "id": "cl1",
+              "date": "{{DAY+0}}",
+              "kind": "close",
+              "summary": "Done for today.",
+              "sections": null,
+              "run_id": null,
+              "updated_at": "{{DAY+0}}T18:00:00Z"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "date": "{{DAY+0}}",
+          "brief": {
+            "id": "br1",
+            "date": "{{DAY+0}}",
+            "kind": "brief",
+            "summary": "A busy day.\nThree meetings.",
+            "sections": [
+              {
+                "heading": "Today",
+                "items": [
+                  "Standup at 9",
+                  "1:1 with Amy"
+                ]
+              },
+              {
+                "heading": "",
+                "items": [
+                  "No heading item"
+                ]
+              }
+            ],
+            "run_id": "run9",
+            "updated_at": "{{DAY+0}}T07:00:00Z"
+          },
+          "close": {
+            "id": "cl1",
+            "date": "{{DAY+0}}",
+            "kind": "close",
+            "summary": "Done for today.",
+            "sections": [],
+            "run_id": null,
+            "updated_at": "{{DAY+0}}T18:00:00Z"
+          }
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/briefs/today/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "today none yet",
+      "argv": [
+        "brief",
+        "today"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/briefs/today/",
+          "json": {
+            "date": "{{DAY+0}}",
+            "brief": null,
+            "close": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "date": "{{DAY+0}}",
+          "brief": null,
+          "close": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/briefs/today/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "today text",
+      "argv": [
+        "brief",
+        "today"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/briefs/today/",
+          "json": {
+            "date": "{{DAY+0}}",
+            "brief": {
+              "id": "br1",
+              "date": "{{DAY+0}}",
+              "kind": "brief",
+              "summary": "A busy day.\nThree meetings.",
+              "sections": [
+                {
+                  "heading": "Today",
+                  "items": [
+                    "Standup at 9",
+                    "1:1 with Amy",
+                    7
+                  ]
+                },
+                {
+                  "items": [
+                    "No heading item"
+                  ]
+                },
+                "junk"
+              ],
+              "run_id": "run9",
+              "updated_at": "{{DAY+0}}T07:00:00Z",
+              "extra": true
+            },
+            "close": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Today: {{DAY+0}}\n\nBrief:\n  A busy day.\n  Three meetings.\n\n  Today\n    - Standup at 9\n    - 1:1 with Amy\n\n  (no heading)\n    - No heading item\n\nClose: none yet.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/briefs/today/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "today insufficient_scope",
+      "argv": [
+        "brief",
+        "today"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/briefs/today/",
+          "status": 403,
+          "json": {
+            "detail": "Missing required scope: agent:read"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "insufficient_scope",
+            "message": "HTTP 403: Missing required scope: agent:read. Use a NOCAL_TOKEN with that scope, or unset NOCAL_TOKEN and run `nocal login`.",
+            "status": 403,
+            "details": {
+              "detail": "Missing required scope: agent:read"
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/briefs/today/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "today rate_limited",
+      "argv": [
+        "brief",
+        "today"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/briefs/today/",
+          "status": 429,
+          "json": {
+            "detail": "Request was throttled."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "rate_limited",
+            "message": "HTTP 429: Request was throttled.",
+            "status": 429,
+            "details": {
+              "detail": "Request was throttled."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/briefs/today/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "today 500 api_error",
+      "argv": [
+        "brief",
+        "today"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/briefs/today/",
+          "status": 500,
+          "json": {
+            "detail": "Internal server error."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 500: Internal server error.",
+            "status": 500,
+            "details": {
+              "detail": "Internal server error."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/briefs/today/"
+          }
+        ]
+      }
+    }
+  ]
+}

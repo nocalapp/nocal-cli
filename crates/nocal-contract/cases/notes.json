@@ -1,0 +1,3125 @@
+{
+  "cases": [
+    {
+      "name": "list success",
+      "argv": [
+        "notes",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/",
+          "json": {
+            "count": 2,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "user": 42,
+                "type": "ADHOC",
+                "title": "Plan",
+                "content_length": 4,
+                "content_raw_length": 4,
+                "creation_date": "2025-03-01T09:00:00.000001Z",
+                "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                "associated_event": null,
+                "associated_date": null,
+                "associated_week": null,
+                "is_pinned": false,
+                "ordinal": null,
+                "folder_id": "f1",
+                "sort_key": "a",
+                "source": "web",
+                "source_client": null,
+                "folder_breadcrumbs": [],
+                "ai_sources": [],
+                "pin_sort_key": null
+              },
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "user": 42,
+                "type": "DAILY",
+                "title": "Standup",
+                "content_length": 4,
+                "content_raw_length": 4,
+                "creation_date": "2025-03-01T09:00:00.000001Z",
+                "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                "associated_event": null,
+                "associated_date": "2025-03-10",
+                "associated_week": null,
+                "is_pinned": false,
+                "ordinal": null,
+                "folder_id": null,
+                "sort_key": "a",
+                "source": "web",
+                "source_client": null,
+                "folder_breadcrumbs": [],
+                "ai_sources": [],
+                "pin_sort_key": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "title": "Plan",
+              "type": "ADHOC",
+              "folder_id": "f1",
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": null,
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": false
+            },
+            {
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "title": "Standup",
+              "type": "DAILY",
+              "folder_id": null,
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": "2025-03-10",
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": false
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list limit with next page",
+      "argv": [
+        "notes",
+        "list",
+        "--limit",
+        "2"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/",
+          "json": {
+            "count": 2,
+            "next": "http://api.example/notes/?page=2&per_page=2",
+            "previous": null,
+            "results": [
+              {
+                "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "user": 42,
+                "type": "ADHOC",
+                "title": "Plan",
+                "content_length": 4,
+                "content_raw_length": 4,
+                "creation_date": "2025-03-01T09:00:00.000001Z",
+                "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                "associated_event": null,
+                "associated_date": null,
+                "associated_week": null,
+                "is_pinned": false,
+                "ordinal": null,
+                "folder_id": "f1",
+                "sort_key": "a",
+                "source": "web",
+                "source_client": null,
+                "folder_breadcrumbs": [],
+                "ai_sources": [],
+                "pin_sort_key": null
+              },
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "user": 42,
+                "type": "DAILY",
+                "title": "Standup",
+                "content_length": 4,
+                "content_raw_length": 4,
+                "creation_date": "2025-03-01T09:00:00.000001Z",
+                "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                "associated_event": null,
+                "associated_date": "2025-03-10",
+                "associated_week": null,
+                "is_pinned": false,
+                "ordinal": null,
+                "folder_id": null,
+                "sort_key": "a",
+                "source": "web",
+                "source_client": null,
+                "folder_breadcrumbs": [],
+                "ai_sources": [],
+                "pin_sort_key": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "title": "Plan",
+              "type": "ADHOC",
+              "folder_id": "f1",
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": null,
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": false
+            },
+            {
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "title": "Standup",
+              "type": "DAILY",
+              "folder_id": null,
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": "2025-03-10",
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": false
+            }
+          ],
+          "next": "eyJ2IjoxLCJwYWdlIjoyLCJwZXJfcGFnZSI6Mn0"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/",
+            "query": {
+              "per_page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list cursor second page",
+      "argv": [
+        "notes",
+        "list",
+        "--cursor",
+        "eyJ2IjoxLCJwYWdlIjoyLCJwZXJfcGFnZSI6Mn0"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/",
+          "query": {
+            "page": "2",
+            "per_page": "2"
+          },
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "cccccccccccccccccccccccccccccccc",
+                "user": 42,
+                "type": "ADHOC",
+                "title": "",
+                "content_length": 4,
+                "content_raw_length": 4,
+                "creation_date": "2025-03-01T09:00:00.000001Z",
+                "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                "associated_event": null,
+                "associated_date": null,
+                "associated_week": null,
+                "is_pinned": false,
+                "ordinal": null,
+                "folder_id": null,
+                "sort_key": "a",
+                "source": "web",
+                "source_client": null,
+                "folder_breadcrumbs": [],
+                "ai_sources": [],
+                "pin_sort_key": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "cccccccccccccccccccccccccccccccc",
+              "title": "",
+              "type": "ADHOC",
+              "folder_id": null,
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": null,
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": false
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/",
+            "query": {
+              "per_page": "2",
+              "page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list limit zero is usage",
+      "argv": [
+        "notes",
+        "list",
+        "--limit",
+        "0"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--limit must be a whole number from 1 to 100."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list bad cursor is usage",
+      "argv": [
+        "notes",
+        "list",
+        "--cursor",
+        "not-a-cursor"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--cursor must be the `next` value from an earlier page of the same list."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list limit not matching cursor is usage",
+      "argv": [
+        "notes",
+        "list",
+        "--cursor",
+        "eyJ2IjoxLCJwYWdlIjoyLCJwZXJfcGFnZSI6Mn0",
+        "--limit",
+        "5"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--limit must match the page size of the list the cursor came from. Leave out --limit to keep it."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list unfiled",
+      "argv": [
+        "notes",
+        "list",
+        "--unfiled"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/",
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "user": 42,
+                "type": "DAILY",
+                "title": "Standup",
+                "content_length": 4,
+                "content_raw_length": 4,
+                "creation_date": "2025-03-01T09:00:00.000001Z",
+                "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                "associated_event": null,
+                "associated_date": "2025-03-10",
+                "associated_week": null,
+                "is_pinned": false,
+                "ordinal": null,
+                "folder_id": null,
+                "sort_key": "a",
+                "source": "web",
+                "source_client": null,
+                "folder_breadcrumbs": [],
+                "ai_sources": [],
+                "pin_sort_key": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "title": "Standup",
+              "type": "DAILY",
+              "folder_id": null,
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": "2025-03-10",
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": false
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/",
+            "query": {
+              "folder_id": ""
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list folder and include trash",
+      "argv": [
+        "notes",
+        "list",
+        "--folder",
+        "f1",
+        "--include-trash"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/",
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "user": 42,
+                "type": "ADHOC",
+                "title": "Plan",
+                "content_length": 4,
+                "content_raw_length": 4,
+                "creation_date": "2025-03-01T09:00:00.000001Z",
+                "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                "associated_event": null,
+                "associated_date": null,
+                "associated_week": null,
+                "is_pinned": false,
+                "ordinal": null,
+                "folder_id": "f1",
+                "sort_key": "a",
+                "source": "web",
+                "source_client": null,
+                "folder_breadcrumbs": [],
+                "ai_sources": [],
+                "pin_sort_key": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "title": "Plan",
+              "type": "ADHOC",
+              "folder_id": "f1",
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": null,
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": false
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/",
+            "query": {
+              "folder_id": "f1",
+              "include_trash": "true"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list folder with unfiled is usage",
+      "argv": [
+        "notes",
+        "list",
+        "--folder",
+        "f1",
+        "--unfiled"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Pass --folder or --unfiled, not both."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list query searches",
+      "argv": [
+        "notes",
+        "list",
+        "--query",
+        "standup",
+        "--limit",
+        "10"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/search/",
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "title_snippet": "Standup",
+                "content_snippet": "daily",
+                "note": {
+                  "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "user": 42,
+                  "type": "DAILY",
+                  "title": "Standup",
+                  "content_length": 4,
+                  "content_raw_length": 4,
+                  "creation_date": "2025-03-01T09:00:00.000001Z",
+                  "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                  "associated_event": null,
+                  "associated_date": "2025-03-10",
+                  "associated_week": null,
+                  "is_pinned": false,
+                  "ordinal": null,
+                  "folder_id": null,
+                  "sort_key": "a",
+                  "source": "web",
+                  "source_client": null,
+                  "folder_breadcrumbs": [],
+                  "ai_sources": [],
+                  "pin_sort_key": null
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "title": "Standup",
+              "type": "DAILY",
+              "folder_id": null,
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": "2025-03-10",
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": false
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/search/",
+            "query": {
+              "q": "standup",
+              "hide_marks": "true",
+              "per_page": "10"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list query with folder is usage",
+      "argv": [
+        "notes",
+        "list",
+        "--query",
+        "x",
+        "--folder",
+        "f1"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--query does not combine with --folder, --unfiled or --include-trash."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list folder 404 is api_error",
+      "argv": [
+        "notes",
+        "list",
+        "--folder",
+        "nope"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/",
+          "status": 404,
+          "json": {
+            "type": "client_error",
+            "errors": [
+              {
+                "code": "not_found",
+                "detail": "Not found.",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: Not found.",
+            "status": 404,
+            "details": {
+              "type": "client_error",
+              "errors": [
+                {
+                  "code": "not_found",
+                  "detail": "Not found.",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/",
+            "query": {
+              "folder_id": "nope"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list 500 is api_error",
+      "argv": [
+        "notes",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/",
+          "status": 500,
+          "json": {
+            "detail": "Server error."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 500: Server error.",
+            "status": 500,
+            "details": {
+              "detail": "Server error."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text with more line",
+      "argv": [
+        "notes",
+        "list",
+        "--limit",
+        "2"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/",
+          "json": {
+            "count": 2,
+            "next": "http://api.example/notes/?page=2&per_page=2",
+            "previous": null,
+            "results": [
+              {
+                "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "user": 42,
+                "type": "ADHOC",
+                "title": "Plan",
+                "content_length": 4,
+                "content_raw_length": 4,
+                "creation_date": "2025-03-01T09:00:00.000001Z",
+                "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                "associated_event": null,
+                "associated_date": null,
+                "associated_week": null,
+                "is_pinned": false,
+                "ordinal": null,
+                "folder_id": "f1",
+                "sort_key": "a",
+                "source": "web",
+                "source_client": null,
+                "folder_breadcrumbs": [],
+                "ai_sources": [],
+                "pin_sort_key": null
+              },
+              {
+                "id": "cccccccccccccccccccccccccccccccc",
+                "user": 42,
+                "type": "ADHOC",
+                "title": "",
+                "content_length": 4,
+                "content_raw_length": 4,
+                "creation_date": "2025-03-01T09:00:00.000001Z",
+                "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                "associated_event": null,
+                "associated_date": null,
+                "associated_week": null,
+                "is_pinned": false,
+                "ordinal": null,
+                "folder_id": null,
+                "sort_key": "a",
+                "source": "web",
+                "source_client": null,
+                "folder_breadcrumbs": [],
+                "ai_sources": [],
+                "pin_sort_key": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "a1b2c3d4e5f60718293a4b5c6d7e8f90  2025-03-10T14:03:27.123456Z  Plan\ncccccccccccccccccccccccccccccccc  2025-03-10T14:03:27.123456Z  (untitled)\nMore: --cursor eyJ2IjoxLCJwYWdlIjoyLCJwZXJfcGFnZSI6Mn0\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/",
+            "query": {
+              "per_page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text empty",
+      "argv": [
+        "notes",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/",
+          "json": {
+            "count": 0,
+            "next": null,
+            "previous": null,
+            "results": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "No notes.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get success",
+      "argv": [
+        "notes",
+        "get",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+          "json": {
+            "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user": 42,
+            "type": "ADHOC",
+            "title": "Plan",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": null,
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": "f1",
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "content_markdown": "# Plan\n\n- ship it\n"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "title": "Plan",
+          "type": "ADHOC",
+          "folder_id": "f1",
+          "creation_date": "2025-03-01T09:00:00.000001Z",
+          "last_modified_date": "2025-03-10T14:03:27.123456Z",
+          "associated_date": null,
+          "associated_week": null,
+          "associated_event": null,
+          "is_pinned": false,
+          "content_markdown": "# Plan\n\n- ship it\n"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+            "query": {
+              "content_format": "markdown"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get daily ref",
+      "argv": [
+        "notes",
+        "get",
+        "d:2025-03-10"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/d:2025-03-10/",
+          "query": {
+            "redirect": "false"
+          },
+          "json": {
+            "id": "d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0",
+            "user": 42,
+            "type": "DAILY",
+            "title": "Monday, March 10",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": "2025-03-10",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "content_markdown": "# Today\n"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/notes/d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0/",
+          "json": {
+            "id": "d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0",
+            "user": 42,
+            "type": "DAILY",
+            "title": "Monday, March 10",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": "2025-03-10",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "content_markdown": "# Today\n"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0",
+          "title": "Monday, March 10",
+          "type": "DAILY",
+          "folder_id": null,
+          "creation_date": "2025-03-01T09:00:00.000001Z",
+          "last_modified_date": "2025-03-10T14:03:27.123456Z",
+          "associated_date": "2025-03-10",
+          "associated_week": null,
+          "associated_event": null,
+          "is_pinned": false,
+          "content_markdown": "# Today\n"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/d:2025-03-10/",
+            "query": {
+              "redirect": "false"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/notes/d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0/",
+            "query": {
+              "content_format": "markdown"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get event ref",
+      "argv": [
+        "notes",
+        "get",
+        "e:abc_123"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/e:abc_123/",
+          "query": {
+            "redirect": "false"
+          },
+          "json": {
+            "id": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+            "user": 42,
+            "type": "EVENT",
+            "title": "1:1 with Ada",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": "abc_123",
+            "associated_date": null,
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "content_markdown": "Agenda\n"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/notes/e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1/",
+          "json": {
+            "id": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+            "user": 42,
+            "type": "EVENT",
+            "title": "1:1 with Ada",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": "abc_123",
+            "associated_date": null,
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "content_markdown": "Agenda\n"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+          "title": "1:1 with Ada",
+          "type": "EVENT",
+          "folder_id": null,
+          "creation_date": "2025-03-01T09:00:00.000001Z",
+          "last_modified_date": "2025-03-10T14:03:27.123456Z",
+          "associated_date": null,
+          "associated_week": null,
+          "associated_event": "abc_123",
+          "is_pinned": false,
+          "content_markdown": "Agenda\n"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/e:abc_123/",
+            "query": {
+              "redirect": "false"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/notes/e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1/",
+            "query": {
+              "content_format": "markdown"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get bad id is usage",
+      "argv": [
+        "notes",
+        "get",
+        "nope"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"nope\" is not a note id. Pass a 32-character note id, or d:YYYY-MM-DD, w:YYYY-MM-DD or e:<event-ref>."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "get 404 is api_error",
+      "argv": [
+        "notes",
+        "get",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+          "status": 404,
+          "json": {
+            "type": "client_error",
+            "errors": [
+              {
+                "code": "not_found",
+                "detail": "Not found.",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: Not found.",
+            "status": 404,
+            "details": {
+              "type": "client_error",
+              "errors": [
+                {
+                  "code": "not_found",
+                  "detail": "Not found.",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+            "query": {
+              "content_format": "markdown"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get without markdown is api_error",
+      "argv": [
+        "notes",
+        "get",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+          "json": {
+            "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user": 42,
+            "type": "ADHOC",
+            "title": "Plan",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": null,
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": "f1",
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "This nocal API does not support Markdown notes yet. Update the server or try again later."
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+            "query": {
+              "content_format": "markdown"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get text prints markdown",
+      "argv": [
+        "notes",
+        "get",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+          "json": {
+            "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user": 42,
+            "type": "ADHOC",
+            "title": "Plan",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": null,
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": "f1",
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "content_markdown": "# Plan\n\n- ship it\n"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "# Plan\n\n- ship it\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+            "query": {
+              "content_format": "markdown"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "create title only",
+      "argv": [
+        "notes",
+        "create",
+        "--title",
+        "Plan"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/notes/",
+          "json": {
+            "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user": 42,
+            "type": "ADHOC",
+            "title": "Plan",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": null,
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "title": "Plan",
+          "type": "ADHOC",
+          "folder_id": null,
+          "creation_date": "2025-03-01T09:00:00.000001Z",
+          "last_modified_date": "2025-03-10T14:03:27.123456Z",
+          "associated_date": null,
+          "associated_week": null,
+          "associated_event": null,
+          "is_pinned": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/",
+            "body": {
+              "title": "Plan"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "create from file in folder",
+      "argv": [
+        "notes",
+        "create",
+        "--title",
+        "Plan",
+        "--folder",
+        "f1",
+        "--file",
+        "body.md"
+      ],
+      "files": {
+        "body.md": "# Plan\n\n- ship it\n"
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/notes/",
+          "json": {
+            "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user": 42,
+            "type": "ADHOC",
+            "title": "Plan",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": null,
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": "f1",
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "content_markdown": "# Plan\n\n- ship it\n"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "title": "Plan",
+          "type": "ADHOC",
+          "folder_id": "f1",
+          "creation_date": "2025-03-01T09:00:00.000001Z",
+          "last_modified_date": "2025-03-10T14:03:27.123456Z",
+          "associated_date": null,
+          "associated_week": null,
+          "associated_event": null,
+          "is_pinned": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/",
+            "body": {
+              "title": "Plan",
+              "content_markdown": "# Plan\n\n- ship it\n",
+              "folder_id": "f1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "create from stdin",
+      "argv": [
+        "notes",
+        "create",
+        "--title",
+        "Plan",
+        "--file",
+        "-"
+      ],
+      "stdin": "# From stdin\n",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/notes/",
+          "json": {
+            "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user": 42,
+            "type": "ADHOC",
+            "title": "Plan",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": null,
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": "f1",
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "content_markdown": "# Plan\n\n- ship it\n"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "title": "Plan",
+          "type": "ADHOC",
+          "folder_id": "f1",
+          "creation_date": "2025-03-01T09:00:00.000001Z",
+          "last_modified_date": "2025-03-10T14:03:27.123456Z",
+          "associated_date": null,
+          "associated_week": null,
+          "associated_event": null,
+          "is_pinned": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/",
+            "body": {
+              "title": "Plan",
+              "content_markdown": "# From stdin\n"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "create without title is usage",
+      "argv": [
+        "notes",
+        "create"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Required option '--title <title>' not specified"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "create missing file is usage",
+      "argv": [
+        "notes",
+        "create",
+        "--title",
+        "Plan",
+        "--file",
+        "missing.md"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Could not read --file file missing.md: {{ANY}}"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "create 400 is api_error",
+      "argv": [
+        "notes",
+        "create",
+        "--title",
+        "Plan",
+        "--folder",
+        "nope"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/notes/",
+          "status": 400,
+          "json": {
+            "type": "client_error",
+            "errors": [
+              {
+                "code": "invalid",
+                "detail": "Folder not found.",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 400: Folder not found.",
+            "status": 400,
+            "details": {
+              "type": "client_error",
+              "errors": [
+                {
+                  "code": "invalid",
+                  "detail": "Folder not found.",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/",
+            "body": {
+              "title": "Plan",
+              "folder_id": "nope"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit body with expected last modified",
+      "argv": [
+        "notes",
+        "edit",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "--file",
+        "-",
+        "--expected-last-modified",
+        "2025-03-10T14:03:27.123456Z"
+      ],
+      "stdin": "# New body\n",
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+          "json": {
+            "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user": 42,
+            "type": "ADHOC",
+            "title": "Plan",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T15:00:00.000001Z",
+            "associated_event": null,
+            "associated_date": null,
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": "f1",
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "title": "Plan",
+          "type": "ADHOC",
+          "folder_id": "f1",
+          "creation_date": "2025-03-01T09:00:00.000001Z",
+          "last_modified_date": "2025-03-10T15:00:00.000001Z",
+          "associated_date": null,
+          "associated_week": null,
+          "associated_event": null,
+          "is_pinned": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+            "body": {
+              "content_markdown": "# New body\n",
+              "expected_last_modified": "2025-03-10T14:03:27.123456Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit title only",
+      "argv": [
+        "notes",
+        "edit",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "--title",
+        "Renamed"
+      ],
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+          "json": {
+            "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user": 42,
+            "type": "ADHOC",
+            "title": "Renamed",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T15:00:00.000001Z",
+            "associated_event": null,
+            "associated_date": null,
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": "f1",
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "title": "Renamed",
+          "type": "ADHOC",
+          "folder_id": "f1",
+          "creation_date": "2025-03-01T09:00:00.000001Z",
+          "last_modified_date": "2025-03-10T15:00:00.000001Z",
+          "associated_date": null,
+          "associated_week": null,
+          "associated_event": null,
+          "is_pinned": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+            "body": {
+              "title": "Renamed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit with nothing is usage",
+      "argv": [
+        "notes",
+        "edit",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Pass --file (the new Markdown body), --title, or both."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "edit expected and force is usage",
+      "argv": [
+        "notes",
+        "edit",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "--file",
+        "-",
+        "--force",
+        "--expected-last-modified",
+        "2025-03-10T14:03:27.123456Z"
+      ],
+      "stdin": "x",
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Pass --expected-last-modified or --force, not both."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "edit force without file is usage",
+      "argv": [
+        "notes",
+        "edit",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "--title",
+        "T",
+        "--force"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--force applies only with --file."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "edit file without check is usage",
+      "argv": [
+        "notes",
+        "edit",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "--file",
+        "-"
+      ],
+      "stdin": "x",
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--file needs --expected-last-modified: the last_modified_date from `nocal notes get <id> --json`. Or pass --force to write without the check, which can overwrite changes made since you read the note."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "edit force reads then writes",
+      "argv": [
+        "notes",
+        "edit",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "--file",
+        "body.md",
+        "--force"
+      ],
+      "files": {
+        "body.md": "forced\n"
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+          "json": {
+            "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user": 42,
+            "type": "ADHOC",
+            "title": "Plan",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": null,
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": "f1",
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null
+          }
+        },
+        {
+          "method": "PATCH",
+          "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+          "json": {
+            "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user": 42,
+            "type": "ADHOC",
+            "title": "Plan",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T15:00:00.000001Z",
+            "associated_event": null,
+            "associated_date": null,
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": "f1",
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "title": "Plan",
+          "type": "ADHOC",
+          "folder_id": "f1",
+          "creation_date": "2025-03-01T09:00:00.000001Z",
+          "last_modified_date": "2025-03-10T15:00:00.000001Z",
+          "associated_date": null,
+          "associated_week": null,
+          "associated_event": null,
+          "is_pinned": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/"
+          },
+          {
+            "method": "PATCH",
+            "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+            "body": {
+              "content_markdown": "forced\n",
+              "expected_last_modified": "2025-03-10T14:03:27.123456Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit conflict exits 6",
+      "argv": [
+        "notes",
+        "edit",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "--file",
+        "-",
+        "--expected-last-modified",
+        "2025-03-10T14:03:27.123456Z"
+      ],
+      "stdin": "x",
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+          "status": 409,
+          "json": {
+            "type": "client_error",
+            "errors": [
+              {
+                "code": "content_conflict",
+                "detail": "The note changed.",
+                "attr": null,
+                "details": {
+                  "current_last_modified": "2025-03-10T15:00:00.000001Z"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 6,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "conflict",
+            "message": "Note a1b2c3d4e5f60718293a4b5c6d7e8f90 changed since 2025-03-10T14:03:27.123456Z. Its last_modified_date is now 2025-03-10T15:00:00.000001Z. Read it again, merge your change, and edit again.",
+            "status": 409,
+            "details": {
+              "type": "client_error",
+              "errors": [
+                {
+                  "code": "content_conflict",
+                  "detail": "The note changed.",
+                  "attr": null,
+                  "details": {
+                    "current_last_modified": "2025-03-10T15:00:00.000001Z"
+                  }
+                }
+              ]
+            },
+            "current_last_modified": "2025-03-10T15:00:00.000001Z"
+          }
+        },
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+            "body": {
+              "content_markdown": "x",
+              "expected_last_modified": "2025-03-10T14:03:27.123456Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit create with plain id is usage",
+      "argv": [
+        "notes",
+        "edit",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "--create",
+        "--title",
+        "T"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--create works only with a d:, w: or e: note id. A plain note id must exist."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "edit create makes missing daily note",
+      "argv": [
+        "notes",
+        "edit",
+        "d:2025-03-10",
+        "--create",
+        "--file",
+        "-"
+      ],
+      "stdin": "# Today\n",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/d:2025-03-10/",
+          "query": {
+            "redirect": "false"
+          },
+          "status": 404,
+          "json": {
+            "type": "client_error",
+            "errors": [
+              {
+                "code": "not_found",
+                "detail": "Not found.",
+                "attr": null
+              }
+            ]
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/notes/d:2025-03-10/",
+          "query": {
+            "redirect": "false",
+            "create_if_not_found": "true"
+          },
+          "json": {
+            "id": "d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0",
+            "user": 42,
+            "type": "DAILY",
+            "title": "Monday, March 10",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": "2025-03-10",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "content_markdown": "# Today\n"
+          }
+        },
+        {
+          "method": "PATCH",
+          "path": "/notes/d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0/",
+          "json": {
+            "id": "d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0",
+            "user": 42,
+            "type": "DAILY",
+            "title": "Monday, March 10",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T15:00:00.000001Z",
+            "associated_event": null,
+            "associated_date": "2025-03-10",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0",
+          "title": "Monday, March 10",
+          "type": "DAILY",
+          "folder_id": null,
+          "creation_date": "2025-03-01T09:00:00.000001Z",
+          "last_modified_date": "2025-03-10T15:00:00.000001Z",
+          "associated_date": "2025-03-10",
+          "associated_week": null,
+          "associated_event": null,
+          "is_pinned": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/d:2025-03-10/",
+            "query": {
+              "redirect": "false"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/notes/d:2025-03-10/",
+            "query": {
+              "redirect": "false",
+              "create_if_not_found": "true"
+            }
+          },
+          {
+            "method": "PATCH",
+            "path": "/notes/d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0/",
+            "body": {
+              "content_markdown": "# Today\n",
+              "expected_last_modified": "2025-03-10T14:03:27.123456Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit create on existing note needs check",
+      "argv": [
+        "notes",
+        "edit",
+        "d:2025-03-10",
+        "--create",
+        "--file",
+        "-"
+      ],
+      "stdin": "x",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/d:2025-03-10/",
+          "query": {
+            "redirect": "false"
+          },
+          "json": {
+            "id": "d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0",
+            "user": 42,
+            "type": "DAILY",
+            "title": "Monday, March 10",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": "2025-03-10",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "content_markdown": "# Today\n"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "The note already exists. --file needs --expected-last-modified: the last_modified_date from `nocal notes get <id> --json`. Or pass --force to write without the check, which can overwrite changes made since you read the note."
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/d:2025-03-10/",
+            "query": {
+              "redirect": "false"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit weekly ref title",
+      "argv": [
+        "notes",
+        "edit",
+        "w:2025-03-10",
+        "--title",
+        "Week 11"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/w:2025-03-10/",
+          "query": {
+            "redirect": "false"
+          },
+          "json": {
+            "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "user": 42,
+            "type": "WEEKLY",
+            "title": "Week",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": null,
+            "associated_week": "2025-03-10",
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null
+          }
+        },
+        {
+          "method": "PATCH",
+          "path": "/notes/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/",
+          "json": {
+            "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "user": 42,
+            "type": "WEEKLY",
+            "title": "Week 11",
+            "content": "<h1>Plan</h1>",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00.000001Z",
+            "last_modified_date": "2025-03-10T15:00:00.000001Z",
+            "associated_event": null,
+            "associated_date": null,
+            "associated_week": "2025-03-10",
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "title": "Week 11",
+          "type": "WEEKLY",
+          "folder_id": null,
+          "creation_date": "2025-03-01T09:00:00.000001Z",
+          "last_modified_date": "2025-03-10T15:00:00.000001Z",
+          "associated_date": null,
+          "associated_week": "2025-03-10",
+          "associated_event": null,
+          "is_pinned": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/w:2025-03-10/",
+            "query": {
+              "redirect": "false"
+            }
+          },
+          {
+            "method": "PATCH",
+            "path": "/notes/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/",
+            "body": {
+              "title": "Week 11"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "pin adds after current pins",
+      "argv": [
+        "notes",
+        "pin",
+        "cccccccccccccccccccccccccccccccc"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/folders/",
+          "json": {
+            "tree": [
+              {
+                "id": "f1",
+                "name": "Work",
+                "parent_id": null,
+                "is_space": false,
+                "children": [],
+                "notes": [
+                  {
+                    "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "user": 42,
+                    "type": "ADHOC",
+                    "title": "Standup",
+                    "content_length": 4,
+                    "content_raw_length": 4,
+                    "creation_date": "2025-03-01T09:00:00.000001Z",
+                    "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                    "associated_event": null,
+                    "associated_date": null,
+                    "associated_week": null,
+                    "is_pinned": true,
+                    "ordinal": 1,
+                    "folder_id": "f1",
+                    "sort_key": "a",
+                    "source": "web",
+                    "source_client": null,
+                    "pin_sort_key": "j",
+                    "folder_breadcrumbs": [],
+                    "ai_sources": []
+                  },
+                  {
+                    "id": "cccccccccccccccccccccccccccccccc",
+                    "user": 42,
+                    "type": "ADHOC",
+                    "title": "Ideas",
+                    "content_length": 4,
+                    "content_raw_length": 4,
+                    "creation_date": "2025-03-01T09:00:00.000001Z",
+                    "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                    "associated_event": null,
+                    "associated_date": null,
+                    "associated_week": null,
+                    "is_pinned": false,
+                    "ordinal": null,
+                    "folder_id": "f1",
+                    "sort_key": "a",
+                    "source": "web",
+                    "source_client": null,
+                    "folder_breadcrumbs": [],
+                    "ai_sources": [],
+                    "pin_sort_key": null
+                  }
+                ]
+              }
+            ],
+            "unfiled_notes": [
+              {
+                "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "user": 42,
+                "type": "ADHOC",
+                "title": "Plan",
+                "content_length": 4,
+                "content_raw_length": 4,
+                "creation_date": "2025-03-01T09:00:00.000001Z",
+                "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                "associated_event": null,
+                "associated_date": null,
+                "associated_week": null,
+                "is_pinned": true,
+                "ordinal": 0,
+                "folder_id": null,
+                "sort_key": "a",
+                "source": "web",
+                "source_client": null,
+                "pin_sort_key": "i",
+                "folder_breadcrumbs": [],
+                "ai_sources": []
+              }
+            ],
+            "workspace_revision": 3
+          }
+        },
+        {
+          "method": "PUT",
+          "path": "/notes/pins/",
+          "json": [
+            {
+              "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "user": 42,
+              "type": "ADHOC",
+              "title": "Plan",
+              "content_length": 4,
+              "content_raw_length": 4,
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_event": null,
+              "associated_date": null,
+              "associated_week": null,
+              "is_pinned": true,
+              "ordinal": 0,
+              "folder_id": null,
+              "sort_key": "a",
+              "source": "web",
+              "source_client": null,
+              "pin_sort_key": "i",
+              "folder_breadcrumbs": [],
+              "ai_sources": []
+            },
+            {
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "user": 42,
+              "type": "ADHOC",
+              "title": "Standup",
+              "content_length": 4,
+              "content_raw_length": 4,
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_event": null,
+              "associated_date": null,
+              "associated_week": null,
+              "is_pinned": true,
+              "ordinal": 1,
+              "folder_id": "f1",
+              "sort_key": "a",
+              "source": "web",
+              "source_client": null,
+              "pin_sort_key": "j",
+              "folder_breadcrumbs": [],
+              "ai_sources": []
+            },
+            {
+              "id": "cccccccccccccccccccccccccccccccc",
+              "user": 42,
+              "type": "ADHOC",
+              "title": "Ideas",
+              "content_length": 4,
+              "content_raw_length": 4,
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_event": null,
+              "associated_date": null,
+              "associated_week": null,
+              "is_pinned": true,
+              "ordinal": 2,
+              "folder_id": "f1",
+              "sort_key": "a",
+              "source": "web",
+              "source_client": null,
+              "pin_sort_key": "k",
+              "folder_breadcrumbs": [],
+              "ai_sources": []
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "title": "Plan",
+              "type": "ADHOC",
+              "folder_id": null,
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": null,
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": true
+            },
+            {
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "title": "Standup",
+              "type": "ADHOC",
+              "folder_id": "f1",
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": null,
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": true
+            },
+            {
+              "id": "cccccccccccccccccccccccccccccccc",
+              "title": "Ideas",
+              "type": "ADHOC",
+              "folder_id": "f1",
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": null,
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": true
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/",
+            "query": {
+              "include_notes": "true"
+            }
+          },
+          {
+            "method": "PUT",
+            "path": "/notes/pins/",
+            "body": {
+              "pinnedNotes": [
+                {
+                  "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                  "pin_sort_key": "i"
+                },
+                {
+                  "note_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "after_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+                },
+                {
+                  "note_id": "cccccccccccccccccccccccccccccccc",
+                  "after_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "pin already pinned writes nothing",
+      "argv": [
+        "notes",
+        "pin",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/folders/",
+          "json": {
+            "tree": [
+              {
+                "id": "f1",
+                "name": "Work",
+                "parent_id": null,
+                "is_space": false,
+                "children": [],
+                "notes": [
+                  {
+                    "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "user": 42,
+                    "type": "ADHOC",
+                    "title": "Standup",
+                    "content_length": 4,
+                    "content_raw_length": 4,
+                    "creation_date": "2025-03-01T09:00:00.000001Z",
+                    "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                    "associated_event": null,
+                    "associated_date": null,
+                    "associated_week": null,
+                    "is_pinned": true,
+                    "ordinal": 1,
+                    "folder_id": "f1",
+                    "sort_key": "a",
+                    "source": "web",
+                    "source_client": null,
+                    "pin_sort_key": "j",
+                    "folder_breadcrumbs": [],
+                    "ai_sources": []
+                  },
+                  {
+                    "id": "cccccccccccccccccccccccccccccccc",
+                    "user": 42,
+                    "type": "ADHOC",
+                    "title": "Ideas",
+                    "content_length": 4,
+                    "content_raw_length": 4,
+                    "creation_date": "2025-03-01T09:00:00.000001Z",
+                    "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                    "associated_event": null,
+                    "associated_date": null,
+                    "associated_week": null,
+                    "is_pinned": false,
+                    "ordinal": null,
+                    "folder_id": "f1",
+                    "sort_key": "a",
+                    "source": "web",
+                    "source_client": null,
+                    "folder_breadcrumbs": [],
+                    "ai_sources": [],
+                    "pin_sort_key": null
+                  }
+                ]
+              }
+            ],
+            "unfiled_notes": [
+              {
+                "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "user": 42,
+                "type": "ADHOC",
+                "title": "Plan",
+                "content_length": 4,
+                "content_raw_length": 4,
+                "creation_date": "2025-03-01T09:00:00.000001Z",
+                "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                "associated_event": null,
+                "associated_date": null,
+                "associated_week": null,
+                "is_pinned": true,
+                "ordinal": 0,
+                "folder_id": null,
+                "sort_key": "a",
+                "source": "web",
+                "source_client": null,
+                "pin_sort_key": "i",
+                "folder_breadcrumbs": [],
+                "ai_sources": []
+              }
+            ],
+            "workspace_revision": 3
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "title": "Plan",
+              "type": "ADHOC",
+              "folder_id": null,
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": null,
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": true
+            },
+            {
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "title": "Standup",
+              "type": "ADHOC",
+              "folder_id": "f1",
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": null,
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": true
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/",
+            "query": {
+              "include_notes": "true"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "pin bad id is usage",
+      "argv": [
+        "notes",
+        "pin",
+        "nope"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"nope\" is not a note id. Pass a 32-character note id, or d:YYYY-MM-DD, w:YYYY-MM-DD or e:<event-ref>."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "unpin keeps order of the rest",
+      "argv": [
+        "notes",
+        "unpin",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/folders/",
+          "json": {
+            "tree": [
+              {
+                "id": "f1",
+                "name": "Work",
+                "parent_id": null,
+                "is_space": false,
+                "children": [],
+                "notes": [
+                  {
+                    "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "user": 42,
+                    "type": "ADHOC",
+                    "title": "Standup",
+                    "content_length": 4,
+                    "content_raw_length": 4,
+                    "creation_date": "2025-03-01T09:00:00.000001Z",
+                    "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                    "associated_event": null,
+                    "associated_date": null,
+                    "associated_week": null,
+                    "is_pinned": true,
+                    "ordinal": 1,
+                    "folder_id": "f1",
+                    "sort_key": "a",
+                    "source": "web",
+                    "source_client": null,
+                    "pin_sort_key": "j",
+                    "folder_breadcrumbs": [],
+                    "ai_sources": []
+                  },
+                  {
+                    "id": "cccccccccccccccccccccccccccccccc",
+                    "user": 42,
+                    "type": "ADHOC",
+                    "title": "Ideas",
+                    "content_length": 4,
+                    "content_raw_length": 4,
+                    "creation_date": "2025-03-01T09:00:00.000001Z",
+                    "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                    "associated_event": null,
+                    "associated_date": null,
+                    "associated_week": null,
+                    "is_pinned": false,
+                    "ordinal": null,
+                    "folder_id": "f1",
+                    "sort_key": "a",
+                    "source": "web",
+                    "source_client": null,
+                    "folder_breadcrumbs": [],
+                    "ai_sources": [],
+                    "pin_sort_key": null
+                  }
+                ]
+              }
+            ],
+            "unfiled_notes": [
+              {
+                "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "user": 42,
+                "type": "ADHOC",
+                "title": "Plan",
+                "content_length": 4,
+                "content_raw_length": 4,
+                "creation_date": "2025-03-01T09:00:00.000001Z",
+                "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                "associated_event": null,
+                "associated_date": null,
+                "associated_week": null,
+                "is_pinned": true,
+                "ordinal": 0,
+                "folder_id": null,
+                "sort_key": "a",
+                "source": "web",
+                "source_client": null,
+                "pin_sort_key": "i",
+                "folder_breadcrumbs": [],
+                "ai_sources": []
+              }
+            ],
+            "workspace_revision": 3
+          }
+        },
+        {
+          "method": "PUT",
+          "path": "/notes/pins/",
+          "json": [
+            {
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "user": 42,
+              "type": "ADHOC",
+              "title": "Standup",
+              "content_length": 4,
+              "content_raw_length": 4,
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_event": null,
+              "associated_date": null,
+              "associated_week": null,
+              "is_pinned": true,
+              "ordinal": 1,
+              "folder_id": "f1",
+              "sort_key": "a",
+              "source": "web",
+              "source_client": null,
+              "pin_sort_key": "j",
+              "folder_breadcrumbs": [],
+              "ai_sources": []
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "title": "Standup",
+              "type": "ADHOC",
+              "folder_id": "f1",
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": null,
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": true
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/",
+            "query": {
+              "include_notes": "true"
+            }
+          },
+          {
+            "method": "PUT",
+            "path": "/notes/pins/",
+            "body": {
+              "pinnedNotes": [
+                {
+                  "note_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "pin_sort_key": "j"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "unpin not pinned writes nothing",
+      "argv": [
+        "notes",
+        "unpin",
+        "cccccccccccccccccccccccccccccccc"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/folders/",
+          "json": {
+            "tree": [
+              {
+                "id": "f1",
+                "name": "Work",
+                "parent_id": null,
+                "is_space": false,
+                "children": [],
+                "notes": [
+                  {
+                    "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "user": 42,
+                    "type": "ADHOC",
+                    "title": "Standup",
+                    "content_length": 4,
+                    "content_raw_length": 4,
+                    "creation_date": "2025-03-01T09:00:00.000001Z",
+                    "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                    "associated_event": null,
+                    "associated_date": null,
+                    "associated_week": null,
+                    "is_pinned": true,
+                    "ordinal": 1,
+                    "folder_id": "f1",
+                    "sort_key": "a",
+                    "source": "web",
+                    "source_client": null,
+                    "pin_sort_key": "j",
+                    "folder_breadcrumbs": [],
+                    "ai_sources": []
+                  },
+                  {
+                    "id": "cccccccccccccccccccccccccccccccc",
+                    "user": 42,
+                    "type": "ADHOC",
+                    "title": "Ideas",
+                    "content_length": 4,
+                    "content_raw_length": 4,
+                    "creation_date": "2025-03-01T09:00:00.000001Z",
+                    "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                    "associated_event": null,
+                    "associated_date": null,
+                    "associated_week": null,
+                    "is_pinned": false,
+                    "ordinal": null,
+                    "folder_id": "f1",
+                    "sort_key": "a",
+                    "source": "web",
+                    "source_client": null,
+                    "folder_breadcrumbs": [],
+                    "ai_sources": [],
+                    "pin_sort_key": null
+                  }
+                ]
+              }
+            ],
+            "unfiled_notes": [
+              {
+                "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "user": 42,
+                "type": "ADHOC",
+                "title": "Plan",
+                "content_length": 4,
+                "content_raw_length": 4,
+                "creation_date": "2025-03-01T09:00:00.000001Z",
+                "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                "associated_event": null,
+                "associated_date": null,
+                "associated_week": null,
+                "is_pinned": true,
+                "ordinal": 0,
+                "folder_id": null,
+                "sort_key": "a",
+                "source": "web",
+                "source_client": null,
+                "pin_sort_key": "i",
+                "folder_breadcrumbs": [],
+                "ai_sources": []
+              }
+            ],
+            "workspace_revision": 3
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "title": "Plan",
+              "type": "ADHOC",
+              "folder_id": null,
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": null,
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": true
+            },
+            {
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "title": "Standup",
+              "type": "ADHOC",
+              "folder_id": "f1",
+              "creation_date": "2025-03-01T09:00:00.000001Z",
+              "last_modified_date": "2025-03-10T14:03:27.123456Z",
+              "associated_date": null,
+              "associated_week": null,
+              "associated_event": null,
+              "is_pinned": true
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/",
+            "query": {
+              "include_notes": "true"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "trash restore",
+      "argv": [
+        "notes",
+        "trash",
+        "restore",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/notes/trash/",
+          "status": 204
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true,
+          "note_ids": [
+            "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/trash/",
+            "body": {
+              "operation": "restore",
+              "note_ids": [
+                "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "trash restore bad id is usage",
+      "argv": [
+        "notes",
+        "trash",
+        "restore",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "d:2025-03-10"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"d:2025-03-10\" is not a note id. Pass ids from `nocal notes trash list`."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "trash restore 500 is api_error",
+      "argv": [
+        "notes",
+        "trash",
+        "restore",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/notes/trash/",
+          "status": 500,
+          "json": {
+            "detail": "Server error."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 500: Server error.",
+            "status": 500,
+            "details": {
+              "detail": "Server error."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/trash/",
+            "body": {
+              "operation": "restore",
+              "note_ids": [
+                "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "trash empty needs yes",
+      "argv": [
+        "notes",
+        "trash",
+        "empty"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "confirmation_required",
+            "message": "Delete every note in the trash for good? This cannot be undone. Pass --yes to confirm: nocal notes trash empty --yes"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "trash empty with yes",
+      "argv": [
+        "notes",
+        "trash",
+        "empty",
+        "--yes"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/notes/trash/",
+          "status": 204
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "ok": true
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/trash/",
+            "body": {
+              "operation": "delete_all"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

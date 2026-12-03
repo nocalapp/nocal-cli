@@ -1,0 +1,586 @@
+{
+  "cases": [
+    {
+      "name": "list",
+      "argv": [
+        "calendars",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/",
+          "status": 200,
+          "json": {
+            "count": 2,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "0123456789abcdef0123456789abcdef",
+                "name": "Ada",
+                "is_primary": true,
+                "time_zone": "America/New_York",
+                "color": "#039be5",
+                "writeable": true,
+                "is_owned": true,
+                "calendar_account": "acc1",
+                "remote_id": "ada@example.com",
+                "extra": "x"
+              },
+              {
+                "id": "fedcba9876543210fedcba9876543210",
+                "name": null,
+                "time_zone": "UTC",
+                "calendar_account": "acc1",
+                "remote_id": "team@example.com"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "0123456789abcdef0123456789abcdef",
+              "name": "Ada",
+              "is_primary": true,
+              "time_zone": "America/New_York",
+              "color": "#039be5",
+              "writeable": true,
+              "is_owned": true,
+              "calendar_account": "acc1",
+              "remote_id": "ada@example.com"
+            },
+            {
+              "id": "fedcba9876543210fedcba9876543210",
+              "name": null,
+              "is_primary": false,
+              "time_zone": "UTC",
+              "color": null,
+              "writeable": false,
+              "is_owned": false,
+              "calendar_account": "acc1",
+              "remote_id": "team@example.com"
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text",
+      "argv": [
+        "calendars",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/",
+          "status": 200,
+          "json": {
+            "count": 2,
+            "next": "http://api.example/calendars/?page=2&per_page=1",
+            "previous": null,
+            "results": [
+              {
+                "id": "0123456789abcdef0123456789abcdef",
+                "name": "Ada",
+                "is_primary": true,
+                "time_zone": "America/New_York",
+                "color": "#039be5",
+                "writeable": true,
+                "is_owned": true,
+                "calendar_account": "acc1",
+                "remote_id": "ada@example.com",
+                "extra": "x"
+              },
+              {
+                "id": "fedcba9876543210fedcba9876543210",
+                "name": null,
+                "time_zone": "UTC",
+                "calendar_account": "acc1",
+                "remote_id": "team@example.com"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "0123456789abcdef0123456789abcdef  Ada  (primary)\nfedcba9876543210fedcba9876543210  team@example.com\nMore: --cursor eyJ2IjoxLCJwYWdlIjoyLCJwZXJfcGFnZSI6bnVsbH0\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text empty",
+      "argv": [
+        "calendars",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/",
+          "status": 200,
+          "json": {
+            "count": 0,
+            "next": null,
+            "previous": null,
+            "results": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "No calendars.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list limit has next page",
+      "argv": [
+        "calendars",
+        "list",
+        "--limit",
+        "1"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/",
+          "status": 200,
+          "json": {
+            "count": 1,
+            "next": "http://api.example/calendars/?page=2&per_page=1",
+            "previous": null,
+            "results": [
+              {
+                "id": "0123456789abcdef0123456789abcdef",
+                "name": "Ada",
+                "is_primary": true,
+                "time_zone": "America/New_York",
+                "color": "#039be5",
+                "writeable": true,
+                "is_owned": true,
+                "calendar_account": "acc1",
+                "remote_id": "ada@example.com",
+                "extra": "x"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "0123456789abcdef0123456789abcdef",
+              "name": "Ada",
+              "is_primary": true,
+              "time_zone": "America/New_York",
+              "color": "#039be5",
+              "writeable": true,
+              "is_owned": true,
+              "calendar_account": "acc1",
+              "remote_id": "ada@example.com"
+            }
+          ],
+          "next": "eyJ2IjoxLCJwYWdlIjoyLCJwZXJfcGFnZSI6MX0"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/",
+            "query": {
+              "per_page": "1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list cursor gets page 2",
+      "argv": [
+        "calendars",
+        "list",
+        "--cursor",
+        "eyJ2IjoxLCJwYWdlIjoyLCJwZXJfcGFnZSI6MX0"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/",
+          "query": {
+            "per_page": "1",
+            "page": "2"
+          },
+          "status": 200,
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "fedcba9876543210fedcba9876543210",
+                "name": null,
+                "time_zone": "UTC",
+                "calendar_account": "acc1",
+                "remote_id": "team@example.com"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "fedcba9876543210fedcba9876543210",
+              "name": null,
+              "is_primary": false,
+              "time_zone": "UTC",
+              "color": null,
+              "writeable": false,
+              "is_owned": false,
+              "calendar_account": "acc1",
+              "remote_id": "team@example.com"
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/",
+            "query": {
+              "per_page": "1",
+              "page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list limit 101 is usage",
+      "argv": [
+        "calendars",
+        "list",
+        "--limit",
+        "101"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--limit must be a whole number from 1 to 100."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list 500 is api_error",
+      "argv": [
+        "calendars",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/",
+          "status": 500,
+          "json": {
+            "type": "server_error",
+            "errors": [
+              {
+                "code": "server_error",
+                "detail": "Boom.",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 500: Boom.",
+            "status": 500,
+            "details": {
+              "type": "server_error",
+              "errors": [
+                {
+                  "code": "server_error",
+                  "detail": "Boom.",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get default primary",
+      "argv": [
+        "calendars",
+        "get"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/",
+          "status": 200,
+          "json": {
+            "id": "0123456789abcdef0123456789abcdef",
+            "name": "Ada",
+            "is_primary": true,
+            "time_zone": "America/New_York",
+            "color": "#039be5",
+            "writeable": true,
+            "is_owned": true,
+            "calendar_account": "acc1",
+            "remote_id": "ada@example.com",
+            "extra": "x"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "0123456789abcdef0123456789abcdef",
+          "name": "Ada",
+          "is_primary": true,
+          "time_zone": "America/New_York",
+          "color": "#039be5",
+          "writeable": true,
+          "is_owned": true,
+          "calendar_account": "acc1",
+          "remote_id": "ada@example.com"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get by provider id",
+      "argv": [
+        "calendars",
+        "get",
+        "team@example.com"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "status": 200,
+          "json": {
+            "id": "fedcba9876543210fedcba9876543210",
+            "name": null,
+            "time_zone": "UTC",
+            "calendar_account": "acc1",
+            "remote_id": "team@example.com"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "fedcba9876543210fedcba9876543210",
+          "name": null,
+          "is_primary": false,
+          "time_zone": "UTC",
+          "color": null,
+          "writeable": false,
+          "is_owned": false,
+          "calendar_account": "acc1",
+          "remote_id": "team@example.com"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/team%40example.com/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get text",
+      "argv": [
+        "calendars",
+        "get"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/",
+          "status": 200,
+          "json": {
+            "id": "0123456789abcdef0123456789abcdef",
+            "name": "Ada",
+            "is_primary": true,
+            "time_zone": "America/New_York",
+            "color": "#039be5",
+            "writeable": true,
+            "is_owned": true,
+            "calendar_account": "acc1",
+            "remote_id": "ada@example.com",
+            "extra": "x"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Ada  (primary)\nId: 0123456789abcdef0123456789abcdef\nProvider id: ada@example.com\nTime zone: America/New_York\nWriteable: yes\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get blank is usage",
+      "argv": [
+        "calendars",
+        "get",
+        " "
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Pass a calendar id, or leave it out for your primary calendar."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "get 404",
+      "argv": [
+        "calendars",
+        "get",
+        "nope"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/nope/",
+          "status": 404,
+          "json": {
+            "type": "client_error",
+            "errors": [
+              {
+                "code": "not_found",
+                "detail": "Not found.",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: Not found.",
+            "status": 404,
+            "details": {
+              "type": "client_error",
+              "errors": [
+                {
+                  "code": "not_found",
+                  "detail": "Not found.",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/nope/"
+          }
+        ]
+      }
+    }
+  ]
+}

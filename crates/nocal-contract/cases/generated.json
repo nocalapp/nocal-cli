@@ -1,0 +1,793 @@
+{
+  "cases": [
+    {
+      "name": "page with a next page",
+      "argv": [
+        "folders",
+        "list",
+        "--limit",
+        "1"
+      ],
+      "routes": [
+        {
+          "path": "/folders/",
+          "query": {
+            "flat": "true",
+            "per_page": "1"
+          },
+          "json": {
+            "results": [
+              {
+                "id": "f1",
+                "name": "Work",
+                "parent_id": null
+              }
+            ],
+            "next": "{{API}}/folders/?flat=true&page=2&per_page=1",
+            "count": 2
+          }
+        },
+        {
+          "path": "/folders/",
+          "query": {
+            "flat": "true",
+            "page": "2",
+            "per_page": "1"
+          },
+          "json": {
+            "results": [
+              {
+                "id": "f2",
+                "name": "Home",
+                "parent_id": null
+              }
+            ],
+            "next": null,
+            "count": 2
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "f1",
+              "name": "Work",
+              "parent_id": null
+            }
+          ],
+          "next": "eyJ2IjoxLCJwYWdlIjoyLCJwZXJfcGFnZSI6MX0",
+          "count": 2
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/",
+            "query": {
+              "flat": "true",
+              "per_page": "1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "page with a next page text",
+      "argv": [
+        "folders",
+        "list",
+        "--limit",
+        "1"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "path": "/folders/",
+          "query": {
+            "flat": "true",
+            "per_page": "1"
+          },
+          "json": {
+            "results": [
+              {
+                "id": "f1",
+                "name": "Work",
+                "parent_id": null
+              }
+            ],
+            "next": "{{API}}/folders/?flat=true&page=2&per_page=1",
+            "count": 2
+          }
+        },
+        {
+          "path": "/folders/",
+          "query": {
+            "flat": "true",
+            "page": "2",
+            "per_page": "1"
+          },
+          "json": {
+            "results": [
+              {
+                "id": "f2",
+                "name": "Home",
+                "parent_id": null
+              }
+            ],
+            "next": null,
+            "count": 2
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "f1  Work  -\nMore: --cursor eyJ2IjoxLCJwYWdlIjoyLCJwZXJfcGFnZSI6MX0\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/",
+            "query": {
+              "flat": "true",
+              "per_page": "1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "bad limit is usage",
+      "argv": [
+        "folders",
+        "list",
+        "--limit",
+        "0"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--limit must be a whole number from 1 to 100."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "limit above 100 is usage",
+      "argv": [
+        "folders",
+        "list",
+        "--limit",
+        "101"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--limit must be a whole number from 1 to 100."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "bad cursor is usage",
+      "argv": [
+        "folders",
+        "list",
+        "--cursor",
+        "nope"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--cursor must be the `next` value from an earlier page of the same list."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "integer flag must be a number",
+      "argv": [
+        "folders",
+        "list",
+        "--limit",
+        "two"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--limit must be a whole number from 1 to 100."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "bad enum value is usage",
+      "argv": [
+        "notes",
+        "import",
+        "--file",
+        "x.md",
+        "--duplicate-strategy",
+        "maybe"
+      ],
+      "files": {
+        "x.md": "# x"
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Option '--duplicate-strategy <value>' argument 'maybe' is invalid. Allowed choices are new, update."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "required body flag missing is usage",
+      "argv": [
+        "folders",
+        "create"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "The name field is required. Pass --name."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "required boolean must be true or false",
+      "argv": [
+        "folders",
+        "events",
+        "add",
+        "f1",
+        "--calendar",
+        "c1",
+        "--event-uid",
+        "e1",
+        "--is-recurring",
+        "yes"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Option '--is-recurring <true|false>' argument 'yes' is invalid. Allowed choices are true, false."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "flag and field set the same key is usage",
+      "argv": [
+        "folders",
+        "create",
+        "--name",
+        "A",
+        "-F",
+        "name=B"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Field \"name\" is set both by a flag and by -F/-f."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "input that is not an object with flags is usage",
+      "argv": [
+        "folders",
+        "create",
+        "--name",
+        "A",
+        "--input",
+        "-"
+      ],
+      "stdin": "[1,2]",
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--input is not a JSON object, so flags and -F fields cannot be added to it."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "input that is not json is usage",
+      "argv": [
+        "folders",
+        "create",
+        "--input",
+        "-"
+      ],
+      "stdin": "nope",
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--input must be JSON."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "binary without output is usage",
+      "argv": [
+        "notes",
+        "export"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Pass --output <file> (or \"-\" for stdout)."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "import file missing is usage",
+      "argv": [
+        "notes",
+        "import",
+        "--file",
+        "missing.md"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Could not read --file file missing.md: {{ANY}}"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "json object text",
+      "argv": [
+        "folders",
+        "get",
+        "f1"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "path": "/folders/f1/",
+          "json": {
+            "id": "f1",
+            "name": "Work",
+            "description": "line one\nline two",
+            "tags": [
+              "a",
+              "b"
+            ],
+            "meta": {
+              "k": 1
+            },
+            "empty": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "id: f1\nname: Work\ndescription:\n  line one\n  line two\ntags: [2 items]\nmeta: {\"k\":1}\nempty: -\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/f1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty response text",
+      "argv": [
+        "notes",
+        "delete",
+        "n1",
+        "--yes"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "DELETE",
+          "path": "/notes/n1/",
+          "status": 204
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Done.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/notes/n1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "array response text",
+      "argv": [
+        "folders",
+        "events",
+        "list",
+        "f1"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "path": "/folders/f1/space-events/",
+          "json": [
+            {
+              "id": "e1",
+              "title": "Standup"
+            },
+            {
+              "id": "e2",
+              "title": "Retro"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "e1  Standup\ne2  Retro\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/f1/space-events/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty list text",
+      "argv": [
+        "labels",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "path": "/labels/",
+          "json": {
+            "results": [],
+            "next": null,
+            "count": 0
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "No results.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/labels/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "before list with more",
+      "argv": [
+        "runs",
+        "list",
+        "--limit",
+        "1"
+      ],
+      "routes": [
+        {
+          "path": "/agent/runs/",
+          "json": {
+            "runs": [
+              {
+                "id": "r1",
+                "status": "completed",
+                "created_at": "2025-03-01T10:00:00Z"
+              }
+            ],
+            "has_more": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "id": "r1",
+              "status": "completed",
+              "created_at": "2025-03-01T10:00:00Z"
+            }
+          ],
+          "next": "eyJ2IjoxLCJiZWZvcmUiOiJyMSIsImxpbWl0IjoxfQ"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "limit": "1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "404 is api_error",
+      "argv": [
+        "folders",
+        "get",
+        "nope"
+      ],
+      "routes": [
+        {
+          "path": "/folders/nope/",
+          "status": 404,
+          "json": {
+            "detail": "Not found."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: Not found.",
+            "status": 404,
+            "details": {
+              "detail": "Not found."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/nope/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "path argument is encoded",
+      "argv": [
+        "folders",
+        "get",
+        "a b/c"
+      ],
+      "routes": [
+        {
+          "json": {
+            "id": "x"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "x"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/a%20b%2Fc/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "dot path argument is usage",
+      "argv": [
+        "folders",
+        "get",
+        ".."
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"..\" is not a valid id."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "preview does not ask",
+      "argv": [
+        "notes",
+        "clean",
+        "--dry-run"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/notes/clean/",
+          "json": {
+            "note_ids": [
+              "n1"
+            ],
+            "count": 1
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "note_ids": [
+            "n1"
+          ],
+          "count": 1
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/clean/",
+            "body": {
+              "dry_run": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "destructive with --yes in text mode",
+      "argv": [
+        "folders",
+        "delete",
+        "f1",
+        "--yes"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "DELETE",
+          "path": "/folders/f1/",
+          "status": 204
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Done.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/folders/f1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "blocked stub in text mode",
+      "argv": [
+        "orgs",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr_text": "error: nocal orgs list is not available yet: the nocal API does not open it to apps such as the CLI yet. For now, use the nocal app, or `nocal api GET /orgs/` with a first-party token (see `nocal login --help`).\n",
+        "requests": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,1532 @@
+{
+  "cases": [
+    {
+      "name": "list success",
+      "argv": [
+        "needs-you",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/needs-you/",
+          "json": {
+            "items": [
+              {
+                "key": "proposal:c1d2e3f4a5b60718293a4b5c6d7e8f92",
+                "kind": "proposal",
+                "title": "proposal title",
+                "subtitle": "proposal subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "proposal_id": "c1d2e3f4a5b60718293a4b5c6d7e8f92",
+                  "item_count": 2,
+                  "source_client": "Claude Code",
+                  "expires_at": "2025-10-16T12:00:00Z",
+                  "review_url": "https://app.nocal.app/proposals/c1d2e3f4a5b60718293a4b5c6d7e8f92"
+                }
+              },
+              {
+                "key": "rsvp:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "kind": "rsvp",
+                "title": "rsvp title",
+                "subtitle": "rsvp subtitle",
+                "due_at": "2025-10-10T15:00:00Z",
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "accept",
+                  "maybe",
+                  "decline"
+                ],
+                "data": {
+                  "event": {
+                    "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                    "uid": "uid-a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                    "title": "Sync",
+                    "description": "not in the output",
+                    "start_time": "2025-10-10T15:00:00Z",
+                    "end_time": "2025-10-10T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "CONFIRMED",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example.com/abc"
+                    },
+                    "organizer": "bob@example.com",
+                    "calendar": "cal1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [],
+                    "attachments": [],
+                    "labels": [],
+                    "sender_trust": null,
+                    "remote_id": "r",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  },
+                  "next_occurrence": "2025-10-10T15:00:00Z",
+                  "conflicts": [
+                    {
+                      "id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                      "uid": "uid-b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                      "title": "Lunch",
+                      "description": "not in the output",
+                      "start_time": "2025-10-10T15:00:00Z",
+                      "end_time": "2025-10-10T16:00:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "CONFIRMED",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example.com/abc"
+                      },
+                      "organizer": "bob@example.com",
+                      "calendar": "cal1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [],
+                      "attachments": [],
+                      "labels": [],
+                      "sender_trust": null,
+                      "remote_id": "r",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    }
+                  ]
+                }
+              },
+              {
+                "key": "rsvp:b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                "kind": "rsvp",
+                "title": "rsvp title",
+                "subtitle": "rsvp subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "event": {
+                    "id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                    "uid": "uid-b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                    "title": "Prize claim",
+                    "description": "not in the output",
+                    "start_time": "2025-10-11T15:00:00Z",
+                    "end_time": "2025-10-11T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "CONFIRMED",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example.com/abc"
+                    },
+                    "organizer": "bob@example.com",
+                    "calendar": "cal1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [],
+                    "attachments": [],
+                    "labels": [],
+                    "sender_trust": {
+                      "level": "high-risk"
+                    },
+                    "remote_id": "r",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  },
+                  "next_occurrence": "2025-10-11T15:00:00Z",
+                  "conflicts": []
+                }
+              },
+              {
+                "key": "held:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "kind": "held",
+                "title": "held title",
+                "subtitle": "held subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "event": {
+                    "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                    "uid": "uid-a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                    "title": "Sync",
+                    "description": "not in the output",
+                    "start_time": "2025-10-10T15:00:00Z",
+                    "end_time": "2025-10-10T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "CONFIRMED",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example.com/abc"
+                    },
+                    "organizer": "bob@example.com",
+                    "calendar": "cal1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [],
+                    "attachments": [],
+                    "labels": [],
+                    "sender_trust": null,
+                    "remote_id": "r",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  },
+                  "next_occurrence": "2025-10-10T15:00:00Z",
+                  "conflicts": []
+                }
+              },
+              {
+                "key": "conflict:a1b2c3d4e5f60718293a4b5c6d7e8f90:b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                "kind": "conflict",
+                "title": "conflict title",
+                "subtitle": "conflict subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "events": [
+                    {
+                      "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                      "uid": "uid-a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                      "title": "Sync",
+                      "description": "not in the output",
+                      "start_time": "2025-10-10T15:00:00Z",
+                      "end_time": "2025-10-10T15:30:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "CONFIRMED",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example.com/abc"
+                      },
+                      "organizer": "bob@example.com",
+                      "calendar": "cal1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [],
+                      "attachments": [],
+                      "labels": [],
+                      "sender_trust": null,
+                      "remote_id": "r",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    },
+                    {
+                      "id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                      "uid": "uid-b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                      "title": "Lunch",
+                      "description": "not in the output",
+                      "start_time": "2025-10-10T15:00:00Z",
+                      "end_time": "2025-10-10T16:00:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "CONFIRMED",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example.com/abc"
+                      },
+                      "organizer": "bob@example.com",
+                      "calendar": "cal1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [],
+                      "attachments": [],
+                      "labels": [],
+                      "sender_trust": null,
+                      "remote_id": "r",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    }
+                  ],
+                  "overlap_start": "2025-10-10T15:00:00Z",
+                  "overlap_end": "2025-10-10T15:30:00Z"
+                }
+              },
+              {
+                "key": "task:lin1",
+                "kind": "task",
+                "title": "task title",
+                "subtitle": "task subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "lineage_id": "lin1",
+                  "task_uuid": "t1",
+                  "text": "Write the plan",
+                  "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                  "week_start": "2025-10-06",
+                  "rolled_over_count": 2
+                }
+              },
+              {
+                "key": "ai:b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                "kind": "ai",
+                "title": "ai title",
+                "subtitle": "ai subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "note_id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                  "note_title": "Notes",
+                  "sources": [
+                    "Claude Code"
+                  ]
+                }
+              },
+              {
+                "key": "org_invite:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "kind": "org_invite",
+                "title": "org_invite title",
+                "subtitle": "Invited by boss@example.com",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "invite_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                  "org_id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                  "org_name": "Acme",
+                  "role": "member",
+                  "token": "secret-token",
+                  "invited_by": "boss@example.com",
+                  "expires_at": "2025-10-20T00:00:00Z"
+                }
+              },
+              {
+                "key": "future_kind:x1",
+                "kind": "future_kind",
+                "title": "future_kind title",
+                "subtitle": "future_kind subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "anything": 1
+                }
+              }
+            ],
+            "counts": {
+              "total": 9,
+              "proposal": 1,
+              "rsvp": 2,
+              "held": 1,
+              "conflict": 1,
+              "task": 1,
+              "ai": 1,
+              "org_invite": 1,
+              "bogus": "x"
+            },
+            "etag": "e1",
+            "generated_at": "2025-10-09T12:00:00Z"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "kind": "proposal",
+              "key": "proposal:c1d2e3f4a5b60718293a4b5c6d7e8f92",
+              "title": "proposal title",
+              "subtitle": "proposal subtitle",
+              "due_at": null,
+              "created_at": "2025-10-08T12:00:00Z",
+              "data": {
+                "proposal_id": "c1d2e3f4a5b60718293a4b5c6d7e8f92",
+                "item_count": 2,
+                "source_client": "Claude Code",
+                "expires_at": "2025-10-16T12:00:00Z",
+                "review_url": "https://app.nocal.app/proposals/c1d2e3f4a5b60718293a4b5c6d7e8f92"
+              }
+            },
+            {
+              "kind": "rsvp",
+              "key": "rsvp:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "title": "rsvp title",
+              "subtitle": "rsvp subtitle",
+              "due_at": "2025-10-10T15:00:00Z",
+              "created_at": "2025-10-08T12:00:00Z",
+              "data": {
+                "event": {
+                  "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                  "uid": "uid-a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                  "title": "Sync",
+                  "start_time": "2025-10-10T15:00:00Z",
+                  "end_time": "2025-10-10T15:30:00Z",
+                  "start_time_zone": "UTC",
+                  "end_time_zone": "UTC",
+                  "is_all_day": false,
+                  "status": "CONFIRMED",
+                  "location": null,
+                  "join_url": "https://meet.example.com/abc",
+                  "organizer": "bob@example.com",
+                  "calendar_id": "cal1",
+                  "series_id": null,
+                  "recurrence_id": null,
+                  "attendees": []
+                },
+                "next_occurrence": "2025-10-10T15:00:00Z",
+                "conflicts": [
+                  {
+                    "id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                    "uid": "uid-b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                    "title": "Lunch",
+                    "start_time": "2025-10-10T15:00:00Z",
+                    "end_time": "2025-10-10T16:00:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "CONFIRMED",
+                    "location": null,
+                    "join_url": "https://meet.example.com/abc",
+                    "organizer": "bob@example.com",
+                    "calendar_id": "cal1",
+                    "series_id": null,
+                    "recurrence_id": null,
+                    "attendees": []
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "held",
+              "key": "held:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "title": "held title",
+              "subtitle": "held subtitle",
+              "due_at": null,
+              "created_at": "2025-10-08T12:00:00Z",
+              "data": {
+                "event": {
+                  "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                  "uid": "uid-a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                  "title": "Sync",
+                  "start_time": "2025-10-10T15:00:00Z",
+                  "end_time": "2025-10-10T15:30:00Z",
+                  "start_time_zone": "UTC",
+                  "end_time_zone": "UTC",
+                  "is_all_day": false,
+                  "status": "CONFIRMED",
+                  "location": null,
+                  "join_url": "https://meet.example.com/abc",
+                  "organizer": "bob@example.com",
+                  "calendar_id": "cal1",
+                  "series_id": null,
+                  "recurrence_id": null,
+                  "attendees": []
+                },
+                "next_occurrence": "2025-10-10T15:00:00Z",
+                "conflicts": []
+              }
+            },
+            {
+              "kind": "conflict",
+              "key": "conflict:a1b2c3d4e5f60718293a4b5c6d7e8f90:b1c2d3e4f5a60718293a4b5c6d7e8f91",
+              "title": "conflict title",
+              "subtitle": "conflict subtitle",
+              "due_at": null,
+              "created_at": "2025-10-08T12:00:00Z",
+              "data": {
+                "events": [
+                  {
+                    "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                    "uid": "uid-a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                    "title": "Sync",
+                    "start_time": "2025-10-10T15:00:00Z",
+                    "end_time": "2025-10-10T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "CONFIRMED",
+                    "location": null,
+                    "join_url": "https://meet.example.com/abc",
+                    "organizer": "bob@example.com",
+                    "calendar_id": "cal1",
+                    "series_id": null,
+                    "recurrence_id": null,
+                    "attendees": []
+                  },
+                  {
+                    "id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                    "uid": "uid-b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                    "title": "Lunch",
+                    "start_time": "2025-10-10T15:00:00Z",
+                    "end_time": "2025-10-10T16:00:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "CONFIRMED",
+                    "location": null,
+                    "join_url": "https://meet.example.com/abc",
+                    "organizer": "bob@example.com",
+                    "calendar_id": "cal1",
+                    "series_id": null,
+                    "recurrence_id": null,
+                    "attendees": []
+                  }
+                ],
+                "overlap_start": "2025-10-10T15:00:00Z",
+                "overlap_end": "2025-10-10T15:30:00Z"
+              }
+            },
+            {
+              "kind": "task",
+              "key": "task:lin1",
+              "title": "task title",
+              "subtitle": "task subtitle",
+              "due_at": null,
+              "created_at": "2025-10-08T12:00:00Z",
+              "data": {
+                "lineage_id": "lin1",
+                "task_uuid": "t1",
+                "text": "Write the plan",
+                "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "week_start": "2025-10-06",
+                "rolled_over_count": 2
+              }
+            },
+            {
+              "kind": "ai",
+              "key": "ai:b1c2d3e4f5a60718293a4b5c6d7e8f91",
+              "title": "ai title",
+              "subtitle": "ai subtitle",
+              "due_at": null,
+              "created_at": "2025-10-08T12:00:00Z",
+              "data": {
+                "note_id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                "note_title": "Notes",
+                "sources": [
+                  "Claude Code"
+                ]
+              }
+            },
+            {
+              "kind": "org_invite",
+              "key": "org_invite:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "title": "org_invite title",
+              "subtitle": "You're invited to join",
+              "due_at": null,
+              "created_at": "2025-10-08T12:00:00Z",
+              "data": {
+                "invite_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "org_id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                "org_name": "Acme",
+                "role": "member",
+                "invited_by": null,
+                "expires_at": "2025-10-20T00:00:00Z"
+              }
+            },
+            {
+              "kind": "future_kind",
+              "key": "future_kind:x1",
+              "title": "future_kind title",
+              "subtitle": "future_kind subtitle",
+              "due_at": null,
+              "created_at": "2025-10-08T12:00:00Z",
+              "data": null
+            }
+          ],
+          "counts": {
+            "total": 9,
+            "proposal": 1,
+            "rsvp": 2,
+            "held": 1,
+            "conflict": 1,
+            "task": 1,
+            "ai": 1,
+            "org_invite": 1
+          },
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/needs-you/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list --kind filter",
+      "argv": [
+        "needs-you",
+        "list",
+        "--kind",
+        "task",
+        "--kind",
+        "ai"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/needs-you/",
+          "json": {
+            "items": [
+              {
+                "key": "proposal:c1d2e3f4a5b60718293a4b5c6d7e8f92",
+                "kind": "proposal",
+                "title": "proposal title",
+                "subtitle": "proposal subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "proposal_id": "c1d2e3f4a5b60718293a4b5c6d7e8f92",
+                  "item_count": 2,
+                  "source_client": "Claude Code",
+                  "expires_at": "2025-10-16T12:00:00Z",
+                  "review_url": "https://app.nocal.app/proposals/c1d2e3f4a5b60718293a4b5c6d7e8f92"
+                }
+              },
+              {
+                "key": "rsvp:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "kind": "rsvp",
+                "title": "rsvp title",
+                "subtitle": "rsvp subtitle",
+                "due_at": "2025-10-10T15:00:00Z",
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "accept",
+                  "maybe",
+                  "decline"
+                ],
+                "data": {
+                  "event": {
+                    "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                    "uid": "uid-a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                    "title": "Sync",
+                    "description": "not in the output",
+                    "start_time": "2025-10-10T15:00:00Z",
+                    "end_time": "2025-10-10T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "CONFIRMED",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example.com/abc"
+                    },
+                    "organizer": "bob@example.com",
+                    "calendar": "cal1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [],
+                    "attachments": [],
+                    "labels": [],
+                    "sender_trust": null,
+                    "remote_id": "r",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  },
+                  "next_occurrence": "2025-10-10T15:00:00Z",
+                  "conflicts": [
+                    {
+                      "id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                      "uid": "uid-b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                      "title": "Lunch",
+                      "description": "not in the output",
+                      "start_time": "2025-10-10T15:00:00Z",
+                      "end_time": "2025-10-10T16:00:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "CONFIRMED",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example.com/abc"
+                      },
+                      "organizer": "bob@example.com",
+                      "calendar": "cal1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [],
+                      "attachments": [],
+                      "labels": [],
+                      "sender_trust": null,
+                      "remote_id": "r",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    }
+                  ]
+                }
+              },
+              {
+                "key": "rsvp:b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                "kind": "rsvp",
+                "title": "rsvp title",
+                "subtitle": "rsvp subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "event": {
+                    "id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                    "uid": "uid-b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                    "title": "Prize claim",
+                    "description": "not in the output",
+                    "start_time": "2025-10-11T15:00:00Z",
+                    "end_time": "2025-10-11T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "CONFIRMED",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example.com/abc"
+                    },
+                    "organizer": "bob@example.com",
+                    "calendar": "cal1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [],
+                    "attachments": [],
+                    "labels": [],
+                    "sender_trust": {
+                      "level": "high-risk"
+                    },
+                    "remote_id": "r",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  },
+                  "next_occurrence": "2025-10-11T15:00:00Z",
+                  "conflicts": []
+                }
+              },
+              {
+                "key": "held:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "kind": "held",
+                "title": "held title",
+                "subtitle": "held subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "event": {
+                    "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                    "uid": "uid-a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                    "title": "Sync",
+                    "description": "not in the output",
+                    "start_time": "2025-10-10T15:00:00Z",
+                    "end_time": "2025-10-10T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "CONFIRMED",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example.com/abc"
+                    },
+                    "organizer": "bob@example.com",
+                    "calendar": "cal1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [],
+                    "attachments": [],
+                    "labels": [],
+                    "sender_trust": null,
+                    "remote_id": "r",
+                    "created": "2025-01-01T00:00:00Z",
+                    "updated": "2025-01-01T00:00:00Z"
+                  },
+                  "next_occurrence": "2025-10-10T15:00:00Z",
+                  "conflicts": []
+                }
+              },
+              {
+                "key": "conflict:a1b2c3d4e5f60718293a4b5c6d7e8f90:b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                "kind": "conflict",
+                "title": "conflict title",
+                "subtitle": "conflict subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "events": [
+                    {
+                      "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                      "uid": "uid-a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                      "title": "Sync",
+                      "description": "not in the output",
+                      "start_time": "2025-10-10T15:00:00Z",
+                      "end_time": "2025-10-10T15:30:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "CONFIRMED",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example.com/abc"
+                      },
+                      "organizer": "bob@example.com",
+                      "calendar": "cal1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [],
+                      "attachments": [],
+                      "labels": [],
+                      "sender_trust": null,
+                      "remote_id": "r",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    },
+                    {
+                      "id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                      "uid": "uid-b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                      "title": "Lunch",
+                      "description": "not in the output",
+                      "start_time": "2025-10-10T15:00:00Z",
+                      "end_time": "2025-10-10T16:00:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "CONFIRMED",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example.com/abc"
+                      },
+                      "organizer": "bob@example.com",
+                      "calendar": "cal1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [],
+                      "attachments": [],
+                      "labels": [],
+                      "sender_trust": null,
+                      "remote_id": "r",
+                      "created": "2025-01-01T00:00:00Z",
+                      "updated": "2025-01-01T00:00:00Z"
+                    }
+                  ],
+                  "overlap_start": "2025-10-10T15:00:00Z",
+                  "overlap_end": "2025-10-10T15:30:00Z"
+                }
+              },
+              {
+                "key": "task:lin1",
+                "kind": "task",
+                "title": "task title",
+                "subtitle": "task subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "lineage_id": "lin1",
+                  "task_uuid": "t1",
+                  "text": "Write the plan",
+                  "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                  "week_start": "2025-10-06",
+                  "rolled_over_count": 2
+                }
+              },
+              {
+                "key": "ai:b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                "kind": "ai",
+                "title": "ai title",
+                "subtitle": "ai subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "note_id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                  "note_title": "Notes",
+                  "sources": [
+                    "Claude Code"
+                  ]
+                }
+              },
+              {
+                "key": "org_invite:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "kind": "org_invite",
+                "title": "org_invite title",
+                "subtitle": "Invited by boss@example.com",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "invite_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                  "org_id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                  "org_name": "Acme",
+                  "role": "member",
+                  "token": "secret-token",
+                  "invited_by": "boss@example.com",
+                  "expires_at": "2025-10-20T00:00:00Z"
+                }
+              },
+              {
+                "key": "future_kind:x1",
+                "kind": "future_kind",
+                "title": "future_kind title",
+                "subtitle": "future_kind subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "anything": 1
+                }
+              }
+            ],
+            "counts": {
+              "total": 9,
+              "proposal": 1,
+              "rsvp": 2,
+              "held": 1,
+              "conflict": 1,
+              "task": 1,
+              "ai": 1,
+              "org_invite": 1,
+              "bogus": "x"
+            },
+            "etag": "e1",
+            "generated_at": "2025-10-09T12:00:00Z"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "kind": "task",
+              "key": "task:lin1",
+              "title": "task title",
+              "subtitle": "task subtitle",
+              "due_at": null,
+              "created_at": "2025-10-08T12:00:00Z",
+              "data": {
+                "lineage_id": "lin1",
+                "task_uuid": "t1",
+                "text": "Write the plan",
+                "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "week_start": "2025-10-06",
+                "rolled_over_count": 2
+              }
+            },
+            {
+              "kind": "ai",
+              "key": "ai:b1c2d3e4f5a60718293a4b5c6d7e8f91",
+              "title": "ai title",
+              "subtitle": "ai subtitle",
+              "due_at": null,
+              "created_at": "2025-10-08T12:00:00Z",
+              "data": {
+                "note_id": "b1c2d3e4f5a60718293a4b5c6d7e8f91",
+                "note_title": "Notes",
+                "sources": [
+                  "Claude Code"
+                ]
+              }
+            }
+          ],
+          "counts": {
+            "total": 9,
+            "proposal": 1,
+            "rsvp": 2,
+            "held": 1,
+            "conflict": 1,
+            "task": 1,
+            "ai": 1,
+            "org_invite": 1
+          },
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/needs-you/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list --kind no match text",
+      "argv": [
+        "needs-you",
+        "list",
+        "--kind",
+        "conflict"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/needs-you/",
+          "json": {
+            "items": [
+              {
+                "key": "proposal:c1d2e3f4a5b60718293a4b5c6d7e8f92",
+                "kind": "proposal",
+                "title": "proposal title",
+                "subtitle": "proposal subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "proposal_id": "c1d2e3f4a5b60718293a4b5c6d7e8f92",
+                  "item_count": 2,
+                  "source_client": "Claude Code",
+                  "expires_at": "2025-10-16T12:00:00Z",
+                  "review_url": "https://app.nocal.app/proposals/c1d2e3f4a5b60718293a4b5c6d7e8f92"
+                }
+              },
+              {
+                "key": "task:lin1",
+                "kind": "task",
+                "title": "task title",
+                "subtitle": "task subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "lineage_id": "lin1",
+                  "task_uuid": "t1",
+                  "text": "Write the plan",
+                  "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                  "week_start": "2025-10-06",
+                  "rolled_over_count": 2
+                }
+              }
+            ],
+            "counts": {
+              "total": 2,
+              "proposal": 1,
+              "task": 1
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Nothing of that kind needs you.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/needs-you/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text",
+      "argv": [
+        "needs-you",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/needs-you/",
+          "json": {
+            "items": [
+              {
+                "key": "proposal:c1d2e3f4a5b60718293a4b5c6d7e8f92",
+                "kind": "proposal",
+                "title": "proposal title",
+                "subtitle": "proposal subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "proposal_id": "c1d2e3f4a5b60718293a4b5c6d7e8f92",
+                  "item_count": 2,
+                  "source_client": "Claude Code",
+                  "expires_at": "2025-10-16T12:00:00Z",
+                  "review_url": "https://app.nocal.app/proposals/c1d2e3f4a5b60718293a4b5c6d7e8f92"
+                }
+              },
+              {
+                "key": "task:lin1",
+                "kind": "task",
+                "title": "task title",
+                "subtitle": "task subtitle",
+                "due_at": null,
+                "created_at": "2025-10-08T12:00:00Z",
+                "actions": [
+                  "open"
+                ],
+                "data": {
+                  "lineage_id": "lin1",
+                  "task_uuid": "t1",
+                  "text": "Write the plan",
+                  "note_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                  "week_start": "2025-10-06",
+                  "rolled_over_count": 2
+                }
+              }
+            ],
+            "counts": {
+              "total": 2,
+              "proposal": 1,
+              "task": 1
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "[proposal] proposal title: proposal subtitle  proposal:c1d2e3f4a5b60718293a4b5c6d7e8f92\n  Review in nocal: https://app.nocal.app/proposals/c1d2e3f4a5b60718293a4b5c6d7e8f92\n[task] task title: task subtitle  task:lin1\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/needs-you/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list empty text",
+      "argv": [
+        "needs-you",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/needs-you/",
+          "json": {
+            "items": [],
+            "counts": {
+              "total": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Nothing needs you.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/needs-you/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list bad kind",
+      "argv": [
+        "needs-you",
+        "list",
+        "--kind",
+        "email"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--kind must be one of: rsvp, held, conflict, proposal, task, ai, org_invite. Got \"email\"."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list insufficient_scope",
+      "argv": [
+        "needs-you",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/needs-you/",
+          "status": 403,
+          "json": {
+            "type": "client_error",
+            "errors": [
+              {
+                "code": "permission_denied",
+                "detail": "Missing required scope: agent:read",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "insufficient_scope",
+            "message": "HTTP 403: Missing required scope: agent:read. Use a NOCAL_TOKEN with that scope, or unset NOCAL_TOKEN and run `nocal login`.",
+            "status": 403,
+            "details": {
+              "type": "client_error",
+              "errors": [
+                {
+                  "code": "permission_denied",
+                  "detail": "Missing required scope: agent:read",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/needs-you/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "dismiss success",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "rsvp:a1b2c3d4e5f60718293a4b5c6d7e8f90"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/needs-you/dismiss/",
+          "json": {
+            "key": "rsvp:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "until": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "key": "rsvp:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "until": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/needs-you/dismiss/",
+            "body": {
+              "key": "rsvp:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "until": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "dismiss --until date",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "rsvp:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "--until",
+        "{{DAY+3}}"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/needs-you/dismiss/",
+          "json": {
+            "key": "rsvp:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "until": "{{DAY+3}}T00:00:00Z"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "key": "rsvp:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "until": "{{DAY+3}}T00:00:00Z"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/needs-you/dismiss/",
+            "body": {
+              "key": "rsvp:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+              "until": "{{DAY+3}}T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "dismiss --until text",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "task:lin1",
+        "--until",
+        "{{DAY+5}}T09:30:00Z"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/needs-you/dismiss/",
+          "json": {
+            "key": "task:lin1",
+            "until": "{{DAY+5}}T09:30:00Z"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Dismissed task:lin1 until {{DAY+5}}T09:30:00Z.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/needs-you/dismiss/",
+            "body": {
+              "key": "task:lin1",
+              "until": "{{DAY+5}}T09:30:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "dismiss --until past",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "rsvp:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "--until",
+        "{{DAY-2}}"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--until must be in the future. A date means the start of that local day; use the next day to hide an item through today."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "dismiss --until bad",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "rsvp:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "--until",
+        "next week"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--until must be a date (YYYY-MM-DD) or an ISO 8601 date and time, not \"next week\"."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "dismiss bad key",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "not a key"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"not a key\" is not an item key. Use a key from `nocal needs-you list`, such as rsvp:<event-id>."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "dismiss 404 api_error",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "rsvp:gone1"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/needs-you/dismiss/",
+          "status": 404,
+          "json": {
+            "detail": "Not found."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: Not found.",
+            "status": 404,
+            "details": {
+              "detail": "Not found."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/needs-you/dismiss/",
+            "body": {
+              "key": "rsvp:gone1",
+              "until": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "dismiss insufficient_scope",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "rsvp:x1"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/needs-you/dismiss/",
+          "status": 403,
+          "json": {
+            "type": "client_error",
+            "errors": [
+              {
+                "code": "permission_denied",
+                "detail": "Missing required scope: agent:write",
+                "attr": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "insufficient_scope",
+            "message": "HTTP 403: Missing required scope: agent:write. Use a NOCAL_TOKEN with that scope, or unset NOCAL_TOKEN and run `nocal login`.",
+            "status": 403,
+            "details": {
+              "type": "client_error",
+              "errors": [
+                {
+                  "code": "permission_denied",
+                  "detail": "Missing required scope: agent:write",
+                  "attr": null
+                }
+              ]
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/needs-you/dismiss/",
+            "body": {
+              "key": "rsvp:x1",
+              "until": null
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

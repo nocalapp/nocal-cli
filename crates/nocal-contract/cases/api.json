@@ -1,0 +1,948 @@
+{
+  "cases": [
+    {
+      "name": "get",
+      "argv": [
+        "api",
+        "GET",
+        "/me/"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": 7,
+          "login_email": "ada@example.com",
+          "email": "ada@example.com",
+          "first_name": "Ada",
+          "last_name": "Lovelace"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "method is case-insensitive",
+      "argv": [
+        "api",
+        "get",
+        "/me/"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": 7,
+          "login_email": "ada@example.com",
+          "email": "ada@example.com",
+          "first_name": "Ada",
+          "last_name": "Lovelace"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "path without leading slash",
+      "argv": [
+        "api",
+        "GET",
+        "me/"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": 7,
+          "login_email": "ada@example.com",
+          "email": "ada@example.com",
+          "first_name": "Ada",
+          "last_name": "Lovelace"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get fields go to the query",
+      "argv": [
+        "api",
+        "GET",
+        "/notes/search/",
+        "-F",
+        "q=plan",
+        "-F",
+        "limit=5",
+        "-f",
+        "raw=007"
+      ],
+      "routes": [
+        {
+          "path": "/notes/search/",
+          "json": {
+            "results": [],
+            "next": null,
+            "count": 0
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "results": [],
+          "next": null,
+          "count": 0
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/search/",
+            "query": {
+              "q": "plan",
+              "limit": "5",
+              "raw": "007"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "post fields go to the body",
+      "argv": [
+        "api",
+        "POST",
+        "/tasks/",
+        "-F",
+        "text=Buy milk",
+        "-F",
+        "count=3",
+        "-F",
+        "done=false",
+        "-F",
+        "note=null",
+        "-f",
+        "raw=true",
+        "-F",
+        "tags[]=a",
+        "-F",
+        "tags[]=b"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/tasks/",
+          "status": 201,
+          "json": {
+            "uuid": "t-1"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "uuid": "t-1"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/tasks/",
+            "body": {
+              "text": "Buy milk",
+              "count": 3,
+              "done": false,
+              "note": null,
+              "tags": [
+                "a",
+                "b"
+              ],
+              "raw": "true"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "input from stdin",
+      "argv": [
+        "api",
+        "PATCH",
+        "/notes/n1/",
+        "--input",
+        "-"
+      ],
+      "stdin": "{\"title\": \"New\"}",
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/notes/n1/",
+          "json": {
+            "id": "n1",
+            "title": "New"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "n1",
+          "title": "New"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/notes/n1/",
+            "body": {
+              "title": "New"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "input from a file with query fields",
+      "argv": [
+        "api",
+        "POST",
+        "/notes/",
+        "--input",
+        "body.json",
+        "-F",
+        "folder=f1"
+      ],
+      "files": {
+        "body.json": {
+          "title": "From file"
+        }
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/notes/",
+          "json": {
+            "id": "n2"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "n2"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/",
+            "query": {
+              "folder": "f1"
+            },
+            "body": {
+              "title": "From file"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "input that is not json is sent as is",
+      "argv": [
+        "api",
+        "POST",
+        "/notes/",
+        "--input",
+        "-"
+      ],
+      "stdin": "plain text body",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/notes/",
+          "json": {
+            "id": "n3"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "n3"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/",
+            "body": "plain text body"
+          }
+        ]
+      }
+    },
+    {
+      "name": "delete with 204",
+      "argv": [
+        "api",
+        "DELETE",
+        "/notes/n1/"
+      ],
+      "routes": [
+        {
+          "method": "DELETE",
+          "path": "/notes/n1/",
+          "status": 204
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": null,
+        "stderr": null,
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/notes/n1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "bare array response",
+      "argv": [
+        "api",
+        "GET",
+        "/folders/f1/space-events/"
+      ],
+      "routes": [
+        {
+          "path": "/folders/f1/space-events/",
+          "json": [
+            {
+              "id": 1
+            },
+            {
+              "id": 2
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": [
+          {
+            "id": 1
+          },
+          {
+            "id": 2
+          }
+        ],
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/f1/space-events/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "text response",
+      "argv": [
+        "api",
+        "GET",
+        "/notes/export/"
+      ],
+      "routes": [
+        {
+          "path": "/notes/export/",
+          "text": "hello text"
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "hello text\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/export/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "custom header",
+      "argv": [
+        "api",
+        "GET",
+        "/me/",
+        "-H",
+        "X-Trace:abc123"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": 7,
+          "login_email": "ada@example.com",
+          "email": "ada@example.com",
+          "first_name": "Ada",
+          "last_name": "Lovelace"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/",
+            "headers": {
+              "x-trace": "abc123"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "authorization header is refused",
+      "argv": [
+        "api",
+        "GET",
+        "/me/",
+        "-H",
+        "Authorization: Bearer other"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "-H cannot set Authorization. The CLI sets it from your login and API URL."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "bad method is usage",
+      "argv": [
+        "api",
+        "FETCH",
+        "/me/"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Unknown HTTP method \"FETCH\". Use one of: GET, POST, PUT, PATCH, DELETE."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "bad field is usage",
+      "argv": [
+        "api",
+        "POST",
+        "/tasks/",
+        "-F",
+        "novalue"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Field \"novalue\" must look like key=value."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "absolute url to another host is refused",
+      "argv": [
+        "api",
+        "GET",
+        "https://evil.example.com/me/"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Refusing to send credentials to \"https://evil.example.com/me/\". Pass a path, or a URL under {{API}}."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "absolute url to the api host",
+      "argv": [
+        "api",
+        "GET",
+        "{{API}}/me/"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": 7,
+          "login_email": "ada@example.com",
+          "email": "ada@example.com",
+          "first_name": "Ada",
+          "last_name": "Lovelace"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "404 is api_error with details",
+      "argv": [
+        "api",
+        "GET",
+        "/notes/missing/"
+      ],
+      "routes": [
+        {
+          "path": "/notes/missing/",
+          "status": 404,
+          "json": {
+            "detail": "Not found."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": {
+          "detail": "Not found."
+        },
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 404: Not found.",
+            "status": 404,
+            "details": {
+              "detail": "Not found."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/missing/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "401 is auth",
+      "argv": [
+        "api",
+        "GET",
+        "/me/"
+      ],
+      "routes": [
+        {
+          "path": "/me/",
+          "status": 401,
+          "json": {
+            "detail": "Invalid token."
+          }
+        }
+      ],
+      "expect": {
+        "exit": 3,
+        "stdout": {
+          "detail": "Invalid token."
+        },
+        "stderr": {
+          "error": {
+            "code": "auth_required",
+            "message": "The API rejected NOCAL_TOKEN. It may have expired. Set a new token, or unset it to use your saved login. (Invalid token.)",
+            "status": 401,
+            "details": {
+              "detail": "Invalid token."
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "paginate follows next links",
+      "argv": [
+        "api",
+        "GET",
+        "/labels/",
+        "--paginate"
+      ],
+      "routes": [
+        {
+          "path": "/labels/",
+          "query": {
+            "page": "2"
+          },
+          "json": {
+            "results": [
+              {
+                "id": "l2"
+              }
+            ],
+            "next": null,
+            "count": 2
+          }
+        },
+        {
+          "path": "/labels/",
+          "json": {
+            "results": [
+              {
+                "id": "l1"
+              }
+            ],
+            "next": "{{API}}/labels/?page=2",
+            "count": 2
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "{\"results\":[{\"id\":\"l1\"}],\"next\":\"{{API}}/labels/?page=2\",\"count\":2}\n{\"results\":[{\"id\":\"l2\"}],\"next\":null,\"count\":2}\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/labels/"
+          },
+          {
+            "method": "GET",
+            "path": "/labels/",
+            "query": {
+              "page": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "paginate is GET only",
+      "argv": [
+        "api",
+        "POST",
+        "/labels/",
+        "--paginate"
+      ],
+      "routes": [
+        {
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--paginate works only with GET."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "output writes a file",
+      "argv": [
+        "api",
+        "GET",
+        "/notes/export/",
+        "--output",
+        "notes.zip"
+      ],
+      "check_files": [
+        "notes.zip"
+      ],
+      "routes": [
+        {
+          "path": "/notes/export/",
+          "text": "PK zip bytes",
+          "content_type": "application/zip"
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "path": "notes.zip",
+          "bytes": 12
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/export/"
+          }
+        ],
+        "files": {
+          "notes.zip": "PK zip bytes"
+        }
+      }
+    },
+    {
+      "name": "output to stdout",
+      "argv": [
+        "api",
+        "GET",
+        "/notes/export/",
+        "--output",
+        "-"
+      ],
+      "routes": [
+        {
+          "path": "/notes/export/",
+          "text": "PK zip bytes",
+          "content_type": "application/zip"
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "PK zip bytes",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/export/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "output with an error status writes nothing",
+      "argv": [
+        "api",
+        "GET",
+        "/notes/export/",
+        "--output",
+        "notes.zip"
+      ],
+      "check_files": [
+        "notes.zip"
+      ],
+      "routes": [
+        {
+          "path": "/notes/export/",
+          "status": 500,
+          "json": {
+            "detail": "boom"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 4,
+        "stdout": {
+          "detail": "boom"
+        },
+        "stderr": {
+          "error": {
+            "code": "api_error",
+            "message": "HTTP 500: boom",
+            "status": 500,
+            "details": {
+              "detail": "boom"
+            }
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/export/"
+          }
+        ],
+        "files": {
+          "notes.zip": null
+        }
+      }
+    },
+    {
+      "name": "text mode prints the body",
+      "argv": [
+        "api",
+        "GET",
+        "/me/"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": 7,
+          "login_email": "ada@example.com",
+          "email": "ada@example.com",
+          "first_name": "Ada",
+          "last_name": "Lovelace"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    }
+  ]
+}
