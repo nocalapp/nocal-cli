@@ -186,28 +186,30 @@ pub enum SendError {
     Other(String),
 }
 
-/// Send one request. `follow` false: return a 3xx as is.
+/// Send one request. A 3xx comes back as is: `ApiClient` follows
+/// redirects itself, so it can drop the token and run the approve guard
+/// on each hop.
 pub fn send_raw(
     method: &str,
     url: &str,
     headers: &[(String, String)],
     body: Option<Vec<u8>>,
     timeout_ms: u64,
-    follow: bool,
 ) -> std::result::Result<RawResponse, SendError> {
     let config = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_global(Some(Duration::from_millis(timeout_ms)))
         .proxy(None)
-        .max_redirects(if follow { 20 } else { 0 })
-        .redirect_auth_headers(ureq::config::RedirectAuthHeaders::SameHost)
+        .max_redirects(0)
         .user_agent(ureq::config::AutoHeaderValue::None)
         .accept(ureq::config::AutoHeaderValue::None)
         .build();
     let agent = ureq::Agent::new_with_config(config);
     let mut builder = ureq::http::Request::builder().method(method).uri(url);
     for (name, value) in headers {
-        builder = builder.header(name.as_str(), value.as_str());
+        let value = ureq::http::HeaderValue::from_bytes(&byte_string(value)?)
+            .map_err(|e| SendError::Other(e.to_string()))?;
+        builder = builder.header(name.as_str(), value);
     }
     let request = builder
         .body(body.unwrap_or_default())
@@ -218,7 +220,10 @@ pub fn send_raw(
     for (name, value) in response.headers() {
         let name = name.as_str().to_lowercase();
         let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
-        if let Some(existing) = list.iter_mut().find(|(n, _)| *n == name) {
+        // fetch() joins repeats with ", ", except Set-Cookie: one per line.
+        if name == "set-cookie" {
+            list.push((name, value));
+        } else if let Some(existing) = list.iter_mut().find(|(n, _)| *n == name) {
             existing.1.push_str(", ");
             existing.1.push_str(&value);
         } else {
@@ -232,6 +237,21 @@ pub fn send_raw(
         headers: list,
         body: Box::new(BodyRead(body)),
     })
+}
+
+/// A header value as fetch() sends it: each char up to U+00FF is one
+/// byte (Latin-1). A wider char fails as fetch()'s ByteString check does.
+fn byte_string(value: &str) -> std::result::Result<Vec<u8>, SendError> {
+    let mut out = Vec::with_capacity(value.len());
+    for (i, unit) in value.encode_utf16().enumerate() {
+        if unit > 0xff {
+            return Err(SendError::Other(format!(
+                "Cannot convert argument to a ByteString because the character at index {i} has a value of {unit} which is greater than 255."
+            )));
+        }
+        out.push(unit as u8);
+    }
+    Ok(out)
 }
 
 /// Maps read errors from the body: a timeout keeps its kind.
@@ -495,9 +515,85 @@ impl ApiClient {
         } else {
             self.timeout_ms
         };
-        send_raw(&req.method, url.as_str(), &headers, body, timeout, true)
-            .map_err(|e| network_error(&origin_of(url), e))
+        follow_redirects(url, &req.method, headers, body, timeout)
     }
+}
+
+/// The most redirects a request follows, as fetch().
+pub const MAX_REDIRECTS: usize = 20;
+
+/// Request body headers that fetch() drops when a redirect turns the
+/// request into a GET.
+const BODY_HEADERS: [&str; 4] = [
+    "content-type",
+    "content-encoding",
+    "content-language",
+    "content-location",
+];
+
+/// Send a request and follow redirects by fetch()'s rules, with two
+/// guards fetch() does not have:
+///
+/// - The Authorization header goes only to the first URL's origin (scheme,
+///   host and port). After one hop to another origin it is gone for good.
+/// - Every hop runs the approve guard, so a redirect to a route that
+///   decides a proposal is refused.
+///
+/// Method rules: a 303 turns any method but GET and HEAD into a GET with
+/// no body; a 301 or 302 does the same only for POST; a 307 or 308 keeps
+/// the method and the body. The timeout covers all hops.
+pub fn follow_redirects(
+    url: &Url,
+    method: &str,
+    mut headers: Vec<(String, String)>,
+    mut body: Option<Vec<u8>>,
+    timeout_ms: u64,
+) -> Result<RawResponse> {
+    let place = origin_of(url);
+    let fail =
+        |reason: &str| network_error(&place, SendError::Other(format!("fetch failed ({reason})")));
+    let start = std::time::Instant::now();
+    let mut current = url.clone();
+    let mut method = method.to_string();
+    for hop in 0..=MAX_REDIRECTS {
+        let left = timeout_ms.saturating_sub(start.elapsed().as_millis() as u64);
+        if left == 0 {
+            return Err(network_error(&place, SendError::Timeout));
+        }
+        let raw = send_raw(&method, current.as_str(), &headers, body.clone(), left)
+            .map_err(|e| network_error(&place, e))?;
+        if !matches!(raw.status, 301 | 302 | 303 | 307 | 308) {
+            return Ok(raw);
+        }
+        let Some(location) = raw
+            .headers
+            .iter()
+            .find(|(n, _)| n == "location")
+            .map(|(_, v)| v.clone())
+        else {
+            return Ok(raw);
+        };
+        if hop == MAX_REDIRECTS {
+            return Err(fail("redirect count exceeded"));
+        }
+        let next = current.join(&location).map_err(|_| fail("Invalid URL"))?;
+        if !matches!(next.scheme(), "http" | "https") {
+            return Err(fail("URL scheme must be a HTTP(S) scheme"));
+        }
+        assert_not_approve_route(&next)?;
+        let to_get = (raw.status == 303 && method != "GET" && method != "HEAD")
+            || (matches!(raw.status, 301 | 302) && method == "POST");
+        if to_get {
+            method = "GET".into();
+            body = None;
+            headers.retain(|(n, _)| !BODY_HEADERS.contains(&n.to_lowercase().as_str()));
+        }
+        if origin_of(&next) != place {
+            headers.retain(|(n, _)| !n.eq_ignore_ascii_case("authorization"));
+        }
+        current = next;
+    }
+    Err(fail("redirect count exceeded"))
 }
 
 fn scope_list(details: Option<&Value>) -> Vec<String> {
@@ -590,7 +686,7 @@ fn read_response(url: &Url, raw: RawResponse, binary: bool, stream: bool) -> Res
         response.bytes = Some(bytes);
     }
     if !response.text.is_empty() {
-        response.data = serde_json::from_str(&response.text).ok();
+        response.data = crate::js::parse(&response.text);
     }
     Ok(response)
 }
@@ -632,6 +728,212 @@ pub fn error_detail(data: Option<&Value>) -> Option<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+
+    /// What a fake server saw: "METHOD /path auth=<header or -> body=<body>".
+    type Seen = Arc<Mutex<Vec<String>>>;
+
+    /// A fake server on 127.0.0.1. `answer` gets the path and returns the
+    /// status and the Location header (empty: a 200 JSON answer).
+    fn serve(seen: Seen, answer: impl Fn(&str) -> (u16, String) + Send + 'static) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let name = base.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { return };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut first = String::new();
+                reader.read_line(&mut first).unwrap();
+                let (mut auth, mut length) = ("-".to_string(), 0);
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    let lower = line.to_lowercase();
+                    if lower.starts_with("authorization:") {
+                        auth = line[14..].trim().to_string();
+                    }
+                    if lower.starts_with("content-length:") {
+                        length = line[15..].trim().parse().unwrap();
+                    }
+                    if line == "\r\n" || line.is_empty() {
+                        break;
+                    }
+                }
+                let mut body = vec![0; length];
+                reader.read_exact(&mut body).unwrap();
+                let mut parts = first.split_whitespace();
+                let (method, path) = (parts.next().unwrap(), parts.next().unwrap());
+                seen.lock().unwrap().push(format!(
+                    "{name} {method} {path} auth={auth} body={}",
+                    String::from_utf8_lossy(&body)
+                ));
+                let (status, location) = answer(path);
+                let mut stream = stream;
+                if location.is_empty() {
+                    write!(stream, "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}").unwrap();
+                } else {
+                    write!(stream, "HTTP/1.1 {status} X\r\nlocation: {location}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").unwrap();
+                }
+            }
+        });
+        base
+    }
+
+    fn client(base: &str) -> ApiClient {
+        ApiClient {
+            base_url: base.to_string(),
+            session: Session::Env("tok".into()),
+            user_agent: "test".into(),
+            timeout_ms: 5_000,
+        }
+    }
+
+    fn json_post(path: &str) -> ApiRequest {
+        let mut req = ApiRequest::new("POST", path);
+        req.body = RequestBody::Json(json!({"a": 1}));
+        req
+    }
+
+    #[test]
+    fn redirect_to_another_port_drops_the_token() {
+        let seen: Seen = Arc::default();
+        let other = serve(seen.clone(), |_| (200, String::new()));
+        let target = format!("{other}/landed/");
+        let base = serve(seen.clone(), move |path| match path {
+            "/same/" => (302, "/landed/".into()),
+            "/away/" => (302, target.clone()),
+            _ => (200, String::new()),
+        });
+        let api = client(&base);
+        let response = api.request(&ApiRequest::new("GET", "/same/")).unwrap();
+        assert_eq!(response.status, 200);
+        let response = api.request(&ApiRequest::new("GET", "/away/")).unwrap();
+        assert_eq!(response.status, 200);
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(
+            seen,
+            vec![
+                format!("{base} GET /same/ auth=Bearer tok body="),
+                format!("{base} GET /landed/ auth=Bearer tok body="),
+                format!("{base} GET /away/ auth=Bearer tok body="),
+                format!("{other} GET /landed/ auth=- body="),
+            ]
+        );
+    }
+
+    #[test]
+    fn token_stays_gone_after_leaving_the_origin() {
+        let seen: Seen = Arc::default();
+        let base_cell: Arc<Mutex<String>> = Arc::default();
+        let back = base_cell.clone();
+        let other = serve(seen.clone(), move |_| {
+            (307, format!("{}/back/", back.lock().unwrap()))
+        });
+        let target = format!("{other}/hop/");
+        let base = serve(seen.clone(), move |path| match path {
+            "/start/" => (307, target.clone()),
+            _ => (200, String::new()),
+        });
+        *base_cell.lock().unwrap() = base.clone();
+        client(&base)
+            .request(&ApiRequest::new("GET", "/start/"))
+            .unwrap();
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen[2], format!("{base} GET /back/ auth=- body="));
+    }
+
+    #[test]
+    fn redirect_to_an_approve_route_is_refused() {
+        for location in [
+            "/agent/proposals/p1/approve-all/",
+            "/agent/proposals/p1/items/i1/reject/",
+            "/AGENT/proposals/p1/items/i1/%61pprove/",
+            "/mcp",
+        ] {
+            let seen: Seen = Arc::default();
+            let to = location.to_string();
+            let base = serve(seen.clone(), move |path| {
+                if path == "/start/" {
+                    (302, to.clone())
+                } else {
+                    (200, String::new())
+                }
+            });
+            let err = client(&base)
+                .request(&ApiRequest::new("GET", "/start/"))
+                .err()
+                .unwrap();
+            assert_eq!(err.code, "approve_requires_nocal", "{location}");
+            assert_eq!(seen.lock().unwrap().len(), 1, "{location}");
+        }
+    }
+
+    #[test]
+    fn redirect_method_rules() {
+        let cases: [(&str, u16, &str, &str); 9] = [
+            ("POST", 303, "GET", ""),
+            ("PUT", 303, "GET", ""),
+            ("DELETE", 303, "GET", ""),
+            ("POST", 301, "GET", ""),
+            ("POST", 302, "GET", ""),
+            ("POST", 307, "POST", "{\"a\":1}"),
+            ("PATCH", 308, "PATCH", "{\"a\":1}"),
+            ("DELETE", 302, "DELETE", "{\"a\":1}"),
+            ("PUT", 301, "PUT", "{\"a\":1}"),
+        ];
+        for (method, status, want_method, want_body) in cases {
+            let seen: Seen = Arc::default();
+            let base = serve(seen.clone(), move |path| {
+                if path == "/start/" {
+                    (status, "/next/".into())
+                } else {
+                    (200, String::new())
+                }
+            });
+            let mut req = json_post("/start/");
+            req.method = method.into();
+            client(&base).request(&req).unwrap();
+            let seen = seen.lock().unwrap().clone();
+            assert_eq!(
+                seen[1],
+                format!("{base} {want_method} /next/ auth=Bearer tok body={want_body}"),
+                "{method} {status}"
+            );
+        }
+    }
+
+    #[test]
+    fn header_values_are_latin1_bytes() {
+        assert_eq!(byte_string("aé").unwrap(), vec![b'a', 0xe9]);
+        let SendError::Other(message) = byte_string("a€").unwrap_err() else {
+            panic!()
+        };
+        assert_eq!(
+            message,
+            "Cannot convert argument to a ByteString because the character at index 1 has a value of 8364 which is greater than 255."
+        );
+    }
+
+    #[test]
+    fn too_many_redirects_is_a_network_error() {
+        let seen: Seen = Arc::default();
+        let base = serve(seen.clone(), |_| (302, "/again/".into()));
+        let err = client(&base)
+            .request(&ApiRequest::new("GET", "/start/"))
+            .err()
+            .unwrap();
+        assert_eq!(err.code, "network_error");
+        assert!(
+            err.message
+                .ends_with("fetch failed (redirect count exceeded)"),
+            "{}",
+            err.message
+        );
+        assert_eq!(seen.lock().unwrap().len(), MAX_REDIRECTS + 1);
+    }
 
     #[test]
     fn resolves_and_guards_hosts() {

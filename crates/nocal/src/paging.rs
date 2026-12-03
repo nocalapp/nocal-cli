@@ -68,10 +68,8 @@ fn decode_object(token: &str) -> Result<Map<String, Value>> {
     }
     let bytes = base64url_decode(token);
     let text = String::from_utf8_lossy(&bytes);
-    match serde_json::from_str::<Value>(
-        text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}'),
-    ) {
-        Ok(Value::Object(map)) => Ok(map),
+    match crate::js::parse(text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')) {
+        Some(Value::Object(map)) => Ok(map),
         _ => Err(bad_cursor()),
     }
 }

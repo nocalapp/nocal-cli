@@ -287,7 +287,6 @@ fn refresh_tokens(
         &headers,
         Some(body.into_bytes()),
         timeout_ms,
-        false,
     )
     .map_err(|e| other(network_error(token_url, e)))?;
     if matches!(raw.status, 301 | 302 | 303 | 307 | 308) {
@@ -302,7 +301,7 @@ fn refresh_tokens(
     let body: Option<Value> = if text.is_empty() {
         None
     } else {
-        serde_json::from_str(text).ok()
+        crate::js::parse(text)
     };
     let ok = (200..300).contains(&raw.status);
     if !ok {

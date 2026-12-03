@@ -31,10 +31,7 @@ pub fn write_download(out: &Output, path: &str, response: ApiResponse) -> Result
         return Ok(());
     }
     let target = Path::new(path);
-    let dir = match target.parent() {
-        Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
-        _ => ".".into(),
-    };
+    let dir = target.parent().map(normalize).unwrap_or_default();
     let base = target
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -107,5 +104,48 @@ fn each_chunk(
             Err(e) => return Err::<(), CliError>(read_error(origin, &e)),
         };
         handle(&buf[..n])?;
+    }
+}
+
+/// Node's `path.join` of a folder: `.` parts dropped and `..` resolved
+/// where it can be, so `./x` writes its temp file as `.x...part`.
+fn normalize(path: &Path) -> std::path::PathBuf {
+    use std::path::Component;
+    let mut out = std::path::PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) =>
+            {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn temp_folder_matches_node_join() {
+        let dir = |p: &str| {
+            Path::new(p)
+                .parent()
+                .map(normalize)
+                .unwrap_or_default()
+                .join(".f.part")
+                .to_string_lossy()
+                .into_owned()
+        };
+        assert_eq!(dir("f"), ".f.part");
+        assert_eq!(dir("./f"), ".f.part");
+        assert_eq!(dir("a/./b/f"), "a/b/.f.part");
+        assert_eq!(dir("a/../b/f"), "b/.f.part");
+        assert_eq!(dir("../f"), "../.f.part");
+        assert_eq!(dir("/tmp/f"), "/tmp/.f.part");
     }
 }
