@@ -629,16 +629,18 @@ async function questions(
   const completionCurrent = plan ? readText(plan.file) === script : true;
   const state = s.wantSkill ? skillState(dir) : "current";
   const rcNeeded = Boolean(plan?.rc && !readText(plan.rc.file)?.includes(plan.rc.marker));
+  const skillAsked = state === "missing" || state === "old" || state === "modified";
   const count =
     (s.fromNpx ? 1 : 0) +
     (s.who === undefined && s.browser ? 1 : 0) +
     (plan && !completionCurrent ? 1 : 0) +
     (rcNeeded ? 1 : 0) +
-    (state === "missing" || state === "old" || state === "modified" ? 1 : 0) +
+    (skillAsked ? 1 : 0) +
     (s.companion.offer && !s.companion.on ? 1 : 0);
   // Some questions depend on an earlier answer: the rc line comes only once
   // the completion file is written, and a skipped npx install skips the rest.
-  const maybe = (rcNeeded && plan !== undefined && !existsSync(plan.file)) || s.fromNpx;
+  const afterInstall = Boolean(plan && !completionCurrent) || rcNeeded || skillAsked;
+  const maybe = (rcNeeded && plan !== undefined && !existsSync(plan.file)) || (s.fromNpx && afterInstall);
   const asks = maybe && count > 1 ? `Up to ${(NUMBERS[count] ?? "").toLowerCase()}` : NUMBERS[count];
   person.tell(pen.title("Set up nocal", count ? `${asks}. Each one says what Enter does.` : "Nothing to ask: you are set up."));
   let more = true;

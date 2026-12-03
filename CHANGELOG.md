@@ -6,6 +6,8 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-03
+
 ### Changed
 
 - `nocal setup` says "Up to three questions" when a question depends on an

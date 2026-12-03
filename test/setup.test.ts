@@ -164,6 +164,16 @@ describe("nocal setup at a terminal", () => {
     expect(t.login).not.toHaveBeenCalled();
   });
 
+  it("gives the exact count when the rc line is asked whatever the answer", async () => {
+    const t = setup({ answers: ["", "", ""], env: { SSH_CONNECTION: "1 2 3 4" } });
+    mkdirSync(join(t.home, ".zfunc"), { recursive: true });
+    writeFileSync(join(t.home, ".zfunc", "_nocal"), "#compdef nocal\n# old\n");
+    expect(await t.run(["setup"])).toBe(0);
+    expect(t.stdout.text).toContain("Three questions.");
+    expect(t.stdout.text).not.toContain("Up to");
+    expect(t.stdout.text).toContain("Add this line to ~/.zshrc?");
+  });
+
   it("a failed sign-in does not end the setup", async () => {
     const t = setup({ answers: ["y", "", ""] });
     t.login.mockRejectedValueOnce(new Error("The login timed out."));
