@@ -145,7 +145,10 @@ The Rust CLI (`crates/nocal`) does not have every command yet.
 Every binary except the TypeScript build (`node ...`) skips these. CI runs
 the suite on both builds. A pending case that passes, a pending command
 that exists, or an entry that matches no case fails the run, so the list
-only gets shorter. When you port a command, remove its entries.
+only gets shorter. A skipped case must also run a command listed in
+`help` (its first argv words, flags left out). So a prefix such as
+`notes/` cannot hide a new case for a ported command such as
+`notes trash list`. When you port a command, remove its entries.
 
 ```sh
 cargo build -p nocal

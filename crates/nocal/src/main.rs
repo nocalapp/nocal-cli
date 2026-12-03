@@ -17,11 +17,15 @@ fn main() {
     // nest up to js::MAX_JSON_DEPTH levels. The main thread's 8 MB is not
     // enough for that in every build, so run on a thread with more. The
     // stack is reserved, not used, until it is needed.
-    let code = std::thread::Builder::new()
+    // If the thread cannot start, run here: only very deep JSON needs it.
+    let run = std::sync::Arc::new((argv, env));
+    let shared = run.clone();
+    let code = match std::thread::Builder::new()
         .stack_size(256 << 20)
-        .spawn(move || nocal::run(&argv, env))
-        .expect("start the main thread")
-        .join()
-        .unwrap_or(1);
+        .spawn(move || nocal::run(&shared.0, shared.1.clone()))
+    {
+        Ok(handle) => handle.join().unwrap_or(1),
+        Err(_) => nocal::run(&run.0, run.1.clone()),
+    };
     std::process::exit(code);
 }

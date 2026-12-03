@@ -78,6 +78,28 @@ impl Pending {
     }
 }
 
+impl Pending {
+    /// The pending command a case runs: the first words of its argv (flags
+    /// left out) that name a command in `help`. `None` when the case runs
+    /// a command that is already ported, so a prefix entry such as
+    /// `notes/` cannot hide a new failing case for a ported command.
+    pub fn case_command(&self, argv: &[String]) -> Option<&str> {
+        let words: Vec<&str> = argv
+            .iter()
+            .map(String::as_str)
+            .filter(|w| !w.starts_with('-'))
+            .collect();
+        self.help
+            .iter()
+            .filter(|p| {
+                let parts: Vec<&str> = p.split(' ').collect();
+                words.starts_with(&parts)
+            })
+            .max_by_key(|p| p.len())
+            .map(String::as_str)
+    }
+}
+
 /// True for the TypeScript build: `node <script>`.
 pub fn is_typescript_build(bin: &[String]) -> bool {
     bin.first()

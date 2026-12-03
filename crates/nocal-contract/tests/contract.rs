@@ -91,7 +91,15 @@ fn contract_cases() {
             None => vec!["no expect (run with RECORD=1)".to_string()],
             Some(expect) => compare(expect, actual),
         };
-        match (pending.case_entry(id), problems.is_empty()) {
+        let entry = pending.case_entry(id);
+        if entry.is_some() && pending.case_command(&Case(case).argv()).is_none() {
+            failures.push(format!(
+                "{id}: pending.json skips it, but it runs a command that is not in pending.json's \"help\" list (argv {:?}). A ported command's cases must pass: list the pending cases by id instead.",
+                Case(case).argv()
+            ));
+            continue;
+        }
+        match (entry, problems.is_empty()) {
             (Some(_), false) => skipped += 1,
             (Some(entry), true) => failures.push(format!(
                 "{id}: passes, but pending.json lists it as {entry:?}. Remove it from the list (or list the cases that still fail by id)."
