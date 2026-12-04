@@ -647,4 +647,125 @@ mod tests {
         let v = start_run(&fake::client(&base), &json!({"kind": "ask"})).unwrap();
         assert_eq!(v["run_id"], "r1");
     }
+
+    /// `nocal ask` checks the API's start answer like the companion checks
+    /// the web app's request: an MCP URL off nocal's API, a bad run token
+    /// or an out-of-range budget is refused, reported failed, and no CLI
+    /// runs. A valid answer (the control) does start the fake CLI.
+    #[cfg(unix)]
+    #[test]
+    fn a_bad_start_answer_runs_nothing() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!(
+            "nocal-ask-start-{}",
+            crate::private_file::random_hex(6)
+        ));
+        std::fs::create_dir_all(dir.join("config")).unwrap();
+        let marker = dir.join("ran");
+        let program = dir.join("claude");
+        std::fs::write(
+            &program,
+            format!("#!/bin/sh\n/usr/bin/touch '{}'\n", marker.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let good_token = format!("nocal_run_{}", "a".repeat(20));
+        let run = |change: &dyn Fn(&mut Value)| {
+            let _ = std::fs::remove_file(&marker);
+            let answer = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+            let (base, seen) = fake::serve({
+                let answer = answer.clone();
+                move |_, method, path| match (method, path) {
+                    ("POST", "/agent/runs/local/") => (201, answer.lock().unwrap().clone()),
+                    _ => (200, "{}".into()),
+                }
+            });
+            let mut start = json!({
+                "run_id": "run_1",
+                "conversation_id": "run_1",
+                "system_prompt": "You are nocal.",
+                "first_message": "Hi",
+                "mcp_url": format!("{base}/mcp"),
+                "run_token": good_token,
+                "budget_seconds": 30,
+            });
+            change(&mut start);
+            *answer.lock().unwrap() = start.to_string();
+            let env: crate::config::Env = [
+                ("NOCAL_API_URL", base.as_str()),
+                ("NOCAL_TOKEN", "t"),
+                ("NOCAL_CONFIG_DIR", dir.join("config").to_str().unwrap()),
+                ("HOME", dir.to_str().unwrap()),
+            ]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+            let ctx = Ctx::new(env, Default::default());
+            let req = AskRequest {
+                question: "Hi",
+                harness: Harness::ClaudeCode,
+                model: None,
+                previous_run_id: None,
+            };
+            let launch = Launch {
+                program: program.clone(),
+                args: Vec::new(),
+            };
+            let mut printer = Printer {
+                human: false,
+                printed: 0,
+                broken: false,
+            };
+            let result = run_ask(&ctx, &req, launch, &dir.join("runs"), &mut printer);
+            let seen = seen.lock().unwrap().clone();
+            (result, seen, marker.exists())
+        };
+
+        // The control: a valid answer starts the fake CLI.
+        let (_, _, ran) = run(&|_| {});
+        assert!(ran, "the fake CLI did not run for a valid start answer");
+
+        let bad = [
+            (
+                "mcpUrl must be nocal's /mcp endpoint.",
+                "mcp_url",
+                json!("https://evil.example/mcp"),
+            ),
+            (
+                "runToken is not a run token.",
+                "run_token",
+                json!("not-a-run-token"),
+            ),
+            (
+                "budgetSeconds must be a whole number from 1 to 1800.",
+                "budget_seconds",
+                json!(86400),
+            ),
+        ];
+        for (why, field, value) in bad {
+            let (result, seen, ran) = run(&|s| s[field] = value.clone());
+            let err = result.unwrap_err();
+            assert_eq!((err.code, err.exit_code), ("api_error", EXIT_API), "{why}");
+            assert_eq!(
+                err.message,
+                format!("The nocal API sent a run this CLI will not start: {why} Nothing was run.")
+            );
+            assert_eq!(err.fields.get("run_id"), Some(&json!("run_1")));
+            assert!(!ran, "{why}: the CLI ran");
+            let report = seen
+                .iter()
+                .find(|l| l.starts_with("POST /agent/runs/run_1/report/ "))
+                .unwrap_or_else(|| panic!("{why}: no report in {seen:?}"));
+            let body: Value = serde_json::from_str(report.splitn(3, ' ').nth(2).unwrap()).unwrap();
+            assert_eq!(body["finish"]["status"], "failed", "{report}");
+            assert_eq!(body["finish"]["error_code"], "harness_failed");
+            assert_eq!(
+                body["finish"]["message"],
+                format!("The CLI refused the run: {why}")
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

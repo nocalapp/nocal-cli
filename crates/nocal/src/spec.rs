@@ -179,7 +179,10 @@ pub fn specs() -> &'static SpecFile {
 /// Add every generated command, then the hidden stubs for reserved and
 /// removed names. Register after the curated commands.
 pub fn register(root: &mut Cmd) {
-    let file = specs();
+    register_from(root, specs());
+}
+
+fn register_from(root: &mut Cmd, file: &SpecFile) {
     for (i, spec) in file.commands.iter().enumerate() {
         let (words, name) = spec.command.split_at(spec.command.len() - 1);
         let parent = group_for(root, words, &file.nouns, false);
@@ -234,6 +237,13 @@ fn group_for<'a>(
         let key = words[..=i].join(" ");
         let index = match current.find(&words[i]) {
             Some(index) => {
+                // A command is a leaf: nothing may hang under a command
+                // that runs, or its own arguments would read as commands.
+                assert!(
+                    current.commands[index].action.is_none(),
+                    "Generated command \"{} ...\" goes under the command \"{key}\".",
+                    key
+                );
                 if !hidden {
                     current.commands[index].hidden = false;
                 }
@@ -1271,5 +1281,72 @@ mod tests {
         runtime.sort();
         runtime.dedup();
         assert_eq!(runtime, reserved("RUNTIME_FLAGS"));
+    }
+
+    fn spec_file(commands: &[&[&str]]) -> SpecFile {
+        let commands: Vec<Value> = commands
+            .iter()
+            .enumerate()
+            .map(|(i, words)| {
+                json!({
+                    "operationId": format!("op_{i}"), "command": words, "method": "GET",
+                    "path": format!("/op/{i}/"), "summary": "S.", "scopes": [],
+                    "pathParams": [], "query": [], "body": null,
+                    "response": {"kind": "json"}, "destructive": false
+                })
+            })
+            .collect();
+        serde_json::from_value(json!({
+            "$about": "", "schemaVersion": "0", "nouns": {},
+            "commands": commands, "blocked": [], "removed": []
+        }))
+        .unwrap()
+    }
+
+    fn register_panics(file: SpecFile, root: Cmd) -> String {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+            let mut root = root;
+            register_from(&mut root, &file);
+        }));
+        let err = result.expect_err("register did not panic");
+        err.downcast_ref::<String>().cloned().unwrap_or_default()
+    }
+
+    /// A generated command may not go under a command that runs, nor
+    /// replace one: either order of `runs get` and `runs get cancel`
+    /// panics, and so does one under a curated command.
+    #[test]
+    fn generated_commands_never_hang_under_a_leaf() {
+        let message = register_panics(
+            spec_file(&[&["runs", "get"], &["runs", "get", "cancel"]]),
+            Cmd::new("nocal", ""),
+        );
+        assert!(
+            message.contains("goes under the command \"runs get\""),
+            "{message}"
+        );
+        let message = register_panics(
+            spec_file(&[&["runs", "get", "cancel"], &["runs", "get"]]),
+            Cmd::new("nocal", ""),
+        );
+        assert!(
+            message.contains("clashes with an existing command"),
+            "{message}"
+        );
+        let mut root = Cmd::new("nocal", "");
+        root.commands
+            .push(Cmd::new("whoami", "").action(Action::Spec(0)));
+        let message = register_panics(spec_file(&[&["whoami", "extra"]]), root);
+        assert!(
+            message.contains("goes under the command \"whoami\""),
+            "{message}"
+        );
+        // Siblings in a group are fine.
+        let mut root = Cmd::new("nocal", "");
+        register_from(
+            &mut root,
+            &spec_file(&[&["runs", "get"], &["runs", "list"]]),
+        );
+        assert_eq!(root.commands[0].commands.len(), 2);
     }
 }
