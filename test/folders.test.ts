@@ -90,6 +90,20 @@ describe("nocal folders tree", () => {
     expect(out.unfiled_notes[0]).toMatchObject({ id: LOOSE.id, folder_id: null });
   });
 
+  it("strips control characters from folder and note ids in the tree text", async () => {
+    const r = run(
+      ["folders", "tree", "--notes"],
+      () =>
+        jsonResponse(200, {
+          tree: [node("f\u001b[2J1", "Work", null, [], { notes: [{ ...NOTE, id: "n\u0007x" }] })],
+          unfiled_notes: [],
+        }),
+      true,
+    );
+    expect(await r.code).toBe(0);
+    expect(r.stdout.text).toBe("Work/  f[2J1\n  Plan  nx\n");
+  });
+
   it("prints an indented tree on a terminal, and strips control characters", async () => {
     const r = run(
       ["folders", "tree", "--notes"],

@@ -8,7 +8,8 @@ use crate::commands::folders::{notes_in_tree, read_folder_tree};
 use crate::confirm::confirm_action;
 use crate::context::Ctx;
 use crate::errors::{
-    CliError, Result, api_error, sanitize_body, strip_control, to_conflict_error, usage_error,
+    CliError, Result, api_error, plain_error, sanitize_body, strip_control, to_conflict_error,
+    usage_error,
 };
 use crate::http::{ApiClient, ApiRequest, RequestBody};
 use crate::input::read_text_input;
@@ -119,7 +120,9 @@ const CREATE_PLAIN_ID: &str =
 /// A note id, resolved.
 #[derive(Debug, Default)]
 pub struct Resolved {
-    pub id: String,
+    /// The id as the API sent it: `None` when the note had no `id`. A plain
+    /// id from the command line is always a string.
+    pub id: Option<Value>,
     /// The note, when a `d:`, `w:` or `e:` lookup read it.
     pub note: Option<Value>,
     /// True when this call created the note (`create`).
@@ -140,7 +143,7 @@ pub fn resolve_note_ref(api: &ApiClient, text: &str, create: bool) -> Result<Res
                 return Err(usage_error(CREATE_PLAIN_ID));
             }
             return Ok(Resolved {
-                id: id.to_string(),
+                id: Some(Value::String(id.to_string())),
                 ..Resolved::default()
             });
         }
@@ -154,7 +157,7 @@ pub fn resolve_note_ref(api: &ApiClient, text: &str, create: bool) -> Result<Res
             query.push(("create_if_not_found".into(), "true".into()));
         }
         let note = request(api, "GET", template, &[(name, value)], query, None)?;
-        let id = crate::js::template(note.get("id"));
+        let id = note.get("id").cloned();
         Ok::<_, CliError>((id, note))
     };
     match get(false) {
@@ -177,6 +180,25 @@ pub fn resolve_note_ref(api: &ApiClient, text: &str, create: bool) -> Result<Res
     })
 }
 
+impl Resolved {
+    /// The id for a `/notes/{id}/` path, as the TS `fillPath` makes it: a
+    /// missing or null id fails (exit 1), any other value is `String(id)`.
+    pub fn path_id(&self) -> Result<String> {
+        match &self.id {
+            None | Some(Value::Null) => Err(plain_error(
+                "Missing path parameter \"id\" for /notes/{id}/",
+            )),
+            Some(Value::Object(_)) => Ok("[object Object]".into()),
+            Some(v) => Ok(crate::js::to_js_string(v)),
+        }
+    }
+
+    /// `${id}` in a template string.
+    pub fn id_text(&self) -> String {
+        crate::js::template(self.id.as_ref())
+    }
+}
+
 /// The Markdown body of a note read with `content_format=markdown`. An API
 /// without Markdown support leaves the field out; that is an error.
 fn markdown_of(note: &Value) -> Result<String> {
@@ -196,8 +218,8 @@ fn note_line(note: &Value) -> String {
         .unwrap_or_default();
     format!(
         "{}  {}  {}",
-        crate::js::template(note.get("id")),
-        crate::js::template(note.get("last_modified_date")),
+        strip_control(&crate::js::template(note.get("id"))),
+        strip_control(&crate::js::template(note.get("last_modified_date"))),
         if title.is_empty() {
             "(untitled)"
         } else {
@@ -388,7 +410,7 @@ fn list_notes(ctx: &Ctx, _: &[Vec<String>], opts: &OptMap) -> Result<()> {
             "--query does not combine with --folder, --unfiled or --include-trash.",
         ));
     }
-    if query.is_some_and(|q| q.trim().is_empty()) {
+    if query.is_some_and(|q| crate::js::trim(q).is_empty()) {
         return Err(usage_error("--query needs some text to search for."));
     }
     let page = page_query(opts.str("limit"), opts.str("cursor"), MAX_LIMIT)?;
@@ -431,7 +453,7 @@ fn get(ctx: &Ctx, args: &[Vec<String>], _: &OptMap) -> Result<()> {
         &api,
         "GET",
         "/notes/{id}/",
-        &[("id", &resolved.id)],
+        &[("id", &resolved.path_id()?)],
         vec![("content_format".into(), "markdown".into())],
         None,
     )?;
@@ -477,7 +499,7 @@ fn create(ctx: &Ctx, _: &[Vec<String>], opts: &OptMap) -> Result<()> {
     ctx.output().result(&result, |r| {
         format!(
             "Created note {}: {}",
-            crate::js::template(r.get("id")),
+            strip_control(&crate::js::template(r.get("id"))),
             strip_control(&crate::js::template(r.get("title")))
         )
     });
@@ -538,27 +560,30 @@ Or pass --force to write without the check, which can overwrite changes made sin
         // --force, or for a note this call just made) the note's value
         // just before the write, as the API sent it.
         let value = match expected {
-            Some(e) => Value::String(e.into()),
+            Some(e) => Some(Value::String(e.into())),
             None => match resolved
                 .note
                 .as_ref()
                 .and_then(|n| n.get("last_modified_date"))
             {
-                Some(v) if !v.is_null() => v.clone(),
+                Some(v) if !v.is_null() => Some(v.clone()),
+                // The API's value, as sent: null stays null, and a missing
+                // value is left out of the body (JSON.stringify drops undefined).
                 _ => request(
                     &api,
                     "GET",
                     "/notes/{id}/",
-                    &[("id", &resolved.id)],
+                    &[("id", &resolved.path_id()?)],
                     Vec::new(),
                     None,
                 )?
                 .get("last_modified_date")
-                .cloned()
-                .unwrap_or(Value::Null),
+                .cloned(),
             },
         };
-        body.insert("expected_last_modified".into(), value);
+        if let Some(value) = value {
+            body.insert("expected_last_modified".into(), value);
+        }
     }
     let since = body
         .get("expected_last_modified")
@@ -569,7 +594,7 @@ Or pass --force to write without the check, which can overwrite changes made sin
         &api,
         "PATCH",
         "/notes/{id}/",
-        &[("id", &resolved.id)],
+        &[("id", &resolved.path_id()?)],
         Vec::new(),
         Some(Value::Object(body)),
     )
@@ -581,7 +606,7 @@ Or pass --force to write without the check, which can overwrite changes made sin
             };
             format!(
                 "Note {} changed since {}.{now} Read it again, merge your change, and edit again.",
-                resolved.id,
+                resolved.id_text(),
                 strip_control(&since)
             )
         })
@@ -596,7 +621,7 @@ Or pass --force to write without the check, which can overwrite changes made sin
     ctx.output().result(&result, |r| {
         format!(
             "{verb} note {} (last modified {})",
-            crate::js::template(r.get("id")),
+            strip_control(&crate::js::template(r.get("id"))),
             strip_control(&crate::js::template(r.get("last_modified_date")))
         )
     });
@@ -607,7 +632,7 @@ Or pass --force to write without the check, which can overwrite changes made sin
 fn resolve_ids(api: &ApiClient, refs: &[String]) -> Result<Vec<String>> {
     let mut ids: Vec<String> = Vec::new();
     for r in refs {
-        let id = resolve_note_ref(api, r, false)?.id;
+        let id = resolve_note_ref(api, r, false)?.id_text();
         if !ids.contains(&id) {
             ids.push(id);
         }
