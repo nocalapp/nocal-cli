@@ -176,7 +176,7 @@ async function expectedLastModified(
 }
 
 function noteLine(note: NoteSummary): string {
-  return `${note.id}  ${note.last_modified_date}  ${stripControl(note.title) || "(untitled)"}`;
+  return `${stripControl(`${note.id}`)}  ${stripControl(`${note.last_modified_date}`)}  ${stripControl(note.title) || "(untitled)"}`;
 }
 
 export const notesCommand: CommandModule = (program, ctx) => {
@@ -264,7 +264,7 @@ last_modified_date to \`nocal notes edit --expected-last-modified\` unchanged.`,
         },
       });
       const result: NoteWriteOutput = toNoteSummary(note);
-      ctx.output().result(result, (r) => `Created note ${r.id}: ${stripControl(r.title)}`);
+      ctx.output().result(result, (r) => `Created note ${stripControl(`${r.id}`)}: ${stripControl(r.title)}`);
     });
 
   notes
@@ -356,7 +356,7 @@ for an event on your primary calendar.
         }
         const result: NoteWriteOutput = toNoteSummary(note);
         const verb = resolved.created ? "Created and updated" : "Updated";
-        ctx.output().result(result, (r) => `${verb} note ${r.id} (last modified ${stripControl(r.last_modified_date)})`);
+        ctx.output().result(result, (r) => `${verb} note ${stripControl(`${r.id}`)} (last modified ${stripControl(r.last_modified_date)})`);
       },
     );
 

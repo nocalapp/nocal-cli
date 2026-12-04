@@ -181,6 +181,14 @@ pub fn first_api_error(body: Option<&Value>) -> Option<ApiErrorItem> {
     })
 }
 
+/// The same error with a new message (`withMessage`): the code, exit
+/// code, status, details and extra fields stay.
+pub fn with_message(err: &CliError, message: impl Into<String>) -> CliError {
+    let mut out = err.clone();
+    out.message = message.into();
+    out
+}
+
 /// A `conflict` error: the API refused a write because the data changed.
 pub fn conflict_error(
     message: impl Into<String>,

@@ -14,6 +14,7 @@ pub mod config;
 pub mod config_file;
 pub mod confirm;
 pub mod context;
+pub mod dates;
 pub mod download;
 pub mod errors;
 pub mod guard;
@@ -23,6 +24,7 @@ pub mod js;
 pub mod output;
 pub mod paging;
 pub mod private_file;
+pub mod request;
 pub mod spec;
 
 use args::{Action, Cmd, Opt, Outcome};
