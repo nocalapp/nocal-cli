@@ -7,7 +7,7 @@ use serde_json::{Number, Value};
 /// `Number(text)` for a string: whitespace trimmed, empty is 0, hex, octal
 /// and binary prefixes, decimal and exponent forms. `None` is NaN.
 pub fn number(text: &str) -> Option<f64> {
-    let t = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    let t = trim(text);
     if t.is_empty() {
         return Some(0.0);
     }
@@ -374,6 +374,13 @@ pub fn base64url_decode(text: &str) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn number_trims_as_javascript_does() {
+        assert_eq!(super::number("\u{feff} 5\u{3000}"), Some(5.0));
+        assert_eq!(super::number("\u{85}5"), None);
+        assert_eq!(super::number("\u{85}"), None);
+    }
+
     #[test]
     fn base64url_round_trip() {
         for text in [

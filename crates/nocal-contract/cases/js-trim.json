@@ -1,0 +1,210 @@
+{
+  "cases": [
+    {
+      "name": "config set org trims U+FEFF",
+      "argv": [
+        "config",
+        "set",
+        "org",
+        "﻿org-1﻿"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "profile": "default",
+          "key": "org",
+          "value": "org-1"
+        },
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "config set org of only U+FEFF is usage",
+      "argv": [
+        "config",
+        "set",
+        "org",
+        "﻿"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "org must be an organization id."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "config set org keeps U+0085",
+      "argv": [
+        "config",
+        "set",
+        "org",
+        ""
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "profile": "default",
+          "key": "org",
+          "value": ""
+        },
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "config set timeout with U+FEFF around it",
+      "argv": [
+        "config",
+        "set",
+        "timeout",
+        "﻿45﻿"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "profile": "default",
+          "key": "timeout",
+          "value": 45
+        },
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "config set timeout with U+0085 is usage",
+      "argv": [
+        "config",
+        "set",
+        "timeout",
+        "45"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "timeout must be a number of seconds from 0.001 to 2147483.647."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "config set timeout of only U+0085 is usage",
+      "argv": [
+        "config",
+        "set",
+        "timeout",
+        ""
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "timeout must be a number of seconds from 0.001 to 2147483.647."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "org from the profile is trimmed of U+FEFF",
+      "argv": [
+        "team",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "org": "﻿org1"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/team/",
+          "json": {
+            "organization": {
+              "id": "org1",
+              "name": "Acme"
+            },
+            "members": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "organization": {
+            "id": "org1",
+            "name": "Acme"
+          },
+          "items": [],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/team/",
+            "query": {
+              "organization_id": "org1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "NOCAL_TIMEOUT with U+0085 is usage",
+      "argv": [
+        "whoami"
+      ],
+      "env": {
+        "NOCAL_TIMEOUT": "30"
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": "Lovelace"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "NOCAL_TIMEOUT must be a number of seconds from 0.001 to 2147483.647: 30"
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}

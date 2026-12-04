@@ -647,7 +647,9 @@ fn convert(value: &str, kind: ValueType, flag: &str) -> Result<Value> {
             ))
         }
         ValueType::Number => match crate::js::number(value) {
-            Some(n) if !value.trim().is_empty() && n.is_finite() => Ok(crate::js::json_number(n)),
+            Some(n) if !crate::js::trim(value).is_empty() && n.is_finite() => {
+                Ok(crate::js::json_number(n))
+            }
             _ => Err(usage_error(format!("--{flag} must be a number."))),
         },
         ValueType::Boolean => Ok(Value::Bool(value == "true")),
