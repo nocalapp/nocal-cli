@@ -7,10 +7,13 @@
 //!    add commands and flags, never drop one. `RECORD=1` writes the file
 //!    from the binary.
 //!
-//! Help text itself is not compared: only the names in it.
+//! 3. The help text of every command in `help-text.json` is the same,
+//!    byte for byte. `RECORD=1` writes the file from the binary.
 //!
 //! A binary other than the TypeScript build skips the commands in
-//! `pending.json` ("help"), and fails when one of them exists.
+//! `pending.json` ("help"), and fails when one of them exists. It also
+//! skips the help text of a command whose subcommand is pending, since
+//! that command's list differs until the subcommand is ported.
 
 use nocal_contract::{nocal_bin, pending, recording, repo_root};
 use serde_json::{Map, Value, json};
@@ -21,6 +24,7 @@ use std::process::{Command, Stdio};
 const SKIP: &[&str] = &["help"];
 
 struct Help {
+    text: String,
     commands: Vec<String>,
     flags: BTreeSet<String>,
     usage: String,
@@ -48,7 +52,9 @@ fn help(bin: &[String], words: &[String]) -> Help {
         "nocal {} --help failed: {text}",
         words.join(" ")
     );
-    parse(&text)
+    let mut h = parse(&text);
+    h.text = text;
+    h
 }
 
 /// Read the command names and the command's own flags from help text.
@@ -91,16 +97,24 @@ fn parse(text: &str) -> Help {
         }
     }
     Help {
+        text: String::new(),
         commands,
         flags,
         usage,
     }
 }
 
-/// Every command path (`""` for the root) and its flags.
-fn walk(bin: &[String]) -> (BTreeMap<String, BTreeSet<String>>, BTreeMap<String, String>) {
+type Walk = (
+    BTreeMap<String, BTreeSet<String>>,
+    BTreeMap<String, String>,
+    BTreeMap<String, String>,
+);
+
+/// Every command path (`""` for the root): its flags, usage and help text.
+fn walk(bin: &[String]) -> Walk {
     let mut tree = BTreeMap::new();
     let mut usages = BTreeMap::new();
+    let mut texts = BTreeMap::new();
     let mut level: Vec<Vec<String>> = vec![Vec::new()];
     // One level of the tree at a time, each command's help in its own thread.
     while !level.is_empty() {
@@ -125,9 +139,10 @@ fn walk(bin: &[String]) -> (BTreeMap<String, BTreeSet<String>>, BTreeMap<String,
             }
             tree.insert(words.join(" "), h.flags);
             usages.insert(words.join(" "), h.usage);
+            texts.insert(words.join(" "), h.text);
         }
     }
-    (tree, usages)
+    (tree, usages, texts)
 }
 
 #[test]
@@ -136,7 +151,7 @@ fn help_walk() {
         eprintln!("NOCAL_BIN is not set: skipping the help walk.");
         return;
     };
-    let (tree, usages) = walk(&bin);
+    let (tree, usages, texts) = walk(&bin);
     let mut problems = Vec::new();
 
     // 1. The surface lock.
@@ -183,14 +198,7 @@ fn help_walk() {
             json!("Every command and its own flags, from the help walk (tests/help.rs). RECORD=1 writes it."),
         );
         for (name, flags) in &tree {
-            doc.insert(
-                if name.is_empty() {
-                    "nocal".into()
-                } else {
-                    format!("nocal {name}")
-                },
-                json!(flags),
-            );
+            doc.insert(label(name), json!(flags));
         }
         let mut text = serde_json::to_string_pretty(&Value::Object(doc)).expect("json");
         text.push('\n');
@@ -220,7 +228,55 @@ fn help_walk() {
             }
         }
     }
+    // 3. The recorded help text.
     let pending = pending(&bin);
+    let text_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("help-text.json");
+    if recording() {
+        let mut doc = Map::new();
+        doc.insert(
+            "$about".into(),
+            json!("The help text of every command, from the help walk (tests/help.rs). RECORD=1 writes it."),
+        );
+        for (name, text) in &texts {
+            doc.insert(label(name), json!(text));
+        }
+        let mut out = serde_json::to_string_pretty(&Value::Object(doc)).expect("json");
+        out.push('\n');
+        std::fs::write(&text_path, out).expect("write help-text.json");
+    } else {
+        let recorded: Value =
+            serde_json::from_str(&std::fs::read_to_string(&text_path).expect("help-text.json"))
+                .expect("json");
+        // A command whose own subcommand is pending lists it in its help.
+        let parent_of_pending = |name: &str| {
+            pending.help.iter().any(|p| {
+                let parent = p.rsplit_once(' ').map_or("", |(head, _)| head);
+                parent == name
+            })
+        };
+        for (name, want) in recorded.as_object().expect("object") {
+            if name.starts_with('$') {
+                continue;
+            }
+            let key = name
+                .strip_prefix("nocal")
+                .unwrap_or(name)
+                .trim_start()
+                .to_string();
+            if parent_of_pending(&key) {
+                continue;
+            }
+            if let Some(have) = texts.get(&key)
+                && Some(have.as_str()) != want.as_str()
+            {
+                problems.push(format!(
+                    "{name}: help text differs.\n--- recorded\n{}\n--- got\n{have}",
+                    want.as_str().unwrap_or_default()
+                ));
+            }
+        }
+    }
+
     // A problem names its command as "nocal <path>": skip the pending ones.
     let is_pending = |problem: &str| {
         pending.help.iter().any(|p| {
@@ -238,6 +294,15 @@ fn help_walk() {
         }
     }
     assert!(problems.is_empty(), "\n{}\n", problems.join("\n"));
+}
+
+/// "nocal" for the root, else "nocal <path>".
+fn label(name: &str) -> String {
+    if name.is_empty() {
+        "nocal".into()
+    } else {
+        format!("nocal {name}")
+    }
 }
 
 #[test]

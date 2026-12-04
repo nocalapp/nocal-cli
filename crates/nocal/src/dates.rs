@@ -462,10 +462,30 @@ pub fn parse_day<'a>(value: &'a str, flag: &str) -> Result<&'a str> {
     Ok(value)
 }
 
-/// `Date.parse(text)` for the ISO forms the API sends (`YYYY-MM-DD`, read
-/// as UTC, or a date and time with an optional offset; a space may stand
-/// for the `T`). `None` for anything else, as NaN.
+/// `Date.parse(text)` for the ISO forms: `YYYY`, `YYYY-MM` and
+/// `YYYY-MM-DD`, read as UTC, or a date and time with an optional offset
+/// (a space may stand for the `T`). `None` for anything else, as NaN.
+///
+/// Known differences from V8: RFC 2822 and other legacy forms, extended
+/// years (`+002025`), a year or year-month with a time, and trailing text
+/// all give `None` here, where V8 may read a date.
 pub fn parse_iso(text: &str) -> Option<i64> {
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    match if text.is_ascii() { text.len() } else { 0 } {
+        4 if digits(text) => {
+            let year: i64 = text.parse().ok()?;
+            return Some(utc_ms(year, 1, 1, 0, 0, 0, 0));
+        }
+        7 if digits(&text[..4]) && &text[4..5] == "-" && digits(&text[5..]) => {
+            let year: i64 = text[..4].parse().ok()?;
+            let month: u32 = text[5..].parse().ok()?;
+            if !(1..=12).contains(&month) {
+                return None;
+            }
+            return Some(utc_ms(year, month, 1, 0, 0, 0, 0));
+        }
+        _ => {}
+    }
     let (year, month, day) = date_part(text)?;
     if !(1..=12).contains(&month) || day == 0 || day > 31 {
         return None;
@@ -684,6 +704,13 @@ mod tests {
             parse_iso("2026-10-09 09:00:00+00:00"),
             Some(1_791_536_400_000)
         );
+        // Year and year-month forms are UTC, as V8 reads them.
+        assert_eq!(parse_iso("2025"), Some(1_735_689_600_000));
+        assert_eq!(parse_iso("2025-03"), Some(1_740_787_200_000));
+        assert_eq!(parse_iso("0099"), Some(-59_042_995_200_000));
+        assert_eq!(parse_iso("2025-13"), None);
+        assert_eq!(parse_iso("2025-00"), None);
+        assert_eq!(parse_iso("20é5"), None);
         assert_eq!(parse_iso("garbage"), None);
         assert_eq!(parse_iso(""), None);
     }

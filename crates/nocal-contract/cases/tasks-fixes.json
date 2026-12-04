@@ -1,0 +1,227 @@
+{
+  "cases": [
+    {
+      "name": "add day note with no id sends no note_id",
+      "argv": [
+        "tasks",
+        "add",
+        "--note",
+        "d:2025-03-12",
+        "x"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/d:2025-03-12/",
+          "json": {
+            "title": "Mar 12"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/tasks/",
+          "json": {
+            "uuid": "0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+            "lineage_id": "ffffffffffffffffffffffffffffffff",
+            "text": "x",
+            "is_completed": false,
+            "reset_period": "never",
+            "modified_at": "2025-03-12T11:00:00Z",
+            "created_at": "2025-03-12T10:00:00Z",
+            "note_id": null,
+            "note_title": null,
+            "cascade_to": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "uuid": "0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+          "lineage_id": "ffffffffffffffffffffffffffffffff",
+          "text": "x",
+          "is_completed": false,
+          "reset_period": "never",
+          "modified_at": "2025-03-12T11:00:00Z",
+          "created_at": "2025-03-12T10:00:00Z",
+          "note_id": null,
+          "note_title": null,
+          "cascade_to": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/d:2025-03-12/",
+            "query": {
+              "redirect": "false"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/tasks/",
+            "body": {
+              "text": "x"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add day note with null id sends null",
+      "argv": [
+        "tasks",
+        "add",
+        "--note",
+        "d:2025-03-12",
+        "x"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/d:2025-03-12/",
+          "json": {
+            "id": null
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/tasks/",
+          "json": {
+            "uuid": "0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+            "lineage_id": "ffffffffffffffffffffffffffffffff",
+            "text": "x",
+            "is_completed": false,
+            "reset_period": "never",
+            "modified_at": "2025-03-12T11:00:00Z",
+            "created_at": "2025-03-12T10:00:00Z",
+            "note_id": null,
+            "note_title": null,
+            "cascade_to": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "uuid": "0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+          "lineage_id": "ffffffffffffffffffffffffffffffff",
+          "text": "x",
+          "is_completed": false,
+          "reset_period": "never",
+          "modified_at": "2025-03-12T11:00:00Z",
+          "created_at": "2025-03-12T10:00:00Z",
+          "note_id": null,
+          "note_title": null,
+          "cascade_to": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/d:2025-03-12/",
+            "query": {
+              "redirect": "false"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/tasks/",
+            "body": {
+              "text": "x",
+              "note_id": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add day note with number id sends the number",
+      "argv": [
+        "tasks",
+        "add",
+        "--note",
+        "d:2025-03-12",
+        "x"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/d:2025-03-12/",
+          "json": {
+            "id": 7
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/tasks/",
+          "json": {
+            "uuid": "0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+            "lineage_id": "ffffffffffffffffffffffffffffffff",
+            "text": "x",
+            "is_completed": false,
+            "reset_period": "never",
+            "modified_at": "2025-03-12T11:00:00Z",
+            "created_at": "2025-03-12T10:00:00Z",
+            "note_id": null,
+            "note_title": null,
+            "cascade_to": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "uuid": "0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+          "lineage_id": "ffffffffffffffffffffffffffffffff",
+          "text": "x",
+          "is_completed": false,
+          "reset_period": "never",
+          "modified_at": "2025-03-12T11:00:00Z",
+          "created_at": "2025-03-12T10:00:00Z",
+          "note_id": null,
+          "note_title": null,
+          "cascade_to": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/d:2025-03-12/",
+            "query": {
+              "redirect": "false"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/tasks/",
+            "body": {
+              "text": "x",
+              "note_id": 7
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add text of only U+FEFF is usage",
+      "argv": [
+        "tasks",
+        "add",
+        "﻿"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "The task text is blank. Pass some text to add."
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}

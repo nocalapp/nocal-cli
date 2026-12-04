@@ -131,8 +131,10 @@ the output and break the case later.
 all the way down. It checks that every generated command in
 `manifest/_surface.json` exists with its arguments and flags, and that
 every command and flag in `help-tree.json` still exists. A binary may add
-commands and flags, never drop one. `RECORD=1` writes `help-tree.json`.
-Only names are compared, not help text.
+commands and flags, never drop one. It also compares each command's help
+text, byte for byte, with `help-text.json`. `RECORD=1` writes both files.
+The Rust build skips the help text of a pending command, and of a command
+whose subcommand is pending (its command list differs until then).
 
 ## Pending cases
 

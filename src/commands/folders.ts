@@ -103,11 +103,11 @@ function toFolderNode(node: ApiTreeNode, withNotes: boolean): FolderNode {
 function treeText(tree: FolderTreeOutput): string {
   const lines: string[] = [];
   const noteLine = (note: NoteSummary, depth: number) =>
-    lines.push(`${"  ".repeat(depth)}${stripControl(note.title) || "(untitled)"}  ${note.id}`);
+    lines.push(`${"  ".repeat(depth)}${stripControl(note.title) || "(untitled)"}  ${stripControl(`${note.id}`)}`);
   const walk = (nodes: FolderNode[], depth: number) => {
     for (const node of nodes) {
       const kind = node.is_space ? " (space)" : "";
-      lines.push(`${"  ".repeat(depth)}${stripControl(node.name) || "(unnamed)"}/${kind}  ${node.id}`);
+      lines.push(`${"  ".repeat(depth)}${stripControl(node.name) || "(unnamed)"}/${kind}  ${stripControl(`${node.id}`)}`);
       walk(node.children, depth + 1);
       for (const note of node.notes ?? []) noteLine(note, depth + 1);
     }
