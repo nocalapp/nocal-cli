@@ -13,7 +13,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub const LOOPBACK_HOST: &str = "127.0.0.1";
 pub const CALLBACK_PATH: &str = "/callback";
@@ -21,10 +21,12 @@ pub const CALLBACK_PATH: &str = "/callback";
 pub const LOGIN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// The largest request head the server reads.
 const MAX_HEAD_BYTES: usize = 16 * 1024;
-/// How long one connection may take to send its request.
-const READ_TIMEOUT: Duration = Duration::from_secs(10);
-/// Connections handled at once; more wait in the OS queue.
-const MAX_CONNECTIONS: usize = 16;
+/// How long one connection may take to send its whole request head. One
+/// deadline for the whole head, so a client that sends a byte now and then
+/// can't hold a thread.
+const REQUEST_DEADLINE: Duration = Duration::from_secs(10);
+/// Connections handled at once; more are closed at once.
+const MAX_CONNECTIONS: usize = 64;
 const BACK_TO_TERMINAL: &str = "Go back to your terminal. You can close this tab.";
 
 /// The auth server sent `error=...` back to the callback.
@@ -49,6 +51,8 @@ struct Shared {
     done: AtomicBool,
     sender: Mutex<Option<Sender<Outcome>>>,
     connections: AtomicUsize,
+    request_deadline: Duration,
+    max_connections: usize,
 }
 
 impl Shared {
@@ -74,6 +78,15 @@ pub struct LoopbackServer {
 impl LoopbackServer {
     /// Start listening on 127.0.0.1, on a port the OS picks.
     pub fn start(expected_state: &str, timeout: Duration) -> Result<LoopbackServer> {
+        Self::start_with(expected_state, timeout, REQUEST_DEADLINE, MAX_CONNECTIONS)
+    }
+
+    fn start_with(
+        expected_state: &str,
+        timeout: Duration,
+        request_deadline: Duration,
+        max_connections: usize,
+    ) -> Result<LoopbackServer> {
         let listener = TcpListener::bind((LOOPBACK_HOST, 0)).map_err(|e| {
             plain_error(format!(
                 "Could not start the login callback server on {LOOPBACK_HOST} (ports 0): {e}"
@@ -92,6 +105,8 @@ impl LoopbackServer {
             done: AtomicBool::new(false),
             sender: Mutex::new(Some(sender)),
             connections: AtomicUsize::new(0),
+            request_deadline,
+            max_connections,
         });
         let stop = Arc::new(AtomicBool::new(false));
         let stop_flag = stop.clone();
@@ -136,7 +151,7 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>
     while !stop.load(Ordering::SeqCst) {
         match listener.accept() {
             Ok((stream, _)) => {
-                if shared.connections.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
+                if shared.connections.load(Ordering::SeqCst) >= shared.max_connections {
                     drop(stream);
                     continue;
                 }
@@ -155,11 +170,17 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>
     }
 }
 
-/// Read the request head: up to the blank line, bounded.
-fn read_head(stream: &mut TcpStream) -> Option<String> {
+/// Read the request head: up to the blank line, bounded in size and by
+/// `deadline` for the whole head.
+fn read_head(stream: &mut TcpStream, deadline: Instant) -> Option<String> {
     let mut head = Vec::new();
     let mut buf = [0u8; 1024];
     loop {
+        let left = deadline.checked_duration_since(Instant::now())?;
+        if left.is_zero() {
+            return None;
+        }
+        stream.set_read_timeout(Some(left)).ok()?;
         let n = stream.read(&mut buf).ok()?;
         if n == 0 {
             return None;
@@ -177,9 +198,9 @@ fn read_head(stream: &mut TcpStream) -> Option<String> {
 
 fn handle_connection(mut stream: TcpStream, shared: &Shared) {
     let _ = stream.set_nonblocking(false);
-    let _ = stream.set_read_timeout(Some(READ_TIMEOUT));
-    let _ = stream.set_write_timeout(Some(READ_TIMEOUT));
-    let Some(head) = read_head(&mut stream) else {
+    let deadline = Instant::now() + shared.request_deadline;
+    let _ = stream.set_write_timeout(Some(REQUEST_DEADLINE));
+    let Some(head) = read_head(&mut stream, deadline) else {
         return;
     };
     let mut words = head.lines().next().unwrap_or("").split(' ');
@@ -376,6 +397,32 @@ mod tests {
             server.wait_for_code().unwrap_err().message,
             "Login failed: the callback had no authorization code."
         );
+    }
+
+    #[test]
+    fn a_slow_client_is_dropped_and_a_real_request_is_served() {
+        // One connection at a time, so the slow client blocks everyone
+        // until its deadline drops it.
+        let server =
+            LoopbackServer::start_with("s", Duration::from_secs(5), Duration::from_millis(300), 1)
+                .unwrap();
+        let mut slow = TcpStream::connect((LOOPBACK_HOST, server.port)).unwrap();
+        let started = Instant::now();
+        let mut dropped = false;
+        while started.elapsed() < Duration::from_secs(3) {
+            // A byte every 50 ms: each read is quick, the whole head is not.
+            if slow.write_all(b"G").is_err() {
+                dropped = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(dropped, "the slow client was never dropped");
+        assert!(started.elapsed() < Duration::from_secs(2));
+        // The slot is free again: a real callback gets through.
+        let (status, _) = get(server.port, "/callback?state=s&code=abc");
+        assert_eq!(status, 200);
+        assert_eq!(server.wait_for_code().unwrap(), "abc");
     }
 
     #[test]
