@@ -294,7 +294,7 @@ fn run_update(ctx: &Ctx, args: &[Vec<String>], opts: &OptMap) -> Result<()> {
     let thread = opts.str("thread");
     let status = opts.str("status");
     let summary = opts.str("summary");
-    if title.is_some_and(|t| t.trim().is_empty()) {
+    if title.is_some_and(|t| crate::js::trim(t).is_empty()) {
         return Err(usage_error("The title must not be empty."));
     }
     if title.is_none() && thread.is_none() {
@@ -302,7 +302,7 @@ fn run_update(ctx: &Ctx, args: &[Vec<String>], opts: &OptMap) -> Result<()> {
             "Pass a title, or --thread with an id from `nocal working-on get`.",
         ));
     }
-    if thread.is_some_and(|t| t.trim().is_empty()) {
+    if thread.is_some_and(|t| crate::js::trim(t).is_empty()) {
         return Err(usage_error("--thread needs a thread id."));
     }
     let links = opts.list("link");
