@@ -706,22 +706,32 @@ fn stop_leftover_runs_kills_only_matching_groups_and_clears_folders() {
     std::fs::create_dir_all(&live).unwrap();
     std::fs::create_dir_all(&stale).unwrap();
     // A leftover whose command line names its folder, as a real run's does.
+    // After its first child the shell starts another, so a shell that
+    // outlives its child does not exit on its own: the sweep must kill both.
     let mut child = std::process::Command::new("/bin/sh")
         .args([
             "-c",
-            "sleep 60; true",
+            "sleep 30; sleep 30",
             &live.join("mcp.json").display().to_string(),
         ])
         .process_group(0)
         .spawn()
         .unwrap();
-    std::fs::write(live.join(PID_FILE), format!("{}\n/bin/sh\n", child.id())).unwrap();
+    let pgid = child.id();
+    std::fs::write(live.join(PID_FILE), format!("{pgid}\n/bin/sh\n")).unwrap();
     // A pid that is this test process: alive, but not a leftover run.
     std::fs::write(stale.join(PID_FILE), format!("{}\n", std::process::id())).unwrap();
+    // Reap the shell as soon as it dies, as init does for a real leftover, so
+    // no zombie stays in its group.
+    let waiter = std::thread::spawn(move || child.wait().unwrap());
 
     assert_eq!(stop_leftover_runs(&base), 1);
-    let status = child.wait().unwrap();
+    let status = waiter.join().unwrap();
     assert!(!status.success());
+    assert!(
+        !group_alive(pgid),
+        "a process in the leftover group survived"
+    );
     assert!(!live.exists());
     assert!(!stale.exists());
 }
@@ -1170,8 +1180,10 @@ fn stop_leftover_runs_matches_a_working_folder_too() {
         .spawn()
         .unwrap();
     std::fs::write(run.join(PID_FILE), format!("{}\n/bin/sleep\n", child.id())).unwrap();
+    // Reaped as soon as it dies, so no zombie stays in its group.
+    let waiter = std::thread::spawn(move || child.wait().unwrap());
     assert_eq!(stop_leftover_runs(&base), 1);
-    assert!(!child.wait().unwrap().success());
+    assert!(!waiter.join().unwrap().success());
     assert!(!run.exists());
 }
 

@@ -25,8 +25,9 @@ pub fn confirm_action(yes: bool, question: &str, command: &str) -> Result<()> {
     crate::output::write_stderr(&format!("{} [y/N] ", strip_control(question)));
     let mut line = String::new();
     let _ = std::io::stdin().lock().read_line(&mut line);
-    let answer = line.trim().to_lowercase();
-    if answer == "y" || answer == "yes" {
+    // `/^(y|yes)$/i.test(answer.trim())`, as in TS.
+    let answer = crate::js::trim(&line);
+    if answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
         return Ok(());
     }
     Err(CliError::new(

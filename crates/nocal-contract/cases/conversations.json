@@ -1191,6 +1191,420 @@
           }
         ]
       }
+    },
+    {
+      "name": "get text fallbacks",
+      "argv": [
+        "conversations",
+        "get",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "requests_unordered": true,
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "limit": "50"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "kind": "ask",
+                "status": "running",
+                "title": "Second \u001bq",
+                "started_at": "2025-12-02T10:00:00Z",
+                "executor": null,
+                "model": "",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              {
+                "id": "x1",
+                "kind": "brief",
+                "status": "completed",
+                "title": "Brief",
+                "started_at": "2025-12-02T09:00:00Z",
+                "conversation_id": null
+              },
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kind": "ask",
+                "status": "completed",
+                "title": "First",
+                "started_at": "2025-12-02T08:00:00Z",
+                "executor": "cloud",
+                "model": "m1",
+                "conversation_id": null
+              }
+            ],
+            "has_more": false
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+          "json": {
+            "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "output_text": null,
+            "error_code": null,
+            "finished_at": null
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/",
+          "json": {
+            "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "status": "failed",
+            "output_text": "",
+            "error_code": "",
+            "executor": "codex"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "> First\n  2025-12-02T08:00:00Z  cloud, m1\n\n(no answer)\n\n> Second q\n  2025-12-02T10:00:00Z  codex\n\n(failed)\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "limit": "50"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get json fallbacks",
+      "argv": [
+        "conversations",
+        "get",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "requests_unordered": true,
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "limit": "50"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "kind": "ask",
+                "status": "running",
+                "title": "Second",
+                "started_at": "2025-12-02T10:00:00Z",
+                "executor": null,
+                "model": "",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kind": "ask",
+                "status": "completed",
+                "title": "First",
+                "started_at": "2025-12-02T08:00:00Z",
+                "executor": "cloud",
+                "model": "m1",
+                "conversation_id": null
+              }
+            ],
+            "has_more": false
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+          "json": {
+            "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "output_text": null,
+            "error_code": null,
+            "finished_at": null
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/",
+          "json": {
+            "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "status": "failed",
+            "output_text": "",
+            "error_code": "",
+            "executor": "codex",
+            "model": "m2"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "turns": [
+            {
+              "run_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "question": "First",
+              "answer": "",
+              "status": "completed",
+              "error_code": null,
+              "executor": "cloud",
+              "model": "m1",
+              "started_at": "2025-12-02T08:00:00Z",
+              "finished_at": null
+            },
+            {
+              "run_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "question": "Second",
+              "answer": "",
+              "status": "failed",
+              "error_code": null,
+              "executor": "codex",
+              "model": "m2",
+              "started_at": "2025-12-02T10:00:00Z",
+              "finished_at": null
+            }
+          ]
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "limit": "50"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get follows has_more",
+      "argv": [
+        "conversations",
+        "get",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "requests_unordered": true,
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "limit": "50"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "kind": "ask",
+                "status": "completed",
+                "title": "Second",
+                "started_at": "2025-12-02T10:00:00Z",
+                "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ],
+            "has_more": true
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "limit": "50",
+            "before": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kind": "ask",
+                "status": "completed",
+                "title": "First",
+                "started_at": "2025-12-02T08:00:00Z",
+                "conversation_id": null
+              }
+            ],
+            "has_more": false
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+          "json": {
+            "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "completed",
+            "output_text": "One"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/agent/runs/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/",
+          "json": {
+            "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "status": "completed",
+            "output_text": "Two"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "turns": [
+            {
+              "run_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "question": "First",
+              "answer": "One",
+              "status": "completed",
+              "error_code": null,
+              "executor": null,
+              "model": null,
+              "started_at": "2025-12-02T08:00:00Z",
+              "finished_at": null
+            },
+            {
+              "run_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "question": "Second",
+              "answer": "Two",
+              "status": "completed",
+              "error_code": null,
+              "executor": null,
+              "model": null,
+              "started_at": "2025-12-02T10:00:00Z",
+              "finished_at": null
+            }
+          ]
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "limit": "50",
+              "before": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "limit": "50"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"
+          },
+          {
+            "method": "GET",
+            "path": "/agent/runs/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list skips other kinds and empty model",
+      "argv": [
+        "conversations",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/runs/",
+          "query": {
+            "limit": "50"
+          },
+          "json": {
+            "runs": [
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "kind": "brief",
+                "status": "completed",
+                "title": "Brief",
+                "started_at": "2025-12-02T10:00:00Z",
+                "conversation_id": null
+              },
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kind": "ask",
+                "status": "completed",
+                "title": "First",
+                "started_at": "2025-12-02T08:00:00Z",
+                "model": "",
+                "conversation_id": null
+              }
+            ],
+            "has_more": false
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "conversation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "title": "First",
+              "executor": null,
+              "model": null,
+              "last_run_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "last_started_at": "2025-12-02T08:00:00Z"
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/runs/",
+            "query": {
+              "limit": "50"
+            }
+          }
+        ]
+      }
     }
   ]
 }

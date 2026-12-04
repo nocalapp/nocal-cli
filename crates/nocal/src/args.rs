@@ -43,6 +43,8 @@ pub struct Opt {
     pub version: bool,
     /// Left out of help (Commander's `hideHelp()`).
     pub hidden: bool,
+    /// `requiredOption()`: the command fails without it.
+    pub mandatory: bool,
 }
 
 impl Opt {
@@ -71,11 +73,18 @@ impl Opt {
             choices: None,
             version: false,
             hidden: false,
+            mandatory: false,
         }
     }
 
     pub fn hide_help(mut self) -> Opt {
         self.hidden = true;
+        self
+    }
+
+    /// Commander's `requiredOption()`.
+    pub fn required(mut self) -> Opt {
+        self.mandatory = true;
         self
     }
 
@@ -498,6 +507,17 @@ impl<'a> Parser<'a> {
         }
         if unknown.iter().any(|a| a == "-h" || a == "--help") {
             return Ok(Outcome::Help { path });
+        }
+        let store = self.stores.last().cloned().unwrap_or_default();
+        if let Some(opt) = cmd
+            .options
+            .iter()
+            .find(|o| o.mandatory && !store.contains_key(&o.attr()))
+        {
+            return error(format!(
+                "error: required option '{}' not specified",
+                opt.flags
+            ));
         }
         let check_unknown = |this: &Self| -> Step<()> {
             if let Some(flag) = unknown.first()
@@ -1002,6 +1022,11 @@ mod tests {
             .action(Action::Run(noop));
         let mut config = Cmd::new("config", "Config.");
         config.commands.push(get);
+        config.commands.push(
+            Cmd::new("make", "Make.")
+                .option(Opt::new("--title <title>", "Title").required())
+                .action(Action::Run(noop)),
+        );
         let mut trash = Cmd::new("trash", "Trash.");
         trash
             .commands
@@ -1066,6 +1091,18 @@ mod tests {
             "error: command-argument value 'foo' is invalid for argument 'key'. Allowed choices are api_url, org."
         );
         assert_eq!(err(&["config", "nope"]), "error: unknown command 'nope'");
+        // A required option is checked before unknown options and arguments.
+        assert_eq!(
+            err(&["config", "make", "--bad", "x"]),
+            "error: required option '--title <title>' not specified"
+        );
+        assert!(matches!(
+            parse(
+                &tree(),
+                &["config".into(), "make".into(), "--title".into(), "".into()]
+            ),
+            Outcome::Run { .. }
+        ));
     }
 
     #[test]

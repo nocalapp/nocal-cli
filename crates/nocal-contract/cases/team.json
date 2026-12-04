@@ -487,6 +487,180 @@
           }
         ]
       }
+    },
+    {
+      "name": "list text multi-line narrative",
+      "argv": [
+        "team",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/team/",
+          "json": {
+            "organization": {
+              "id": "org1",
+              "name": "Acme\u0007"
+            },
+            "members": [
+              {
+                "user": {
+                  "id": 7,
+                  "name": "Ann \u001b[1mLee",
+                  "email": "ann@example.com",
+                  "avatar_url": null
+                },
+                "is_self": true,
+                "narrative": "First\r\nsecond\rthird",
+                "updated_at": "2025-11-01T08:00:00Z",
+                "updated_by": "user",
+                "reporters": [
+                  {
+                    "source_client": "nocal CLI",
+                    "occurred_at": "2025-11-01T08:00:00Z"
+                  }
+                ],
+                "threads": [
+                  {
+                    "id": "t1",
+                    "title": "Plan",
+                    "status": "active",
+                    "summary": "Draft",
+                    "last_activity_at": "2025-11-01T08:00:00Z",
+                    "pinned": true,
+                    "hidden_from_team": true
+                  }
+                ]
+              },
+              {
+                "user": {
+                  "id": 8,
+                  "name": "Bo",
+                  "email": "bo@example.com"
+                },
+                "is_self": false,
+                "narrative": "",
+                "updated_at": null,
+                "updated_by": "",
+                "threads": [
+                  {
+                    "id": "t9",
+                    "title": "X",
+                    "status": "done",
+                    "summary": "",
+                    "last_activity_at": "2025-11-01T08:00:00Z"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Acme (org1)\n\nAnn [1mLee <ann@example.com> (you)\n  First\n  secondthird\n  [active] Plan: Draft  t1\n  Updated 2025-11-01T08:00:00Z\n\nBo <bo@example.com>\n  [done] X  t9\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/team/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list missing optional fields",
+      "argv": [
+        "team",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/team/",
+          "json": {
+            "organization": {
+              "id": "org1",
+              "name": "Acme",
+              "extra": true
+            },
+            "members": [
+              {
+                "user": {
+                  "id": 8,
+                  "name": "Bo",
+                  "email": "bo@example.com"
+                },
+                "is_self": false,
+                "narrative": "",
+                "updated_at": null,
+                "updated_by": "",
+                "threads": [
+                  {
+                    "id": "t9",
+                    "title": "X",
+                    "status": "done",
+                    "summary": "",
+                    "last_activity_at": "2025-11-01T08:00:00Z"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "organization": {
+            "id": "org1",
+            "name": "Acme"
+          },
+          "items": [
+            {
+              "user": {
+                "id": 8,
+                "name": "Bo",
+                "email": "bo@example.com",
+                "avatar_url": null
+              },
+              "is_self": false,
+              "narrative": "",
+              "updated_at": null,
+              "updated_by": "",
+              "reporters": [],
+              "threads": [
+                {
+                  "id": "t9",
+                  "title": "X",
+                  "status": "done",
+                  "summary": "",
+                  "last_activity_at": "2025-11-01T08:00:00Z",
+                  "pinned": false
+                }
+              ]
+            }
+          ],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/team/"
+          }
+        ]
+      }
     }
   ]
 }
