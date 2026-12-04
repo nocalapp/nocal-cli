@@ -248,6 +248,21 @@ mod tests {
         assert_eq!(value["version"], http::VERSION);
     }
 
+    /// The npm package (npm/cli) is this version, and so is each
+    /// per-platform package it depends on.
+    #[test]
+    fn version_matches_npm_package() {
+        let package = include_str!("../../../npm/cli/package.json");
+        let value: serde_json::Value = serde_json::from_str(package).unwrap();
+        assert_eq!(value["version"], http::VERSION);
+        let deps = value["optionalDependencies"].as_object().unwrap();
+        assert_eq!(deps.len(), 5);
+        for (name, version) in deps {
+            assert!(name.starts_with("@nocal/cli-"), "{name}");
+            assert_eq!(version, http::VERSION, "{name}");
+        }
+    }
+
     #[test]
     fn commander_messages() {
         assert_eq!(

@@ -1422,4 +1422,39 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&home);
     }
+
+    /// A companion from the npm TypeScript build runs
+    /// `node .../@nocal/cli/dist/index.js`, which now starts the program in
+    /// the platform package: it counts as this nocal's companion.
+    #[test]
+    fn a_companion_from_the_npm_typescript_build_counts() {
+        let home = temp_dir("own-companion-npm");
+        let cli = home.join("lib/node_modules/@nocal/cli");
+        let me = cli.join("node_modules/@nocal/cli-linux-x64/bin/nocal");
+        let forwarder = cli.join("dist/index.js");
+        std::fs::create_dir_all(me.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(forwarder.parent().unwrap()).unwrap();
+        std::fs::write(&me, "me").unwrap();
+        std::fs::write(&forwarder, "js").unwrap();
+        let unit = unit_path(&home, &Env::new());
+        std::fs::create_dir_all(unit.parent().unwrap()).unwrap();
+        let args = strings(&[
+            "/usr/bin/node",
+            &forwarder.display().to_string(),
+            "agent",
+            "serve",
+        ]);
+        std::fs::write(&unit, build_unit(&args, "/l", &[]).unwrap()).unwrap();
+        let (exec, _) = fake(|_, _| code(0));
+        let s = service_for("linux", deps(&home, &[], exec, true)).unwrap();
+        assert!(crate::commands::update::own_companion(s, &me).is_some());
+        // Another package's dist/index.js does not count.
+        let other = home.join("other/node_modules/@nocal/cli-linux-x64/bin/nocal");
+        std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+        std::fs::write(&other, "other").unwrap();
+        let (exec, _) = fake(|_, _| code(0));
+        let s = service_for("linux", deps(&home, &[], exec, true)).unwrap();
+        assert!(crate::commands::update::own_companion(s, &other).is_none());
+        let _ = std::fs::remove_dir_all(&home);
+    }
 }

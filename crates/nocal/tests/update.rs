@@ -158,10 +158,10 @@ fn bad_checksum() {
     let site = fake_site(Arc::new(move |path| {
         if path == "/cli/version" {
             (200, b"99.0.0".to_vec())
-        } else if path == "/cli/SHA256SUMS" {
+        } else if path == "/cli/SHA256SUMS?version=99.0.0" {
             let wrong = "0".repeat(64);
             (200, format!("{wrong}  {name}\n").into_bytes())
-        } else if path == format!("/cli/{name}") {
+        } else if path == format!("/cli/{name}?version=99.0.0") {
             (200, program.clone())
         } else {
             (404, vec![])
@@ -188,9 +188,9 @@ fn gzip_build_is_run_before_the_swap() {
     let site = fake_site(Arc::new(move |path| {
         if path == "/cli/version" {
             (200, b"99.0.0".to_vec())
-        } else if path == "/cli/SHA256SUMS" {
+        } else if path == "/cli/SHA256SUMS?version=99.0.0" {
             (200, format!("{sum}  {name}.gz\n").into_bytes())
-        } else if path == format!("/cli/{name}.gz") {
+        } else if path == format!("/cli/{name}.gz?version=99.0.0") {
             (200, packed.clone())
         } else {
             (404, vec![])
@@ -220,9 +220,9 @@ fn raw_build_when_the_gz_is_missing() {
     let site = fake_site(Arc::new(move |path| {
         if path == "/cli/version" {
             (200, b"99.0.0".to_vec())
-        } else if path == "/cli/SHA256SUMS" {
+        } else if path == "/cli/SHA256SUMS?version=99.0.0" {
             (200, sums.clone().into_bytes())
-        } else if path == format!("/cli/{name}") {
+        } else if path == format!("/cli/{name}?version=99.0.0") {
             (200, program.clone())
         } else {
             (404, vec![])

@@ -6,8 +6,58 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The npm package `@nocal/cli` now installs the same one-file `nocal`
+  program as the install script. npm gets it from a package made for your
+  system, like `@nocal/cli-darwin-arm64` or `@nocal/cli-linux-x64`, and
+  `@nocal/cli` only starts it. So `npx @nocal/cli` and
+  `npm install -g @nocal/cli` no longer need Node.js 22: any Node.js that
+  npm runs on (18 or later) works.
+- An agent companion set up from an npm install runs that program
+  directly, not through Node.js.
+- If npm skipped the program (with `--omit=optional` or `--no-optional`,
+  or a `package-lock.json` made on another kind of computer), `nocal` says
+  so and how to fix it.
+- An agent companion that the npm TypeScript build set up keeps working
+  after an npm update: the package still has `dist/index.js`, which now
+  starts the program, and `nocal update` still restarts that companion.
+- On Windows, the update notice for an npm install says to run
+  `nocal update`, which prints the npm command and what to stop first.
+- If npm does not have the new version yet when `nocal update` runs npm
+  (the GitHub release comes out a few minutes first), `nocal update` says
+  so and to try again later, instead of blaming another install.
+- A nocal installed with pnpm (`pnpm add -g`) is now its own install
+  method, `pnpm`: the update notice and `nocal update` name
+  `pnpm add -g @nocal/cli@latest` (or, in a pnpm project,
+  `pnpm add @nocal/cli@latest`), and `nocal update` does not run npm.
+  `nocal agent install` from pnpm fails with `install_failed`, because
+  pnpm's path changes with each version. `nocal update --json` can print
+  `"method":"pnpm"`.
+- A nocal run by `yarn dlx` with Plug'n'Play counts as a one-off run, like
+  npx.
+- The update notice asks `https://nocal.app/cli/version?for=notice`, and
+  `nocal update` adds `?version=<new version>` to its SHA256SUMS and build
+  downloads, so nocal.app can count notice checks and updates per version.
+  The site serves the same files.
+- `nocal update` from an npm install checks, after npm, that this nocal is
+  now the new version. If npm updated another install, it fails with
+  `update_failed` and says to check `npm prefix -g`. On Windows it prints
+  the npm command and does not run it, because npm can't replace a
+  `nocal.exe` that is running.
+
+### Upgrade note
+
+- If you set up the agent companion from an npm install of nocal 0.3.0 or
+  earlier, it keeps working, but run `nocal agent install` again after
+  you update, so the companion runs the nocal program directly instead of
+  through Node.js.
+
 ### Fixed
 
+- `nocal agent install` run by npx fails with `install_failed`, as the
+  TypeScript build did, instead of setting up a service that runs from
+  npx's cache, which npm can delete.
 - The notice that a newer nocal is out now shows more often. Before, when
   the nocal site answered after the command ended (plus 0.3 seconds), nocal
   gave up and did not ask again for 4 hours, so many people never saw the

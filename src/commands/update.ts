@@ -63,7 +63,8 @@ A nocal from npm updates with npm:
 
   ${NPM_UPDATE}
 
-At a terminal, nocal offers to run that for you.
+At a terminal, nocal offers to run that for you. On Windows it only
+prints the command: npm can't replace a nocal.exe that is running.
 
 An AI agent may not run this command (error code agent_not_allowed).`,
     )

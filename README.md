@@ -18,7 +18,7 @@ coding agents such as Claude Code, Codex and Cursor.
   app"). The CLI itself still runs no model.
 
 The CLI is in early development (v0). Install and set it up with
-`npx @nocal/cli setup` (Node.js 22 or later), or with
+`npx @nocal/cli setup` (any system with npm), or with
 `curl -fsSL https://nocal.app/install.sh | sh` (see "Install"). It is on
 npm as `@nocal/cli`.
 
@@ -27,7 +27,7 @@ See "API versions".
 
 ## Install
 
-With Node.js 22 or later, on any system. This works today:
+With npm, on macOS, Linux or Windows (x64, or arm64 on macOS and Linux):
 
 ```sh
 npx @nocal/cli setup
@@ -53,11 +53,20 @@ On Windows, in PowerShell:
 irm https://nocal.app/install.ps1 | iex
 ```
 
-With npm alone (Node.js 22 or later):
+With npm alone:
 
 ```sh
 npm install -g @nocal/cli
 ```
+
+The npm package runs the same one-file `nocal` program as the install
+script. npm installs it from a second package made for your system, such
+as `@nocal/cli-darwin-arm64` or `@nocal/cli-linux-x64` (the Linux ones are
+static, so they run on any distribution, Alpine too). `@nocal/cli` itself
+is a small launcher, so npm only needs a Node.js it supports (18 or later);
+nocal does not need Node.js 22. If npm skipped that second package (with
+`--no-optional`, `--omit=optional` or `omit=optional` in `.npmrc`), `nocal`
+says so: install again without that setting, or use the install script.
 
 The install script puts one file, `nocal`, in `~/.local/bin`
 (`%LOCALAPPDATA%\Programs\nocal` on Windows). It needs nothing else, not
@@ -169,6 +178,15 @@ nocal update
   or the `NOCAL_UPDATE_SITE` host, after redirects.
 - A nocal from npm never replaces npm's files. It prints
   `npm install -g @nocal/cli@latest`, and at a terminal offers to run it.
+  After npm, it runs its own file again: if that is not the new version,
+  npm updated another install (another `npm prefix -g`), and it fails with
+  `update_failed`. When npm does not have the new version yet (the GitHub
+  release comes out a few minutes before npm), it says so: try again
+  later. On Windows it only prints the command: npm can't replace a
+  `nocal.exe` that is running.
+- A nocal from pnpm prints `pnpm add -g @nocal/cli@latest` (in a pnpm
+  project, `pnpm add @nocal/cli@latest`, to run there) and does not
+  run it.
 - A nocal run by npx has nothing to update. It fails with `update_failed`
   and says to run `npx @nocal/cli@latest`, or to install with npm.
 - After an update, it restarts the agent companion when one is set up
@@ -183,16 +201,21 @@ nocal update
 
 ### The update notice
 
-At a terminal, every 4 hours, nocal asks `https://nocal.app/cli/version`
-whether a newer nocal is out. It asks in the background, for 2 seconds at
-most, and waits at most 300 ms after a command. When no version comes
-back by then, because the site is slow, down, or names no version, it
-asks again after 10 minutes. When one is out, it prints
+At a terminal, every 4 hours, nocal asks
+`https://nocal.app/cli/version?for=notice` whether a newer nocal is out. It
+asks in the background, for 2 seconds at most, and waits at most 300 ms
+after a command. When no version comes back by then, because the site is
+slow, down, or names no version, it asks again after 10 minutes. When one
+is out, it prints
 one line to stderr after the command:
 
 ```text
 ! nocal 0.3.0 is out (you have 0.2.0). Run: nocal update
 ```
+
+For an npm install it names `npm install -g @nocal/cli@latest`, for pnpm
+`pnpm add -g @nocal/cli@latest` (in a project, `pnpm add @nocal/cli@latest`), and for npx `npx @nocal/cli@latest`. On Windows an npm install gets
+`nocal update`, which prints the npm command and what to stop first.
 
 It sends only the nocal version (the `x-nocal-cli` header). It saves the
 answer in `update-check.json` in the config folder. It is off with
@@ -204,18 +227,27 @@ An AI agent's run is one with `NOCAL_AGENT` (any value but `0`),
 
 ## Install from source
 
-You need Node.js 22 or later.
+You need Rust 1.88 or later (CI and releases use 1.96).
 
 ```sh
 git clone https://github.com/nocalapp/nocal-cli.git
 cd nocal-cli
-npm install
-npm run build
-npm link        # puts `nocal` on your PATH
+cargo build --release -p nocal
 ```
 
+Then copy the program to a folder on your PATH, for example:
+
+```sh
+cp target/release/nocal ~/.local/bin/nocal
+```
+
+On Windows the program is `target\release\nocal.exe`. A `nocal` that
+runs from `target/` counts as a source checkout: `nocal update` does not
+replace it (update with `git pull` and build again), and it shows no
+update notice. The copy in `~/.local/bin` is a normal install.
+
 To remove it, run `nocal agent uninstall` (if you set up the agent
-companion), then `npm unlink -g @nocal/cli`.
+companion), then delete the file you copied.
 
 ## Log in
 
@@ -1033,12 +1065,26 @@ Notes:
   are logged out (a server, say), run `loginctl enable-linger` once
   yourself. `install` does not.
 - The service runs the `nocal` it was installed from. The one-file binary
-  from the install script stays at the same path. An npm install runs your
-  current Node.js; when that Node.js lives in a version manager's folder
-  (nvm, fnm, Volta, asdf or mise), `install` warns you and gives the
-  install script's command (the PowerShell one on Windows): switching or
-  removing that Node version can stop the service from starting. Install
-  the binary, or run `nocal agent install` again after you switch.
+  from the install script stays at the same path. For an npm install, the
+  service runs the program in npm's platform package
+  (`.../node_modules/@nocal/cli/node_modules/@nocal/cli-<os>-<cpu>/bin/nocal`),
+  not Node.js: `npm install -g @nocal/cli@latest` puts the new program at
+  the same path, and `nocal update` restarts the service. When that folder
+  is in a Node.js version manager's folder (nvm, fnm, Volta, asdf or
+  mise), `install` warns you and gives the install script's command (the
+  PowerShell one on Windows): removing that Node version can stop the
+  service from starting. Install the binary, or run `nocal agent install`
+  again after you switch.
+- A companion that an earlier npm install of nocal set up (the TypeScript
+  build, 0.3.0 and before) runs `node .../@nocal/cli/dist/index.js`. That
+  file is still in the package and starts the new program, so the
+  companion keeps working after an npm update, and `nocal update` restarts
+  it. Run `nocal agent install` once to have it run the program directly.
+- A nocal from pnpm (`pnpm add -g @nocal/cli`) can't set up the
+  companion: pnpm keeps the program at a path with the version in it, so
+  the path changes with each update. `install` fails with
+  `install_failed` and says to install nocal with npm or the install
+  script.
 - On Windows, the companion never starts a CLI through a shell
   (`cmd.exe` or PowerShell), because a shell would read the prompts as
   commands. It prefers a real `.exe` on your Path (such as the one the
@@ -1288,7 +1334,7 @@ Scripts and agents can rely on this:
 | `nocal config get`, `set`, `unset` | `{"profile","key","value"}` (`value` is `null` when not set, and always after `unset`) |
 | `nocal completion` | A shell script, not JSON. |
 | `nocal setup` | `{"asked","run":[...],"signed_in","completions","skill","installed","agent_companion"}` (`completions` and `skill` are the paths this run wrote, or `null`; `installed` is true when this run installed nocal with npm, from npx; `agent_companion` is true when this run set up or checked the agent companion and it answered) |
-| `nocal update` | `{"version","was","updated","method"}` (`method` is `binary` or `npm`) |
+| `nocal update` | `{"version","was","updated","method"}` (`method` is `binary`, `npm` or `pnpm`) |
 | `nocal notes list` | `{"items":[note],"next"}` |
 | `nocal notes get` | `note` plus `"content_markdown"` |
 | `nocal notes create` | `note` |

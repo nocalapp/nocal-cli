@@ -24,6 +24,11 @@ pub const DEFAULT_UPDATE_SITE: &str = "https://nocal.app";
 /// The command that updates an npm install.
 pub const NPM_UPDATE: &str = "npm install -g @nocal/cli@latest";
 
+/// The command that updates a pnpm install.
+pub const PNPM_UPDATE: &str = "pnpm add -g @nocal/cli@latest";
+/// The command that updates nocal in a pnpm project (run in that project).
+pub const PNPM_PROJECT_UPDATE: &str = "pnpm add @nocal/cli@latest";
+
 /// The command that runs the newest nocal from npx's cache.
 pub const NPX_LATEST: &str = "npx @nocal/cli@latest";
 
@@ -47,6 +52,11 @@ pub enum InstallMethod {
     Binary,
     Npm,
     Npx,
+    /// A pnpm install (`pnpm add -g`): the program is in pnpm's store,
+    /// at a path that changes with each version.
+    Pnpm,
+    /// A dependency of a pnpm project (`<project>/node_modules/.pnpm/...`).
+    PnpmProject,
     Source,
 }
 
@@ -56,8 +66,14 @@ impl InstallMethod {
             InstallMethod::Binary => "binary",
             InstallMethod::Npm => "npm",
             InstallMethod::Npx => "npx",
+            InstallMethod::Pnpm | InstallMethod::PnpmProject => "pnpm",
             InstallMethod::Source => "source",
         }
+    }
+
+    /// True for a pnpm install, global or in a project.
+    pub fn pnpm(self) -> bool {
+        matches!(self, InstallMethod::Pnpm | InstallMethod::PnpmProject)
     }
 }
 
@@ -281,7 +297,15 @@ fn parts(path: &str) -> Vec<&str> {
     path.split(['/', '\\']).collect()
 }
 
-/// The index of `node_modules/@nocal/cli/` (with something after it) in the parts.
+/// The indexes of the `node_modules` folders that hold a nocal npm package
+/// (with something after it): `@nocal/cli`, or one of the per-platform
+/// packages with the program in it, like `@nocal/cli-darwin-arm64`.
+///
+/// pnpm keeps each package in its store, under
+/// `node_modules/.pnpm/<name>@<version>/node_modules/`, and Yarn (Plug'n'Play)
+/// keeps a program's package under `.yarn/unplugged/<name>/node_modules/`.
+/// For such a path the index is that of the outer folder (`node_modules`
+/// or `.yarn`), so the folder before it is the install's.
 fn cli_package_at(p: &[&str], any_case: bool) -> Vec<usize> {
     let eq = |a: &str, b: &str| {
         if any_case {
@@ -290,8 +314,19 @@ fn cli_package_at(p: &[&str], any_case: bool) -> Vec<usize> {
             a == b
         }
     };
+    let cli = |name: &str| {
+        eq(name, "cli") || (name.len() > 4 && name.get(..4).is_some_and(|h| eq(h, "cli-")))
+    };
     (0..p.len().saturating_sub(3))
-        .filter(|&i| eq(p[i], "node_modules") && eq(p[i + 1], "@nocal") && eq(p[i + 2], "cli"))
+        .filter(|&i| eq(p[i], "node_modules") && eq(p[i + 1], "@nocal") && cli(p[i + 2]))
+        .map(|i| {
+            if i < 3 {
+                return i;
+            }
+            let pnpm = p[i - 2] == ".pnpm" && eq(p[i - 3], "node_modules");
+            let yarn = p[i - 2] == "unplugged" && p[i - 3] == ".yarn";
+            if pnpm || yarn { i - 3 } else { i }
+        })
         .collect()
 }
 
@@ -300,9 +335,13 @@ fn cli_package_at(p: &[&str], any_case: bool) -> Vec<usize> {
 ///
 /// - npx: `<npm cache>/_npx/<hex hash>/node_modules/`.
 /// - pnpm dlx: `<pnpm cache>/dlx/<hash>/<folder>/node_modules/`.
-/// - yarn dlx: `<temp>/xfs-<id>/dlx-<pid>/node_modules/`.
+/// - yarn dlx: `<temp>/xfs-<id>/dlx-<pid>/node_modules/`, or with
+///   Plug'n'Play `<temp>/xfs-<id>/dlx-<pid>/.yarn/unplugged/<name>/node_modules/`.
 /// - bunx: `<temp>/bunx-<uid>-<package>/node_modules/` (a scoped package
 ///   name adds one folder).
+///
+/// The program itself is in the per-platform package, which npx puts next
+/// to `@nocal/cli`: `node_modules/@nocal/cli-<os>-<cpu>/bin/nocal`.
 pub fn npx_run(path: &str) -> bool {
     let p = parts(path);
     let hex = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit());
@@ -322,6 +361,36 @@ pub fn npx_run(path: &str) -> bool {
     npx || others
 }
 
+/// True when the program is in pnpm's store: under a `.pnpm` folder
+/// (`node_modules/.pnpm/@nocal+cli-<os>-<cpu>@<version>/node_modules/...`),
+/// or in the global virtual store of pnpm 11 and later
+/// (`<store>/links/@nocal/cli-<os>-<cpu>/<version>/<hash>/...`).
+pub fn pnpm_install(path: &str) -> bool {
+    let p = parts(path);
+    let cli = |name: &str| name == "cli" || name.starts_with("cli-");
+    let store = (0..p.len().saturating_sub(3))
+        .any(|j| p[j] == "links" && p[j + 1] == "@nocal" && cli(p[j + 2]));
+    let dot_pnpm = cli_package_at(&p, false).iter().any(|&i| {
+        p[i + 1..]
+            .windows(2)
+            .any(|w| w[0] == ".pnpm" && w[1].starts_with("@nocal+cli"))
+    });
+    store || dot_pnpm
+}
+
+/// True when a pnpm path is a project's dependency, not a global install.
+/// pnpm's global folder is `<pnpm home>/global/<n>/node_modules`, so a
+/// `.pnpm` folder without `global/<n>/` before it is a project's. The
+/// global virtual store (`<store>/links/...`) counts as global: pnpm uses
+/// it for global installs, and for a project only when it is turned on.
+fn pnpm_project(path: &str) -> bool {
+    let p = parts(path);
+    let Some(at) = p.iter().position(|s| *s == ".pnpm") else {
+        return false;
+    };
+    !(2..at).any(|k| p[k] == "node_modules" && p[k - 2] == "global" && k + 1 == at)
+}
+
 /// True for a build cargo made in a checkout: `target/<profile>/nocal` or
 /// `target/<triple>/<profile>/nocal`, `<profile>` being debug or release.
 fn cargo_build(path: &str) -> bool {
@@ -334,10 +403,18 @@ fn cargo_build(path: &str) -> bool {
 
 /// How this nocal was installed: from npm, run by npx, as one binary, or
 /// from a source checkout. The Rust nocal is always one file, so the path
-/// of that file decides.
+/// of that file decides. From npm, the file is in a per-platform package,
+/// like `<prefix>/lib/node_modules/@nocal/cli/node_modules/@nocal/cli-linux-x64/bin/nocal`
+/// for `npm install -g`.
 pub fn install_method(exec_path: &str) -> InstallMethod {
     if npx_run(exec_path) {
         return InstallMethod::Npx;
+    }
+    if pnpm_install(exec_path) {
+        if pnpm_project(exec_path) {
+            return InstallMethod::PnpmProject;
+        }
+        return InstallMethod::Pnpm;
     }
     if !cli_package_at(&parts(exec_path), false).is_empty() {
         return InstallMethod::Npm;
@@ -350,6 +427,57 @@ pub fn install_method(exec_path: &str) -> InstallMethod {
         InstallMethod::Binary
     } else {
         InstallMethod::Source
+    }
+}
+
+/// For a program in an npm platform package
+/// (`.../@nocal/cli-<os>-<cpu>/bin/nocal`), the `dist/index.js` files of
+/// `@nocal/cli` that may start it: inside the package's own
+/// `node_modules` (`npm install -g`), or next to it (a project or npx).
+/// The TypeScript build's agent companion ran `node <that file>`; the file
+/// now starts this program. Empty for any other path.
+pub fn npm_forwarders(exe: &Path) -> Vec<PathBuf> {
+    let name = |p: Option<&Path>, want: &str| {
+        p.and_then(Path::file_name)
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n == want)
+    };
+    let bin = exe.parent();
+    let package = bin.and_then(Path::parent);
+    let scope = package.and_then(Path::parent);
+    let is_platform = name(bin, "bin")
+        && package
+            .and_then(Path::file_name)
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with("cli-"))
+        && name(scope, "@nocal");
+    let Some(scope) = scope.filter(|_| is_platform) else {
+        return Vec::new();
+    };
+    let mut files = vec![scope.join("cli").join("dist").join("index.js")];
+    let modules = scope.parent();
+    let cli = modules.and_then(Path::parent);
+    if name(modules, "node_modules")
+        && name(cli, "cli")
+        && name(cli.and_then(Path::parent), "@nocal")
+        && let Some(cli) = cli
+    {
+        files.insert(0, cli.join("dist").join("index.js"));
+    }
+    files
+}
+
+/// The command the update notice names for an install method. On Windows,
+/// an npm install gets `nocal update`, which prints the npm command with
+/// what to stop first (npm can't replace a running `nocal.exe`).
+pub fn notice_command(method: InstallMethod, platform: &str) -> &'static str {
+    match method {
+        InstallMethod::Npm if platform == "win32" => "nocal update",
+        InstallMethod::Npm => NPM_UPDATE,
+        InstallMethod::Npx => NPX_LATEST,
+        InstallMethod::Pnpm => PNPM_UPDATE,
+        InstallMethod::PnpmProject => PNPM_PROJECT_UPDATE,
+        _ => "nocal update",
     }
 }
 
@@ -747,9 +875,33 @@ pub fn get_from_site(url: &str, timeout_ms: u64) -> Result<SiteReply> {
     Err(fail("redirect count exceeded"))
 }
 
-/// The newest version the site names, or None when its answer is not a version.
+/// The URL that names the newest version. The update notice adds
+/// `?for=notice`, so the site can count notice checks apart from
+/// `nocal update`.
+pub fn version_url(site: &str, notice: bool) -> String {
+    if notice {
+        format!("{site}/cli/version?for=notice")
+    } else {
+        format!("{site}/cli/version")
+    }
+}
+
+/// The URL of a release file (a build or SHA256SUMS) for `nocal update`.
+/// `?version=` names the version it read from the site, so the site can
+/// count updates per version. The site serves the same file either way.
+pub fn release_file_url(site: &str, file: &str, version: &str) -> String {
+    format!("{site}/cli/{file}?version={version}")
+}
+
+/// The newest version the site names (for `nocal update`), or None when
+/// its answer is not a version.
 pub fn fetch_newest(site: &str, timeout_ms: u64) -> Result<Option<String>> {
-    let reply = get_from_site(&format!("{site}/cli/version"), timeout_ms)?;
+    newest_from(&version_url(site, false), timeout_ms)
+}
+
+/// The newest version `url` names, or None when its answer is not a version.
+fn newest_from(url: &str, timeout_ms: u64) -> Result<Option<String>> {
+    let reply = get_from_site(url, timeout_ms)?;
     if !reply.ok() {
         return Ok(None);
     }
@@ -874,11 +1026,7 @@ pub fn notice_text(newest: &str, current: &str, method: InstallMethod) -> Option
     if !plausible(newest) || !newer(newest, current) {
         return None;
     }
-    let run = match method {
-        InstallMethod::Npm => NPM_UPDATE,
-        InstallMethod::Npx => NPX_LATEST,
-        _ => "nocal update",
-    };
+    let run = notice_command(method, this_platform());
     Some(format!(
         "nocal {} is out (you have {current}). Run: {run}",
         newest.strip_prefix('v').unwrap_or(newest)
@@ -981,7 +1129,9 @@ pub fn ask_in_background(site: String, file: PathBuf, now: f64) -> mpsc::Receive
     let spawned = std::thread::Builder::new()
         .name("nocal-update-check".into())
         .spawn(move || {
-            let newest = fetch_newest(&site, CHECK_TIMEOUT_MS).ok().flatten();
+            let newest = newest_from(&version_url(&site, true), CHECK_TIMEOUT_MS)
+                .ok()
+                .flatten();
             if let Some(newest) = &newest {
                 save_check(
                     &file,

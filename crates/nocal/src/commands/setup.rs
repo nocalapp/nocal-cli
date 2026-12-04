@@ -735,7 +735,9 @@ fn run_setup(ctx: &Ctx, options: &SetupOptions) -> Result<()> {
     let companion = if agent_run(env).is_some() {
         no_companion()
     } else {
-        companion_plan(ctx, options, &home, from_npx)
+        // pnpm's path changes with each version: no companion from there.
+        let from_pnpm = install_method(&exe).pnpm();
+        companion_plan(ctx, options, &home, from_npx || from_pnpm)
     };
 
     if !options.yes && !can_ask(env, json) {

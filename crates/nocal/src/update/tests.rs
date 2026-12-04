@@ -192,6 +192,68 @@ fn install_methods() {
     assert!(!npx_run("/tmp/_npx/xyz/node_modules/@nocal/cli/x"));
 }
 
+/// npm installs the program in a per-platform package
+/// (`@nocal/cli-<os>-<cpu>`), next to or inside `@nocal/cli`.
+#[test]
+fn install_methods_platform_packages() {
+    // npm install -g: the package's own dependencies are inside it.
+    for path in [
+        "/usr/local/lib/node_modules/@nocal/cli/node_modules/@nocal/cli-darwin-arm64/bin/nocal",
+        "/home/me/.nvm/versions/node/v22.1.0/lib/node_modules/@nocal/cli/node_modules/@nocal/cli-linux-x64/bin/nocal",
+        "C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\@nocal\\cli\\node_modules\\@nocal\\cli-win32-x64\\bin\\nocal.exe",
+        // npm install in a project: hoisted next to @nocal/cli.
+        "/work/app/node_modules/@nocal/cli-linux-arm64/bin/nocal",
+    ] {
+        assert_eq!(install_method(path), InstallMethod::Npm, "{path}");
+    }
+    for path in [
+        "/Users/me/.npm/_npx/0a1b2c/node_modules/@nocal/cli-darwin-arm64/bin/nocal",
+        "C:\\Users\\me\\AppData\\Local\\npm-cache\\_npx\\ab12\\node_modules\\@nocal\\cli-win32-x64\\bin\\nocal.exe",
+        "/cache/pnpm/dlx/abc/1234/node_modules/.pnpm/@nocal+cli-darwin-x64@0.4.0/node_modules/@nocal/cli-darwin-x64/bin/nocal",
+        "/tmp/xfs-1/dlx-4242/node_modules/@nocal/cli-linux-x64/bin/nocal",
+        "/tmp/bunx-501-@nocal/cli/node_modules/@nocal/cli-linux-x64/bin/nocal",
+        // yarn dlx with Plug'n'Play: the program's package is unplugged.
+        "/tmp/xfs-1a2b/dlx-4242/.yarn/unplugged/@nocal-cli-linux-x64-npm-0.4.0-0123abcd/node_modules/@nocal/cli-linux-x64/bin/nocal",
+    ] {
+        assert_eq!(install_method(path), InstallMethod::Npx, "{path}");
+    }
+    // A pnpm project's dependency.
+    for path in [
+        "/home/me/app/node_modules/.pnpm/@nocal+cli-linux-x64@0.4.0/node_modules/@nocal/cli-linux-x64/bin/nocal",
+        "C:\\work\\app\\node_modules\\.pnpm\\@nocal+cli-win32-x64@0.4.0\\node_modules\\@nocal\\cli-win32-x64\\bin\\nocal.exe",
+        // A project folder named global is still a project.
+        "/home/me/global/node_modules/.pnpm/@nocal+cli-linux-x64@0.4.0/node_modules/@nocal/cli-linux-x64/bin/nocal",
+    ] {
+        assert_eq!(install_method(path), InstallMethod::PnpmProject, "{path}");
+        assert_eq!(InstallMethod::PnpmProject.as_str(), "pnpm");
+    }
+    // pnpm add -g: in pnpm's store, at a path with the version in it.
+    for path in [
+        "/home/me/.local/share/pnpm/global/5/node_modules/.pnpm/@nocal+cli-linux-x64@0.4.0/node_modules/@nocal/cli-linux-x64/bin/nocal",
+        "C:\\Users\\me\\AppData\\Local\\pnpm\\global\\5\\node_modules\\.pnpm\\@nocal+cli-win32-x64@0.4.0\\node_modules\\@nocal\\cli-win32-x64\\bin\\nocal.exe",
+        "/Users/me/Library/pnpm/global/5/node_modules/.pnpm/@nocal+cli-darwin-arm64@0.4.0/node_modules/@nocal/cli-darwin-arm64/bin/nocal",
+        // pnpm 11 and later: the global virtual store.
+        "/Users/me/Library/pnpm/store/v11/links/@nocal/cli-darwin-arm64/0.4.0/3f2a9c0d1e/node_modules/@nocal/cli-darwin-arm64/bin/nocal",
+        "/home/me/.local/share/pnpm/store/v11/links/@nocal/cli-linux-x64/0.4.0/ab12/bin/nocal",
+        "C:\\Users\\me\\AppData\\Local\\pnpm\\store\\v11\\links\\@nocal\\cli-win32-x64\\0.4.0\\ab12\\node_modules\\@nocal\\cli-win32-x64\\bin\\nocal.exe",
+    ] {
+        assert_eq!(install_method(path), InstallMethod::Pnpm, "{path}");
+    }
+    // A project's .pnpm folder with another package is not nocal's store.
+    assert!(!pnpm_install(
+        "/w/node_modules/@nocal/cli-linux-x64/bin/nocal"
+    ));
+    // Not a nocal package: a name that only starts like one.
+    assert_eq!(
+        install_method("/usr/lib/node_modules/@nocal/client/bin/nocal"),
+        InstallMethod::Binary
+    );
+    assert_eq!(
+        install_method("/usr/lib/node_modules/@nocal/cli-/x"),
+        InstallMethod::Source
+    );
+}
+
 #[test]
 fn path_entries() {
     assert!(dir_on_path(
@@ -476,6 +538,8 @@ fn notice_rules() {
         notice_text("0.3.0", "0.2.5", InstallMethod::Binary).as_deref(),
         Some("nocal 0.3.0 is out (you have 0.2.5). Run: nocal update")
     );
+    // On Windows an npm install gets `nocal update` (see notice_commands).
+    #[cfg(not(windows))]
     assert_eq!(
         notice_text("v0.3.0", "0.2.5", InstallMethod::Npm).as_deref(),
         Some("nocal 0.3.0 is out (you have 0.2.5). Run: npm install -g @nocal/cli@latest")
@@ -593,7 +657,11 @@ fn site_requests() {
 
 #[test]
 fn background_check_saves_the_answer() {
-    let site = fake_site(|_| (200, vec![], b"1.2.3".to_vec()));
+    // The notice asks /cli/version?for=notice; any other path is a 404.
+    let site = fake_site(|path| match path {
+        "/cli/version?for=notice" => (200, vec![], b"1.2.3".to_vec()),
+        _ => (404, vec![], vec![]),
+    });
     let dir = TempDir::new("update-bg");
     let file = dir.0.join("update-check.json");
     let rx = ask_in_background(site, file.clone(), 42.0);
@@ -609,6 +677,84 @@ fn background_check_saves_the_answer() {
             tried: 0.0,
         }
     );
+}
+
+#[test]
+fn notice_commands() {
+    assert_eq!(notice_command(InstallMethod::Npm, "darwin"), NPM_UPDATE);
+    assert_eq!(notice_command(InstallMethod::Npm, "linux"), NPM_UPDATE);
+    assert_eq!(notice_command(InstallMethod::Npm, "win32"), "nocal update");
+    assert_eq!(notice_command(InstallMethod::Npx, "win32"), NPX_LATEST);
+    assert_eq!(notice_command(InstallMethod::Pnpm, "linux"), PNPM_UPDATE);
+    assert_eq!(notice_command(InstallMethod::Pnpm, "win32"), PNPM_UPDATE);
+    assert_eq!(
+        notice_command(InstallMethod::PnpmProject, "linux"),
+        PNPM_PROJECT_UPDATE
+    );
+    assert_eq!(
+        notice_command(InstallMethod::Binary, "win32"),
+        "nocal update"
+    );
+}
+
+#[test]
+fn npm_forwarder_files() {
+    use std::path::{Path, PathBuf};
+    let global =
+        Path::new("/p/lib/node_modules/@nocal/cli/node_modules/@nocal/cli-linux-x64/bin/nocal");
+    assert_eq!(
+        npm_forwarders(global),
+        vec![
+            PathBuf::from("/p/lib/node_modules/@nocal/cli/dist/index.js"),
+            PathBuf::from("/p/lib/node_modules/@nocal/cli/node_modules/@nocal/cli/dist/index.js"),
+        ]
+    );
+    let hoisted = Path::new("/w/node_modules/@nocal/cli-darwin-arm64/bin/nocal");
+    assert_eq!(
+        npm_forwarders(hoisted),
+        vec![PathBuf::from("/w/node_modules/@nocal/cli/dist/index.js")]
+    );
+    assert!(npm_forwarders(Path::new("/usr/local/bin/nocal")).is_empty());
+    assert!(npm_forwarders(Path::new("/x/@nocal/cli/dist/index.js")).is_empty());
+}
+
+#[test]
+fn request_urls() {
+    let site = "https://nocal.app";
+    assert_eq!(version_url(site, false), "https://nocal.app/cli/version");
+    assert_eq!(
+        version_url(site, true),
+        "https://nocal.app/cli/version?for=notice"
+    );
+    assert_eq!(
+        release_file_url(site, "SHA256SUMS", "0.4.0"),
+        "https://nocal.app/cli/SHA256SUMS?version=0.4.0"
+    );
+    assert_eq!(
+        release_file_url(site, "nocal-linux-x64.gz", "0.4.0"),
+        "https://nocal.app/cli/nocal-linux-x64.gz?version=0.4.0"
+    );
+    assert_eq!(
+        release_file_url(site, "nocal-windows-x64.exe", "0.4.0"),
+        "https://nocal.app/cli/nocal-windows-x64.exe?version=0.4.0"
+    );
+    // The query does not change which hosts are allowed.
+    for url in [
+        version_url(site, true),
+        release_file_url(site, "SHA256SUMS", "0.4.0"),
+        release_file_url("http://127.0.0.1:9", "nocal-linux-x64", "0.4.0"),
+    ] {
+        let from = if url.starts_with("http:") {
+            "http://127.0.0.1:9"
+        } else {
+            site
+        };
+        assert!(allowed_download(&url, from), "{url}");
+    }
+    assert!(!allowed_download(
+        &release_file_url("https://evil.example", "SHA256SUMS", "0.4.0"),
+        site
+    ));
 }
 
 #[test]
