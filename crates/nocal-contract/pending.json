@@ -1,13 +1,7 @@
 {
   "$about": "Cases and help-walk commands that the Rust CLI (crates/nocal) does not pass yet. Only a binary other than the TypeScript build (node dist/index.js) skips them. A case id or a prefix ending in / for a whole file; a help entry is a command path without 'nocal'. A pending entry that passes fails the run: remove it. When part of a file passes, list the cases that still fail by id.",
   "cases": [
-    "conversations/",
-    "needs-you/",
-    "proposals/",
-    "team/",
-    "working-on/",
-    "guard/curated proposals get with an approve path in the id",
-    "guard/curated proposals get with dot-dot to reject"
+    "needs-you/"
   ],
   "help": [
     "agent",
@@ -21,23 +15,12 @@
     "agent unpair",
     "ask",
     "completion",
-    "conversations",
-    "conversations get",
-    "conversations list",
     "login",
     "logout",
     "needs-you",
     "needs-you dismiss",
     "needs-you list",
-    "proposals",
-    "proposals get",
-    "proposals list",
     "setup",
-    "team",
-    "team list",
-    "update",
-    "working-on",
-    "working-on get",
-    "working-on update"
+    "update"
   ]
 }

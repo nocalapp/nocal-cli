@@ -4,12 +4,16 @@ pub mod api;
 pub mod brief;
 pub mod calendars;
 pub mod config;
+pub mod conversations;
 pub mod events;
 pub mod folders;
 pub mod notes;
+pub mod proposals;
 pub mod tasks;
+pub mod team;
 pub mod week;
 pub mod whoami;
+pub mod working_on;
 
 use crate::args::Cmd;
 
@@ -24,7 +28,11 @@ pub fn all() -> Vec<Cmd> {
         week::command(),
         events::command(),
         calendars::command(),
+        working_on::command(),
+        team::command(),
+        proposals::command(),
         brief::command(),
+        conversations::command(),
         api::command(),
         config::command(),
     ]
