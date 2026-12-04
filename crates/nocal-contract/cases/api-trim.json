@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "name": "header name with U+FEFF around it is trimmed",
+      "argv": [
+        "api",
+        "GET",
+        "/me/",
+        "-H",
+        "﻿X-Trace﻿:abc"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": 7
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/",
+            "headers": {
+              "x-trace": "abc"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "header value with U+FEFF around it is trimmed",
+      "argv": [
+        "api",
+        "GET",
+        "/me/",
+        "-H",
+        "X-Trace:﻿abc﻿"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": 7
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/",
+            "headers": {
+              "x-trace": "abc"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "header name with U+0085 is refused",
+      "argv": [
+        "api",
+        "GET",
+        "/me/",
+        "-H",
+        "X-Trace:abc"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7
+          }
+        }
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Header \"X-Trace:abc\" must look like Name:value."
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}
