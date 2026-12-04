@@ -65,7 +65,8 @@ impl Harness {
         }
     }
 
-    fn install_fix(self) -> &'static str {
+    /// How to install this CLI.
+    pub fn install_fix(self) -> &'static str {
         match self {
             Harness::ClaudeCode => claude::INSTALL_FIX,
             Harness::Codex => codex::INSTALL_FIX,
@@ -73,7 +74,8 @@ impl Harness {
         }
     }
 
-    fn login_fix(self) -> &'static str {
+    /// How to log in to this CLI.
+    pub fn login_fix(self) -> &'static str {
         match self {
             Harness::ClaudeCode => claude::LOGIN_FIX,
             Harness::Codex => codex::LOGIN_FIX,
@@ -476,6 +478,11 @@ fn check(harness: Harness) -> LocalHarness {
     found
 }
 
+/// Checks one CLI: installed, its version, logged in. It may take a few seconds.
+pub fn check_harness(harness: Harness) -> LocalHarness {
+    check(harness)
+}
+
 /// Checks every CLI, in parallel: each check may take a few seconds.
 pub fn detect() -> Vec<LocalHarness> {
     let checks: Vec<_> = Harness::ALL
@@ -742,7 +749,13 @@ fn run_in(
     let pgid = child.id();
     write_private(
         &dir.join(PID_FILE),
-        &format!("{pgid}\n{}\n", setup.program.program.display()),
+        // The third line is the process that owns the run, so a sweep with
+        // `keep_live_owner` keeps another live process's run.
+        &format!(
+            "{pgid}\n{}\n{}\n",
+            setup.program.program.display(),
+            std::process::id()
+        ),
     )?;
 
     // The first message, then EOF, so the CLI answers once and exits.
@@ -904,15 +917,41 @@ fn run_in(
 /// the run's folder in its command line or as its working folder, since pids
 /// get reused.
 pub fn stop_leftover_runs(base_dir: &Path) -> usize {
+    sweep_runs(base_dir, false)
+}
+
+/// Like `stop_leftover_runs`, for a folder that many processes share (the
+/// CLI's `nocal ask` runs): it keeps a run whose owning process still runs,
+/// and a new folder whose run has not written its pid file yet.
+pub fn stop_dead_owner_runs(base_dir: &Path) -> usize {
+    sweep_runs(base_dir, true)
+}
+
+fn sweep_runs(base_dir: &Path, keep_live_owner: bool) -> usize {
     let Ok(entries) = std::fs::read_dir(base_dir) else {
         return 0;
     };
     let mut stopped = 0;
     for entry in entries.flatten() {
         let dir = entry.path();
-        let pid = std::fs::read_to_string(dir.join(PID_FILE))
-            .ok()
-            .and_then(|text| text.lines().next()?.trim().parse::<u32>().ok());
+        let text = std::fs::read_to_string(dir.join(PID_FILE)).ok();
+        let line = |n: usize| -> Option<u32> {
+            let l = text.as_deref()?.split('\n').nth(n)?.trim();
+            if l.is_empty() || !l.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            l.parse().ok()
+        };
+        let pid = line(0).filter(|p| *p != 0);
+        if keep_live_owner {
+            let keep = match line(2) {
+                None => pid.is_none() && folder_is_new(&dir),
+                Some(owner) => process_alive(owner),
+            };
+            if keep {
+                continue;
+            }
+        }
         // Windows: pids are reused and there is no cheap check that the
         // process is still the run's, so only the folder goes.
         #[cfg(windows)]
@@ -936,6 +975,33 @@ pub fn stop_leftover_runs(base_dir: &Path) -> usize {
         let _ = std::fs::remove_dir_all(&dir);
     }
     stopped
+}
+
+/// A run folder made in the last minute: its run may still be starting.
+fn folder_is_new(dir: &Path) -> bool {
+    std::fs::symlink_metadata(dir)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|age| age < std::time::Duration::from_secs(60))
+}
+
+/// True while a process with this pid runs (EPERM: it runs as another user).
+#[cfg(unix)]
+fn process_alive(pid: u32) -> bool {
+    if pid == std::process::id() {
+        return true;
+    }
+    // SAFETY: signal 0 only checks that the process exists.
+    let rc = unsafe { libc::kill(pid as libc::pid_t, 0) };
+    rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+/// Windows: no cheap check; treat another owner as alive, so a sweep never
+/// removes another terminal's run.
+#[cfg(not(unix))]
+fn process_alive(_pid: u32) -> bool {
+    true
 }
 
 /// A process's working folder. Linux reads `/proc`; macOS asks `lsof`.

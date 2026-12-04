@@ -304,6 +304,7 @@ name = "nocal"
 version = "0.2.5"
 dependencies = [
  "libc",
+ "nocal-harness",
  "ring",
  "serde",
  "serde_json",

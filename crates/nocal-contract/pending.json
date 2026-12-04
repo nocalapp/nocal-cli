@@ -19,15 +19,6 @@
     "guard/curated proposals get with dot-dot to reject"
   ],
   "help": [
-    "agent",
-    "agent engines",
-    "agent install",
-    "agent pair",
-    "agent serve",
-    "agent status",
-    "agent test",
-    "agent uninstall",
-    "agent unpair",
     "ask",
     "brief",
     "brief today",

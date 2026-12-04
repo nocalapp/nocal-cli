@@ -23,6 +23,8 @@ ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] 
 # Random bytes, SHA-256 and HMAC for login (PKCE), the companion's pairing
 # and update. Already linked through rustls.
 ring = "0.17"
+# Finds and runs Claude Code, Codex and Gemini CLI headless; shared with the desktop app.
+nocal-harness = { path = "../nocal-harness" }
 
 [target.'cfg(unix)'.dependencies]
 # getuid, to refuse a config folder another user owns.

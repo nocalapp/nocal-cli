@@ -1230,3 +1230,33 @@ fn a_run_with_a_flag_for_a_model_never_starts() {
         [LocalAgentEvent::Done { ok: false, .. }]
     ));
 }
+
+#[cfg(unix)]
+#[test]
+fn dead_owner_sweep_keeps_live_owners_and_new_folders() {
+    let base = TempDir::new();
+    let write = |name: &str, pid_file: Option<String>| {
+        let dir = base.0.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        if let Some(text) = pid_file {
+            std::fs::write(dir.join(PID_FILE), text).unwrap();
+        }
+    };
+    // No process has pid 2147483646, so nothing is signalled.
+    write(
+        "live",
+        Some(format!("2147483646\nclaude\n{}\n", std::process::id())),
+    );
+    write("dead", Some("2147483646\nclaude\n2147483646\n".into()));
+    write("starting", None);
+    write("old-format", Some("2147483646\nclaude\n".into()));
+    assert_eq!(stop_dead_owner_runs(&base.0), 0);
+    let left: std::collections::BTreeSet<String> = std::fs::read_dir(&base.0)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(left.into_iter().collect::<Vec<_>>(), ["live", "starting"]);
+    // The companion's sweep takes everything.
+    stop_leftover_runs(&base.0);
+    assert_eq!(std::fs::read_dir(&base.0).unwrap().count(), 0);
+}

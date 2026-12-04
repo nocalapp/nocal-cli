@@ -1,5 +1,6 @@
 //! Curated commands ported so far. See `src/commands/` in the TS CLI.
 
+pub mod agent;
 pub mod api;
 pub mod config;
 pub mod login;
@@ -15,6 +16,7 @@ pub fn all() -> Vec<Cmd> {
         login::command(),
         logout::command(),
         whoami::command(),
+        agent::command(),
         api::command(),
         config::command(),
     ]

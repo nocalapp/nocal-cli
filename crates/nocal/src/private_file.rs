@@ -64,6 +64,31 @@ pub fn write_private_text(path: &Path, data: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// `ensurePrivateDir`: make the folder with mode 0700, refuse a link or a
+/// folder another user owns, and tighten a looser mode to 0700.
+pub fn ensure_private_dir(dir: &Path) -> Result<()> {
+    make_dir(dir).map_err(io_error)?;
+    let info = fs::symlink_metadata(dir).map_err(io_error)?;
+    if !info.is_dir() {
+        return Err(plain_error(format!("{} is not a folder.", dir.display())));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        // SAFETY: getuid has no preconditions.
+        if info.uid() != unsafe { libc::getuid() } {
+            return Err(plain_error(format!(
+                "{} belongs to another user.",
+                dir.display()
+            )));
+        }
+        if info.mode() & 0o077 != 0 {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).map_err(io_error)?;
+        }
+    }
+    Ok(())
+}
+
 fn create_new(path: &Path) -> io::Result<fs::File> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
