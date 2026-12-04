@@ -501,9 +501,13 @@ impl Service {
 /// The `--port` the service file passes to `agent serve`, or `None`. The TS
 /// regex: `/--port(?:<\/string>\s*<string>|"*\s+"*)(\d{4,5})\b/`.
 pub fn installed_port(file: &Path) -> Option<u32> {
+    port_in(&service_text(file)?)
+}
+
+/// The service file as text. The Windows script is UTF-16 with a byte order mark.
+fn service_text(file: &Path) -> Option<String> {
     let bytes = std::fs::read(file).ok()?;
-    // The Windows script is UTF-16 with a byte order mark.
-    let text = if bytes.starts_with(&[0xff, 0xfe]) {
+    Some(if bytes.starts_with(&[0xff, 0xfe]) {
         let units: Vec<u16> = bytes[2..]
             .chunks_exact(2)
             .map(|c| u16::from_le_bytes([c[0], c[1]]))
@@ -511,8 +515,175 @@ pub fn installed_port(file: &Path) -> Option<u32> {
         String::from_utf16_lossy(&units)
     } else {
         String::from_utf8_lossy(&bytes).into_owned()
-    };
-    port_in(&text)
+    })
+}
+
+/// The text of one quoted ExecStart= word: `\x` is x, `$$` is $, `%%` is %.
+fn unit_word(word: &str) -> String {
+    let mut out = String::new();
+    let mut chars = word.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (c, chars.peek().copied()) {
+            ('\\', Some(next)) => {
+                out.push(next);
+                chars.next();
+            }
+            ('$', Some('$')) | ('%', Some('%')) => {
+                out.push(c);
+                chars.next();
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// The double-quoted words in `text`. With `escapes`, a backslash quotes
+/// the next character (systemd); without, a word ends at the next `"`.
+fn quoted_words(text: &str, escapes: bool) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut chars = text.chars();
+    while chars.by_ref().any(|c| c == '"') {
+        let mut word = String::new();
+        let mut closed = false;
+        while let Some(c) = chars.next() {
+            if c == '"' {
+                closed = true;
+                break;
+            }
+            word.push(c);
+            if escapes && c == '\\' {
+                match chars.next() {
+                    Some(next) => word.push(next),
+                    None => break,
+                }
+            }
+        }
+        if !closed {
+            break;
+        }
+        words.push(word);
+    }
+    words
+}
+
+fn xml_text(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let entity = [
+            ("&lt;", '<'),
+            ("&gt;", '>'),
+            ("&quot;", '"'),
+            ("&apos;", '\''),
+            ("&amp;", '&'),
+        ]
+        .into_iter()
+        .find(|(e, _)| rest.starts_with(e));
+        match entity {
+            Some((e, c)) => {
+                out.push(c);
+                rest = &rest[e.len()..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The command a service file starts, as `nocal agent install` wrote it:
+/// the plist's ProgramArguments, the unit's ExecStart= words, or the words
+/// the Windows script runs. Empty when the text has none.
+pub fn program_in(text: &str, kind: ServiceKind) -> Vec<String> {
+    match kind {
+        ServiceKind::LaunchAgent => {
+            let Some(at) = text.find("<key>ProgramArguments</key>") else {
+                return Vec::new();
+            };
+            let rest = text[at + "<key>ProgramArguments</key>".len()..].trim_start();
+            let Some(rest) = rest.strip_prefix("<array>") else {
+                return Vec::new();
+            };
+            let Some(end) = rest.find("</array>") else {
+                return Vec::new();
+            };
+            let mut words = Vec::new();
+            let mut items = &rest[..end];
+            while let Some(start) = items.find("<string>") {
+                items = &items[start + "<string>".len()..];
+                let Some(stop) = items.find("</string>") else {
+                    break;
+                };
+                let word = &items[..stop];
+                if !word.contains('<') {
+                    words.push(xml_text(word));
+                }
+                items = &items[stop..];
+            }
+            words
+        }
+        ServiceKind::Systemd => text
+            .split('\n')
+            .map(|l| l.strip_suffix('\r').unwrap_or(l))
+            .find(|l| l.starts_with("ExecStart="))
+            .map(|l| quoted_words(l, true).iter().map(|w| unit_word(w)).collect())
+            .unwrap_or_default(),
+        ServiceKind::ScheduledTask => {
+            // `sh.Run("<literal>", 0, True)`, where `""` in the literal is `"`.
+            let Some(at) = text.find("sh.Run(\"") else {
+                return Vec::new();
+            };
+            let mut line = String::new();
+            let mut chars = text[at + "sh.Run(\"".len()..].chars().peekable();
+            let mut closed = false;
+            while let Some(c) = chars.next() {
+                if c == '"' {
+                    if chars.peek() == Some(&'"') {
+                        chars.next();
+                    } else {
+                        closed = true;
+                        break;
+                    }
+                }
+                line.push(c);
+            }
+            let rest: String = chars.collect();
+            if !closed || !rest.starts_with(", 0, True)") {
+                return Vec::new();
+            }
+            let Some(words) = line.strip_prefix("cmd.exe /d /s /c \"") else {
+                return Vec::new();
+            };
+            let words = words.split(" >> ").next().unwrap_or("");
+            quoted_words(words, false)
+        }
+    }
+}
+
+impl Service {
+    /// True when the service starts `file`: the binary, or node with the
+    /// CLI's script as its next word. Every nocal on the computer shares
+    /// the service's name, so `nocal update` restarts the companion only
+    /// when this is true. It reads the service file only: it never asks
+    /// the service manager.
+    pub fn runs(&self, file: &Path) -> bool {
+        let Ok(own) = std::fs::canonicalize(file) else {
+            return false;
+        };
+        let Some(text) = service_text(&self.file) else {
+            return false;
+        };
+        program_in(&text, self.kind)
+            .iter()
+            .take(2)
+            .any(|w| !w.is_empty() && std::fs::canonicalize(w).is_ok_and(|p| p == own))
+    }
 }
 
 /// JS `\s`: Unicode white space and the byte order mark.
@@ -1154,5 +1325,98 @@ mod tests {
         let sh = real_exec("sh", &strings(&["-c", "echo err >&2; exit 7"]));
         assert_eq!((sh.code, sh.stderr.as_str()), (7, "err\n"));
         assert_eq!(real_exec("/no/such/program", &[]).code, 1);
+    }
+
+    #[test]
+    fn reads_the_program_from_each_service_file() {
+        let dir = temp_dir("program");
+        let odd = dir.join("a \"b\" $c %d \\e & <f>").display().to_string();
+        let args = strings(&[&odd, "agent", "serve"]);
+        let env = vec![("A".to_string(), "1".to_string())];
+        assert_eq!(
+            program_in(&build_plist(&args, "/l", &env), ServiceKind::LaunchAgent),
+            args
+        );
+        assert_eq!(
+            program_in(
+                &build_unit(&args, "/l", &env).unwrap(),
+                ServiceKind::Systemd
+            ),
+            args
+        );
+        let plain = strings(&["C:\\n\\nocal.exe", "agent", "serve"]);
+        assert_eq!(
+            program_in(
+                &build_script(&plain, "C:\\l", &env).unwrap(),
+                ServiceKind::ScheduledTask
+            ),
+            plain
+        );
+        assert!(program_in("", ServiceKind::Systemd).is_empty());
+        assert!(program_in("no run here", ServiceKind::ScheduledTask).is_empty());
+        assert!(program_in("<plist/>", ServiceKind::LaunchAgent).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_companion_that_runs_another_nocal_is_left_alone() {
+        let home = temp_dir("own-companion");
+        let me = home.join("nocal");
+        let other = home.join("other-nocal");
+        std::fs::write(&me, "me").unwrap();
+        std::fs::write(&other, "other").unwrap();
+        let unit = unit_path(&home, &Env::new());
+        let write_unit = |program: &Path| {
+            std::fs::create_dir_all(unit.parent().unwrap()).unwrap();
+            let args = strings(&[&program.display().to_string(), "agent", "serve"]);
+            std::fs::write(&unit, build_unit(&args, "/l", &[]).unwrap()).unwrap();
+        };
+        let service = || {
+            let (exec, calls) = fake(|_, _| code(0));
+            (
+                service_for("linux", deps(&home, &[], exec, true)).unwrap(),
+                calls,
+            )
+        };
+
+        // No unit file (a companion from another HOME): the service manager is never asked.
+        let (s, calls) = service();
+        assert!(crate::commands::update::own_companion(s, &me).is_none());
+        assert!(taken(&calls).is_empty());
+
+        // The unit runs another binary.
+        write_unit(&other);
+        let (s, calls) = service();
+        assert!(crate::commands::update::own_companion(s, &me).is_none());
+        assert!(taken(&calls).is_empty());
+
+        // The unit runs this binary: then it asks whether it is registered.
+        write_unit(&me);
+        let (s, calls) = service();
+        assert!(crate::commands::update::own_companion(s, &me).is_some());
+        assert_eq!(
+            taken(&calls),
+            vec![call(
+                "systemctl",
+                &["--user", "is-enabled", "nocal-agent.service"]
+            )]
+        );
+
+        // A link to this binary counts; node with the script as its second word does too.
+        #[cfg(unix)]
+        {
+            let link = home.join("link");
+            std::os::unix::fs::symlink(&me, &link).unwrap();
+            let (s, _) = service();
+            assert!(s.runs(&link));
+            let args = strings(&["/usr/bin/node", &me.display().to_string(), "agent"]);
+            std::fs::write(&unit, build_unit(&args, "/l", &[]).unwrap()).unwrap();
+            assert!(s.runs(&me));
+            // Only the first two words.
+            let args = strings(&["/usr/bin/node", "/x.js", &me.display().to_string()]);
+            std::fs::write(&unit, build_unit(&args, "/l", &[]).unwrap()).unwrap();
+            assert!(!s.runs(&me));
+        }
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

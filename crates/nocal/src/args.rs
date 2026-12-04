@@ -45,6 +45,9 @@ pub struct Opt {
     pub hidden: bool,
     /// `requiredOption()`: the command fails without it.
     pub mandatory: bool,
+    /// A default value Commander shows in help, as `(default: "x")`. The
+    /// action still applies the default itself.
+    pub default: Option<String>,
 }
 
 impl Opt {
@@ -73,8 +76,15 @@ impl Opt {
             choices: None,
             version: false,
             hidden: false,
+            default: None,
             mandatory: false,
         }
+    }
+
+    /// Commander's `.option(flags, description, default)`, for help only.
+    pub fn default_shown(mut self, value: &str) -> Opt {
+        self.default = Some(value.to_string());
+        self
     }
 
     pub fn hide_help(mut self) -> Opt {
@@ -770,20 +780,23 @@ fn visible_commands(cmd: &Cmd) -> Vec<(String, (String, String))> {
 }
 
 fn option_description(opt: &Opt) -> String {
-    match &opt.choices {
-        Some(choices) => {
-            let listed: Vec<String> = choices
-                .iter()
-                .map(|c| crate::js::stringify(&serde_json::Value::String(c.clone())))
-                .collect();
-            let extra = format!("(choices: {})", listed.join(", "));
-            if opt.description.is_empty() {
-                extra
-            } else {
-                format!("{} {extra}", opt.description)
-            }
-        }
-        None => opt.description.clone(),
+    let quote = |v: &String| crate::js::stringify(&serde_json::Value::String(v.clone()));
+    let mut extra = Vec::new();
+    if let Some(choices) = &opt.choices {
+        let listed: Vec<String> = choices.iter().map(quote).collect();
+        extra.push(format!("choices: {}", listed.join(", ")));
+    }
+    if let Some(value) = &opt.default {
+        extra.push(format!("default: {}", quote(value)));
+    }
+    if extra.is_empty() {
+        return opt.description.clone();
+    }
+    let extra = format!("({})", extra.join(", "));
+    if opt.description.is_empty() {
+        extra
+    } else {
+        format!("{} {extra}", opt.description)
     }
 }
 

@@ -5,6 +5,7 @@ pub mod api;
 pub mod ask;
 pub mod brief;
 pub mod calendars;
+pub mod completion;
 pub mod config;
 pub mod conversations;
 pub mod events;
@@ -14,8 +15,10 @@ pub mod logout;
 pub mod needs_you;
 pub mod notes;
 pub mod proposals;
+pub mod setup;
 pub mod tasks;
 pub mod team;
+pub mod update;
 pub mod week;
 pub mod whoami;
 pub mod working_on;
@@ -26,6 +29,7 @@ use crate::args::Cmd;
 /// above and one line here.
 pub fn all() -> Vec<Cmd> {
     vec![
+        setup::command(),
         login::command(),
         logout::command(),
         whoami::command(),
@@ -45,5 +49,7 @@ pub fn all() -> Vec<Cmd> {
         agent::command(),
         api::command(),
         config::command(),
+        completion::command(),
+        update::command(),
     ]
 }

@@ -1,0 +1,552 @@
+{
+  "cases": [
+    {
+      "name": "no terminal, signed in",
+      "argv": [
+        "setup",
+        "--no-agent"
+      ],
+      "env": {
+        "HOME": "{{WORK}}"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Setup asks questions, so it needs a terminal. Here, run these:\n  nocal setup --yes        # tab completion and the Claude Code skill, no questions\n",
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "no terminal, signed in, json",
+      "argv": [
+        "setup",
+        "--no-agent",
+        "--json"
+      ],
+      "env": {
+        "HOME": "{{WORK}}"
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "asked": false,
+          "run": [
+            "nocal setup --yes"
+          ],
+          "signed_in": true,
+          "completions": null,
+          "skill": null,
+          "installed": false,
+          "agent_companion": false
+        },
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "no terminal, not signed in, browser",
+      "argv": [
+        "setup",
+        "--no-agent"
+      ],
+      "env": {
+        "HOME": "{{WORK}}",
+        "NOCAL_TOKEN": null,
+        "DISPLAY": ":0"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Setup asks questions, so it needs a terminal. Here, run these:\n  nocal login              # sign in with your browser\n  nocal setup --yes        # tab completion and the Claude Code skill, no questions\n",
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "no terminal, not signed in, over ssh",
+      "argv": [
+        "setup",
+        "--no-agent"
+      ],
+      "env": {
+        "HOME": "{{WORK}}",
+        "NOCAL_TOKEN": null,
+        "SSH_TTY": "/dev/ttys001"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Setup asks questions, so it needs a terminal. Here, run these:\n  nocal login --with-token < token.txt   # sign in with a token, with no browser\n  nocal setup --yes        # tab completion and the Claude Code skill, no questions\n",
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "no terminal, nothing to set up",
+      "argv": [
+        "setup",
+        "--no-agent",
+        "--no-skill",
+        "--no-completions"
+      ],
+      "env": {
+        "HOME": "{{WORK}}"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Setup asks questions, so it needs a terminal. Here, run these:\n",
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "an agent run gets the commands, with no companion",
+      "argv": [
+        "setup"
+      ],
+      "env": {
+        "HOME": "{{WORK}}",
+        "NOCAL_AGENT": "1",
+        "NOCAL_TOKEN": null,
+        "SSH_TTY": "1"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Setup asks questions, so it needs a terminal. Here, run these:\n  nocal login --with-token < token.txt   # sign in with a token, with no browser\n  nocal setup --yes        # tab completion and the Claude Code skill, no questions\n",
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "an agent may not run setup --yes",
+      "argv": [
+        "setup",
+        "--yes"
+      ],
+      "env": {
+        "HOME": "{{WORK}}",
+        "CLAUDECODE": "1"
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "agent_not_allowed",
+            "message": "An AI agent may not run `nocal setup --yes` (CLAUDECODE is set). The user runs it in a terminal."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "an agent may not run setup --yes, text",
+      "argv": [
+        "setup",
+        "--yes",
+        "--agent"
+      ],
+      "env": {
+        "HOME": "{{WORK}}",
+        "NOCAL_AGENT": "1"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr_text": "error: An AI agent may not run `nocal setup --yes` (NOCAL_AGENT is set). The user runs it in a terminal.\n",
+        "requests": []
+      }
+    },
+    {
+      "name": "--yes writes zsh completion and the skill, never the rc file",
+      "argv": [
+        "setup",
+        "--yes",
+        "--no-agent"
+      ],
+      "env": {
+        "HOME": "{{WORK}}",
+        "SHELL": "/bin/zsh"
+      },
+      "files": {
+        ".claude/settings.json": "{}"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "check_files": [
+        ".zshrc"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Signed in.\nWrote ~/.zfunc/_nocal.\nInstalled the nocal skill in ~/.claude/skills/nocal.\n",
+        "stderr_text": "To load tab completion, add this line to ~/.zshrc: fpath+=(\"$HOME/.zfunc\"); autoload -Uz compinit && compinit\n",
+        "requests": [],
+        "files": {
+          ".zshrc": null
+        }
+      }
+    },
+    {
+      "name": "--yes json",
+      "argv": [
+        "setup",
+        "--yes",
+        "--no-agent",
+        "--json"
+      ],
+      "env": {
+        "HOME": "{{WORK}}",
+        "SHELL": "/usr/bin/fish"
+      },
+      "files": {
+        ".claude/settings.json": "{}"
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "asked": false,
+          "run": [],
+          "signed_in": true,
+          "completions": "{{WORK}}/.config/fish/completions/nocal.fish",
+          "skill": "{{WORK}}/.claude/skills/nocal",
+          "installed": false,
+          "agent_companion": false
+        },
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "--yes with the rc line already there",
+      "argv": [
+        "setup",
+        "--yes",
+        "--no-agent",
+        "--no-skill"
+      ],
+      "env": {
+        "HOME": "{{WORK}}",
+        "SHELL": "/bin/zsh"
+      },
+      "files": {
+        ".zshrc": "fpath+=(~/.zfunc)\n"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "check_files": [
+        ".zshrc"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Signed in.\nWrote ~/.zfunc/_nocal.\n",
+        "stderr": null,
+        "requests": [],
+        "files": {
+          ".zshrc": "fpath+=(~/.zfunc)\n"
+        }
+      }
+    },
+    {
+      "name": "--yes leaves an edited skill",
+      "argv": [
+        "setup",
+        "--yes",
+        "--no-agent",
+        "--no-completions"
+      ],
+      "env": {
+        "HOME": "{{WORK}}"
+      },
+      "files": {
+        ".claude/skills/nocal/SKILL.md": "mine\n"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "check_files": [
+        ".claude/skills/nocal/SKILL.md"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Signed in.\n",
+        "stderr_text": "~/.claude/skills/nocal has your own edits. Left it as it is. Run nocal setup at a terminal to replace it.\n",
+        "requests": [],
+        "files": {
+          ".claude/skills/nocal/SKILL.md": "mine\n"
+        }
+      }
+    },
+    {
+      "name": "--yes with no Claude Code",
+      "argv": [
+        "setup",
+        "--yes",
+        "--no-agent",
+        "--no-completions"
+      ],
+      "env": {
+        "HOME": "{{WORK}}"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Signed in.\n",
+        "stderr_text": "Claude Code is not set up here (no ~/.claude). Skipped the skill.\n",
+        "requests": []
+      }
+    },
+    {
+      "name": "--yes in CI does not sign in",
+      "argv": [
+        "setup",
+        "--yes",
+        "--no-agent",
+        "--no-completions",
+        "--no-skill"
+      ],
+      "env": {
+        "HOME": "{{WORK}}",
+        "NOCAL_TOKEN": null,
+        "CI": "true"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Not signed in.\n",
+        "stderr_text": "CI is set, so setup did not sign in. Sign in with a token: nocal login --with-token < token.txt\n",
+        "requests": []
+      }
+    },
+    {
+      "name": "--yes with no browser does not sign in",
+      "argv": [
+        "setup",
+        "--yes",
+        "--no-agent",
+        "--no-completions",
+        "--no-skill"
+      ],
+      "env": {
+        "HOME": "{{WORK}}",
+        "NOCAL_TOKEN": null,
+        "SSH_CONNECTION": "1 2 3 4"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Not signed in.\n",
+        "stderr_text": "No browser here. Sign in with a token: nocal login --with-token < token.txt\n",
+        "requests": []
+      }
+    },
+    {
+      "name": "--yes with CLAUDE_CONFIG_DIR",
+      "argv": [
+        "setup",
+        "--yes",
+        "--no-agent",
+        "--no-completions",
+        "--json"
+      ],
+      "env": {
+        "HOME": "{{WORK}}",
+        "CLAUDE_CONFIG_DIR": "{{WORK}}/cc"
+      },
+      "files": {
+        "cc/settings.json": "{}"
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "asked": false,
+          "run": [],
+          "signed_in": true,
+          "completions": null,
+          "skill": "{{WORK}}/cc/skills/nocal",
+          "installed": false,
+          "agent_companion": false
+        },
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "--yes cannot write the completion file",
+      "argv": [
+        "setup",
+        "--yes",
+        "--no-agent",
+        "--no-skill"
+      ],
+      "env": {
+        "HOME": "{{WORK}}",
+        "SHELL": "/bin/zsh"
+      },
+      "files": {
+        ".zfunc": "a file, not a folder"
+      },
+      "expect": {
+        "exit": 1,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "error",
+            "message": "EEXIST: file already exists, mkdir '{{WORK}}/.zfunc'"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "--yes quotes a bash completion path that has shell characters",
+      "argv": [
+        "setup",
+        "--yes",
+        "--no-agent",
+        "--no-skill"
+      ],
+      "env": {
+        "HOME": "{{WORK}}",
+        "SHELL": "/bin/bash",
+        "XDG_DATA_HOME": "{{WORK}}/x\"$(id)\"`id`'q'"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "check_files": [
+        ".bashrc",
+        ".bash_profile"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Signed in.\nWrote ~/x\"$(id)\"`id`'q'/bash-completion/completions/nocal.\n",
+        "stderr_text": "To load tab completion, add this line to ~/{{ANY}}: source '{{WORK}}/x\"$(id)\"`id`'\\''q'\\''/bash-completion/completions/nocal'\n",
+        "requests": [],
+        "files": {
+          ".bashrc": null,
+          ".bash_profile": null
+        }
+      }
+    },
+    {
+      "name": "unknown flag",
+      "argv": [
+        "setup",
+        "--force"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Unknown option '--force'"
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}

@@ -303,6 +303,7 @@ dependencies = [
 name = "nocal"
 version = "0.2.5"
 dependencies = [
+ "flate2",
  "libc",
  "nocal-harness",
  "ring",

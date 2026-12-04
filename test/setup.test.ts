@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { main } from "../src/cli.js";
 import { completionCommand } from "../src/commands/completion.js";
 import type { LoginOutput } from "../src/commands/login.js";
-import { SKILL_RECORD, TRY_IT, browserLikely, completionPlan, makeSetupCommand } from "../src/commands/setup.js";
+import { SKILL_RECORD, TRY_IT, browserLikely, completionPlan, makeSetupCommand, shellPath } from "../src/commands/setup.js";
 import type { Host } from "../src/context.js";
 import { SKILL_FILES } from "../src/skill-files.js";
 import { VERSION } from "../src/version.js";
@@ -656,6 +657,36 @@ describe("setup helpers", () => {
     });
     expect(completionPlan({ SHELL: "/bin/tcsh" }, "/h", "linux")).toBeUndefined();
     expect(completionPlan({}, "C:\\Users\\a", "win32")).toBeUndefined();
+  });
+
+  it("quotes the bash rc line so the shell never runs part of the path", () => {
+    expect(shellPath("/h/x/nocal", "/h")).toBe('"$HOME/x/nocal"');
+    expect(shellPath("/data/nocal", "/h")).toBe('"/data/nocal"');
+    expect(shellPath("/data/it's/nocal", "/h")).toBe(`"/data/it's/nocal"`);
+    for (const bad of ['"', "$", "`", "\\", "\n", "\t"]) expect(shellPath(`/h/a${bad}b`, "/h")).toBe(`'/h/a${bad}b'`);
+    expect(shellPath("/h/a$b'c", "/h")).toBe("'/h/a$b'\\''c'");
+
+    const dir = mkdtempSync(join(tmpdir(), "nocal-rc-"));
+    try {
+      const marker = join(dir, "ran");
+      const data = `${dir}/x"$(touch ${marker})"\`$(touch ${marker})\`'q'\\`;
+      const line = completionPlan({ SHELL: "/bin/bash", XDG_DATA_HOME: data }, "/h", "linux")!.rc!.line;
+      expect(line).toBe(`source ${shellPath(`${data}/bash-completion/completions/nocal`, "/h")}`);
+      expect(line.startsWith("source '")).toBe(true);
+      if (process.platform !== "win32") {
+        // bash reads the word as the path itself and runs nothing.
+        const said = execFileSync("bash", ["-c", `source() { printf %s "$1"; }; ${line}`], { encoding: "utf8" });
+        expect(said).toBe(`${data}/bash-completion/completions/nocal`);
+        expect(existsSync(marker)).toBe(false);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    // The zsh line is fixed text, and fish needs no rc line.
+    expect(completionPlan({ SHELL: "zsh", ZDOTDIR: '/z"$(id)' }, '/h"$(id)', "linux")?.rc?.line).toBe(
+      'fpath+=("$HOME/.zfunc"); autoload -Uz compinit && compinit',
+    );
+    expect(completionPlan({ SHELL: "fish", XDG_CONFIG_HOME: "/c$(id)" }, "/h", "linux")?.rc).toBeNull();
   });
 
   it("knows when a browser can reach the login server", () => {
