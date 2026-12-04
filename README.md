@@ -184,7 +184,8 @@ nocal update
   release comes out a few minutes before npm), it says so: try again
   later. On Windows it only prints the command: npm can't replace a
   `nocal.exe` that is running.
-- A nocal from pnpm prints `pnpm add -g @nocal/cli@latest` and does not
+- A nocal from pnpm prints `pnpm add -g @nocal/cli@latest` (in a pnpm
+  project, `pnpm add @nocal/cli@latest`, to run there) and does not
   run it.
 - A nocal run by npx has nothing to update. It fails with `update_failed`
   and says to run `npx @nocal/cli@latest`, or to install with npm.
@@ -210,7 +211,7 @@ one line to stderr after the command:
 ```
 
 For an npm install it names `npm install -g @nocal/cli@latest`, for pnpm
-`pnpm add -g @nocal/cli@latest`, and for npx `npx @nocal/cli@latest`. On Windows an npm install gets
+`pnpm add -g @nocal/cli@latest` (in a project, `pnpm add @nocal/cli@latest`), and for npx `npx @nocal/cli@latest`. On Windows an npm install gets
 `nocal update`, which prints the npm command and what to stop first.
 
 It sends only the nocal version (the `x-nocal-cli` header). It saves the

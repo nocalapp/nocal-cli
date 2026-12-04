@@ -29,7 +29,8 @@ All notable changes to the nocal CLI go here. The format follows
   so and to try again later, instead of blaming another install.
 - A nocal installed with pnpm (`pnpm add -g`) is now its own install
   method, `pnpm`: the update notice and `nocal update` name
-  `pnpm add -g @nocal/cli@latest`, and `nocal update` does not run npm.
+  `pnpm add -g @nocal/cli@latest` (or, in a pnpm project,
+  `pnpm add @nocal/cli@latest`), and `nocal update` does not run npm.
   `nocal agent install` from pnpm fails with `install_failed`, because
   pnpm's path changes with each version. `nocal update --json` can print
   `"method":"pnpm"`.
@@ -39,6 +40,11 @@ All notable changes to the nocal CLI go here. The format follows
   `nocal update` adds `?version=<new version>` to its SHA256SUMS and build
   downloads, so nocal.app can count notice checks and updates per version.
   The site serves the same files.
+- `nocal update` from an npm install checks, after npm, that this nocal is
+  now the new version. If npm updated another install, it fails with
+  `update_failed` and says to check `npm prefix -g`. On Windows it prints
+  the npm command and does not run it, because npm can't replace a
+  `nocal.exe` that is running.
 
 ### Upgrade note
 
@@ -46,11 +52,6 @@ All notable changes to the nocal CLI go here. The format follows
   earlier, it keeps working, but run `nocal agent install` again after
   you update, so the companion runs the nocal program directly instead of
   through Node.js.
-- `nocal update` from an npm install checks, after npm, that this nocal is
-  now the new version. If npm updated another install, it fails with
-  `update_failed` and says to check `npm prefix -g`. On Windows it prints
-  the npm command and does not run it, because npm can't replace a
-  `nocal.exe` that is running.
 
 ### Fixed
 

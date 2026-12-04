@@ -217,9 +217,20 @@ fn install_methods_platform_packages() {
     ] {
         assert_eq!(install_method(path), InstallMethod::Npx, "{path}");
     }
+    // A pnpm project's dependency.
+    for path in [
+        "/home/me/app/node_modules/.pnpm/@nocal+cli-linux-x64@0.4.0/node_modules/@nocal/cli-linux-x64/bin/nocal",
+        "C:\\work\\app\\node_modules\\.pnpm\\@nocal+cli-win32-x64@0.4.0\\node_modules\\@nocal\\cli-win32-x64\\bin\\nocal.exe",
+        // A project folder named global is still a project.
+        "/home/me/global/node_modules/.pnpm/@nocal+cli-linux-x64@0.4.0/node_modules/@nocal/cli-linux-x64/bin/nocal",
+    ] {
+        assert_eq!(install_method(path), InstallMethod::PnpmProject, "{path}");
+        assert_eq!(InstallMethod::PnpmProject.as_str(), "pnpm");
+    }
     // pnpm add -g: in pnpm's store, at a path with the version in it.
     for path in [
         "/home/me/.local/share/pnpm/global/5/node_modules/.pnpm/@nocal+cli-linux-x64@0.4.0/node_modules/@nocal/cli-linux-x64/bin/nocal",
+        "C:\\Users\\me\\AppData\\Local\\pnpm\\global\\5\\node_modules\\.pnpm\\@nocal+cli-win32-x64@0.4.0\\node_modules\\@nocal\\cli-win32-x64\\bin\\nocal.exe",
         "/Users/me/Library/pnpm/global/5/node_modules/.pnpm/@nocal+cli-darwin-arm64@0.4.0/node_modules/@nocal/cli-darwin-arm64/bin/nocal",
         // pnpm 11 and later: the global virtual store.
         "/Users/me/Library/pnpm/store/v11/links/@nocal/cli-darwin-arm64/0.4.0/3f2a9c0d1e/node_modules/@nocal/cli-darwin-arm64/bin/nocal",
@@ -672,6 +683,10 @@ fn notice_commands() {
     assert_eq!(notice_command(InstallMethod::Npx, "win32"), NPX_LATEST);
     assert_eq!(notice_command(InstallMethod::Pnpm, "linux"), PNPM_UPDATE);
     assert_eq!(notice_command(InstallMethod::Pnpm, "win32"), PNPM_UPDATE);
+    assert_eq!(
+        notice_command(InstallMethod::PnpmProject, "linux"),
+        PNPM_PROJECT_UPDATE
+    );
     assert_eq!(
         notice_command(InstallMethod::Binary, "win32"),
         "nocal update"

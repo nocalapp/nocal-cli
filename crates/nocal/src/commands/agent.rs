@@ -474,7 +474,9 @@ pub fn install_companion(
     // pnpm's path changes with each version, so no service runs from either.
     match install_method(&exe) {
         InstallMethod::Npx => return Err(install_failed(NPX_SERVICE.into())),
-        InstallMethod::Pnpm => return Err(install_failed(pnpm_service())),
+        InstallMethod::Pnpm | InstallMethod::PnpmProject => {
+            return Err(install_failed(pnpm_service()));
+        }
         _ => {}
     }
     let mut args = vec![exe.clone()];

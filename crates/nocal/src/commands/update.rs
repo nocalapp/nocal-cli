@@ -12,10 +12,11 @@ use crate::http::VERSION;
 use crate::output::{Mode, Output, write_stdout};
 use crate::style::Pen;
 use crate::update::{
-    Check, Host, InstallMethod, NPM_UPDATE, NPX_LATEST, PNPM_UPDATE, agent_not_allowed, build_name,
-    check_path, fetch_newest, get_from_site, gunzip_build, install_method, is_link, is_program,
-    newer, now_seconds, npm_forwarders, parse_version_output, ran_file, refusal, release_file_url,
-    replace_file, run_program, save_check, sha256_hex, sum_for, update_failed, update_site,
+    Check, Host, InstallMethod, NPM_UPDATE, NPX_LATEST, PNPM_PROJECT_UPDATE, PNPM_UPDATE,
+    agent_not_allowed, build_name, check_path, fetch_newest, get_from_site, gunzip_build,
+    install_method, is_link, is_program, newer, now_seconds, npm_forwarders, parse_version_output,
+    ran_file, refusal, release_file_url, replace_file, run_program, save_check, sha256_hex,
+    sum_for, update_failed, update_site,
 };
 use serde_json::json;
 use std::cell::{Cell, OnceCell};
@@ -123,15 +124,23 @@ pub fn run_update(ctx: &Ctx, host: &Host) -> Result<()> {
         return Ok(());
     }
 
-    if method == InstallMethod::Pnpm {
+    if method.pnpm() {
         // pnpm owns these files too, and nocal does not run pnpm.
+        let (from, command) = if method == InstallMethod::PnpmProject {
+            (
+                "a pnpm project. In that project, update it with:",
+                PNPM_PROJECT_UPDATE,
+            )
+        } else {
+            ("pnpm. Update it with:", PNPM_UPDATE)
+        };
         out.result(&output(&newest, false, method), |_| {
             format!(
                 "{}\n{}",
                 pen.caution(&format!(
-                    "nocal {newest} is out (you have {VERSION}). This nocal came from pnpm. Update it with:"
+                    "nocal {newest} is out (you have {VERSION}). This nocal came from {from}"
                 )),
-                pen.cmd(PNPM_UPDATE)
+                pen.cmd(command)
             )
         });
         return Ok(());

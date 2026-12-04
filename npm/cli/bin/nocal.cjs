@@ -55,8 +55,8 @@ const args = process.argv.slice(2);
 // Where Node.js can (macOS and Linux, Node.js 22.15 or later), become the
 // program: no Node.js stays in memory, and signals and the exit code are
 // the program's own. A failed execve does not throw: Node.js aborts (exit
-// 134). So use it only when the file can run; otherwise start it as a
-// child below, which reports why it can't.
+// 134). So use it only when the file can run and is a program (ELF or
+// Mach-O); otherwise start it as a child below, which reports why it can't.
 if (!windows && typeof process.execve === "function" && canRun(file)) {
   process.execve(file, [file].concat(args), process.env);
 }
@@ -65,13 +65,30 @@ function canRun(path) {
   const fs = require("fs");
   try {
     fs.accessSync(path, fs.constants.X_OK);
-    return true;
+    const head = Buffer.alloc(4);
+    const fd = fs.openSync(path, "r");
+    let read;
+    try {
+      read = fs.readSync(fd, head, 0, 4, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (read < 4) return false;
+    const magic = head.toString("hex");
+    // ELF, then Mach-O 64-bit (both byte orders) and a universal binary.
+    return ["7f454c46", "cffaedfe", "feedfacf", "cafebabe"].indexOf(magic) !== -1;
   } catch (error) {
     return false;
   }
 }
 
-const child = require("child_process").spawn(file, args, { stdio: "inherit" });
+let child;
+try {
+  child = require("child_process").spawn(file, args, { stdio: "inherit" });
+} catch (error) {
+  // Some failures (like ENOEXEC, a file that is not a program) throw here.
+  fail("Could not start " + file + ": " + error.message);
+}
 child.on("error", function (error) {
   fail("Could not start " + file + ": " + error.message);
 });

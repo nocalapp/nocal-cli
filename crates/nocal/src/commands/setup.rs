@@ -736,7 +736,7 @@ fn run_setup(ctx: &Ctx, options: &SetupOptions) -> Result<()> {
         no_companion()
     } else {
         // pnpm's path changes with each version: no companion from there.
-        let from_pnpm = install_method(&exe) == InstallMethod::Pnpm;
+        let from_pnpm = install_method(&exe).pnpm();
         companion_plan(ctx, options, &home, from_npx || from_pnpm)
     };
 

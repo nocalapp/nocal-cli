@@ -26,6 +26,8 @@ pub const NPM_UPDATE: &str = "npm install -g @nocal/cli@latest";
 
 /// The command that updates a pnpm install.
 pub const PNPM_UPDATE: &str = "pnpm add -g @nocal/cli@latest";
+/// The command that updates nocal in a pnpm project (run in that project).
+pub const PNPM_PROJECT_UPDATE: &str = "pnpm add @nocal/cli@latest";
 
 /// The command that runs the newest nocal from npx's cache.
 pub const NPX_LATEST: &str = "npx @nocal/cli@latest";
@@ -51,6 +53,8 @@ pub enum InstallMethod {
     /// A pnpm install (`pnpm add -g`): the program is in pnpm's store,
     /// at a path that changes with each version.
     Pnpm,
+    /// A dependency of a pnpm project (`<project>/node_modules/.pnpm/...`).
+    PnpmProject,
     Source,
 }
 
@@ -60,9 +64,14 @@ impl InstallMethod {
             InstallMethod::Binary => "binary",
             InstallMethod::Npm => "npm",
             InstallMethod::Npx => "npx",
-            InstallMethod::Pnpm => "pnpm",
+            InstallMethod::Pnpm | InstallMethod::PnpmProject => "pnpm",
             InstallMethod::Source => "source",
         }
+    }
+
+    /// True for a pnpm install, global or in a project.
+    pub fn pnpm(self) -> bool {
+        matches!(self, InstallMethod::Pnpm | InstallMethod::PnpmProject)
     }
 }
 
@@ -367,6 +376,19 @@ pub fn pnpm_install(path: &str) -> bool {
     store || dot_pnpm
 }
 
+/// True when a pnpm path is a project's dependency, not a global install.
+/// pnpm's global folder is `<pnpm home>/global/<n>/node_modules`, so a
+/// `.pnpm` folder without `global/<n>/` before it is a project's. The
+/// global virtual store (`<store>/links/...`) counts as global: pnpm uses
+/// it for global installs, and for a project only when it is turned on.
+fn pnpm_project(path: &str) -> bool {
+    let p = parts(path);
+    let Some(at) = p.iter().position(|s| *s == ".pnpm") else {
+        return false;
+    };
+    !(2..at).any(|k| p[k] == "node_modules" && p[k - 2] == "global" && k + 1 == at)
+}
+
 /// True for a build cargo made in a checkout: `target/<profile>/nocal` or
 /// `target/<triple>/<profile>/nocal`, `<profile>` being debug or release.
 fn cargo_build(path: &str) -> bool {
@@ -387,6 +409,9 @@ pub fn install_method(exec_path: &str) -> InstallMethod {
         return InstallMethod::Npx;
     }
     if pnpm_install(exec_path) {
+        if pnpm_project(exec_path) {
+            return InstallMethod::PnpmProject;
+        }
         return InstallMethod::Pnpm;
     }
     if !cli_package_at(&parts(exec_path), false).is_empty() {
@@ -449,6 +474,7 @@ pub fn notice_command(method: InstallMethod, platform: &str) -> &'static str {
         InstallMethod::Npm => NPM_UPDATE,
         InstallMethod::Npx => NPX_LATEST,
         InstallMethod::Pnpm => PNPM_UPDATE,
+        InstallMethod::PnpmProject => PNPM_PROJECT_UPDATE,
         _ => "nocal update",
     }
 }

@@ -22,8 +22,9 @@
 #      with node, starts the program and passes on its exit code,
 #   7. scripts/npm-publish.sh skips a package the registry has with the same
 #      bytes, and fails when the bytes differ,
-#   8. a program that can't run (no x bit) is a clear error (exit 1), not
-#      a Node.js crash (process.execve aborts with 134 when it fails).
+#   8. a program that can't run (no x bit, or not a program at all) is a
+#      clear error (exit 1), not a Node.js crash (process.execve aborts with
+#      134 when it fails, and spawn throws ENOEXEC).
 set -euo pipefail
 
 out=${1:?usage: scripts/npm-smoke.sh OUT VERSION}
@@ -124,6 +125,19 @@ chmod 755 "$program"
 case "$got" in
   *"Could not start"*) echo "program that can't run: ok" ;;
   *) fail "The launcher said, for a program that can't run: $got" ;;
+esac
+cp "$program" "$tmp/program.saved"
+printf 'not a program\n' >"$program"
+set +e
+got=$("$shim" --version 2>&1)
+code=$?
+set -e
+cp "$tmp/program.saved" "$program"
+chmod 755 "$program"
+[ "$code" -eq 1 ] || fail "The launcher exited $code for a file that is not a program, not 1: $got"
+case "$got" in
+  *"Could not start"*) echo "file that is not a program: ok" ;;
+  *) fail "The launcher said, for a file that is not a program: $got" ;;
 esac
 
 # 3. An npm install: update names npm.
