@@ -1,0 +1,225 @@
+{
+  "cases": [
+    {
+      "name": "ask with both follow-up flags",
+      "argv": [
+        "ask",
+        "--continue",
+        "--conversation",
+        "c1",
+        "hi"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Pass --continue or --conversation, not both."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "ask inside a nocal run",
+      "argv": [
+        "ask",
+        "hi"
+      ],
+      "env": {
+        "NOCAL_AGENT_RUN": "1"
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "agent_not_allowed",
+            "message": "`nocal ask` can't run inside a nocal agent run (NOCAL_AGENT_RUN is set): it would start a run inside a run."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "ask with a run token set",
+      "argv": [
+        "--json",
+        "ask",
+        "hi"
+      ],
+      "env": {
+        "NOCAL_RUN_TOKEN": "x"
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "agent_not_allowed",
+            "message": "`nocal ask` can't run inside a nocal agent run (NOCAL_RUN_TOKEN is set): it would start a run inside a run."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "ask from a coding agent is allowed",
+      "argv": [
+        "ask",
+        "--engine",
+        "nope",
+        "hi"
+      ],
+      "env": {
+        "CLAUDECODE": "1"
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--engine must be claude, codex or gemini: nope"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "ask with no question",
+      "argv": [
+        "ask"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Ask a question: nocal ask \"<question>\"."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "ask with a blank question",
+      "argv": [
+        "ask",
+        "  ",
+        ""
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Ask a question: nocal ask \"<question>\"."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "ask bad engine",
+      "argv": [
+        "ask",
+        "--engine",
+        "cursor",
+        "hi"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--engine must be claude, codex or gemini: cursor"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "ask bad engine json",
+      "argv": [
+        "--json",
+        "ask",
+        "--engine",
+        "x",
+        "hi"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--engine must be claude, codex or gemini: x"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "ask bad model",
+      "argv": [
+        "ask",
+        "--model",
+        "-rf",
+        "hi"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--model must be a plain model name, such as sonnet: -rf"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "ask unknown option",
+      "argv": [
+        "ask",
+        "--nope",
+        "hi"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Unknown option '--nope'"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "ask engine without a value",
+      "argv": [
+        "ask",
+        "--engine"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Option '--engine <name>' argument missing"
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}

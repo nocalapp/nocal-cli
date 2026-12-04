@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod api;
+pub mod ask;
 pub mod config;
 pub mod login;
 pub mod logout;
@@ -16,6 +17,7 @@ pub fn all() -> Vec<Cmd> {
         login::command(),
         logout::command(),
         whoami::command(),
+        ask::command(),
         agent::command(),
         api::command(),
         config::command(),

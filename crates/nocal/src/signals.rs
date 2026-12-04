@@ -4,15 +4,17 @@
 //! Other commands keep the default: the signal ends the process.
 
 use std::sync::Once;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 static STOP: AtomicBool = AtomicBool::new(false);
+static COUNT: AtomicUsize = AtomicUsize::new(0);
 static INSTALL: Once = Once::new();
 
 #[cfg(unix)]
 extern "C" fn on_signal(_: libc::c_int) {
     STOP.store(true, Ordering::SeqCst);
+    COUNT.fetch_add(1, Ordering::SeqCst);
 }
 
 #[cfg(unix)]
@@ -37,6 +39,7 @@ fn install_handlers() {
     }
     unsafe extern "system" fn on_ctrl(_: u32) -> i32 {
         STOP.store(true, Ordering::SeqCst);
+        COUNT.fetch_add(1, Ordering::SeqCst);
         1
     }
     // SAFETY: registers a handler that only stores to an atomic.
@@ -56,6 +59,11 @@ pub fn catch_stop_signals() {
 /// True once a stop signal came (after `catch_stop_signals`).
 pub fn stop_requested() -> bool {
     STOP.load(Ordering::SeqCst)
+}
+
+/// How many stop signals came, so a second Ctrl-C can be told apart.
+pub fn stop_count() -> usize {
+    COUNT.load(Ordering::SeqCst)
 }
 
 /// Block until a stop signal comes.
