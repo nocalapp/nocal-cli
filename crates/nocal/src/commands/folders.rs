@@ -132,7 +132,7 @@ fn tree_text(tree: &Value) -> String {
         lines.push(format!(
             "{}{title}  {}",
             "  ".repeat(depth),
-            crate::js::template(note.get("id"))
+            strip_control(&crate::js::template(note.get("id")))
         ));
     }
     fn walk(lines: &mut Vec<String>, nodes: &[Value], depth: usize) {
@@ -151,7 +151,7 @@ fn tree_text(tree: &Value) -> String {
             lines.push(format!(
                 "{}{name}/{kind}  {}",
                 "  ".repeat(depth),
-                crate::js::template(node.get("id"))
+                strip_control(&crate::js::template(node.get("id")))
             ));
             walk(lines, list(node, "children"), depth + 1);
             for note in list(node, "notes") {
