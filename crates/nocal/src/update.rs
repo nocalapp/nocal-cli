@@ -765,7 +765,8 @@ pub fn fetch_newest(site: &str, timeout_ms: u64) -> Result<Option<String>> {
 pub struct Check {
     /// When the site last answered in time, in seconds since 1970.
     pub checked: f64,
-    /// The newest version it named, or "" when it named none.
+    /// The newest version the site named in an answer, or "" when none is
+    /// known yet.
     pub newest: String,
     /// When the site was last asked and gave no answer in time, or 0. The
     /// file has it only then. Older builds do not read it.
@@ -1000,8 +1001,8 @@ pub fn ask_in_background(site: String, file: PathBuf, now: f64) -> mpsc::Receive
 
 /// Start the update notice for one run, before the command. None when it
 /// is off. Every 4 hours it asks the site in a background thread (2
-/// seconds at most), and 10 minutes after a check with no answer in time. It never fails, and it never slows a command by more
-/// than 300 ms.
+/// seconds at most), and 10 minutes after a check with no version in time.
+/// It never fails, and it never slows a command by more than 300 ms.
 pub fn start_notice(argv: &[String], env: &Env) -> Option<Notice> {
     let run = NoticeRun {
         env,
@@ -1019,7 +1020,7 @@ pub fn start_notice(argv: &[String], env: &Env) -> Option<Notice> {
     if method == InstallMethod::Source {
         return None;
     }
-    let (last, asking) = begin_check(check_path(env), now_seconds(), || update_site(env).ok())?;
+    let (last, asking) = begin_check(check_path(env), now_seconds(), || update_site(env).ok());
     Some(Notice {
         last,
         method,
@@ -1029,20 +1030,25 @@ pub fn start_notice(argv: &[String], env: &Env) -> Option<Notice> {
 }
 
 /// Load the last check and, when one is due, ask the site in the
-/// background. None when the site address is bad.
+/// background. With a bad site address it does not ask and writes
+/// nothing, so the saved newest version still shows.
 pub fn begin_check(
     file: PathBuf,
     now: f64,
     site: impl FnOnce() -> Option<String>,
-) -> Option<(Check, Option<mpsc::Receiver<Option<String>>>)> {
+) -> (Check, Option<mpsc::Receiver<Option<String>>>) {
     let last = load_check(&file);
     if !due(&last, now) {
-        return Some((last, None));
+        return (last, None);
     }
-    let site = site()?;
-    // Saved first as a try. Only an answer saves `checked` and starts the
-    // 4 hours. A late or failed answer lets the next run after 10 minutes
-    // ask again, so a site that is down slows at most one run in 10 minutes.
+    let Some(site) = site() else {
+        return (last, None);
+    };
+    // Saved first as a try. Only an answer in time that names a version
+    // saves `checked` and starts the 4 hours. A late answer, a failure, or
+    // an answer with no version (not 2xx, or not a version) lets the next
+    // run after 10 minutes ask again. So a site that is down or broken
+    // slows at most one run in 10 minutes, by 300 ms at most.
     save_check(
         &file,
         &Check {
@@ -1051,7 +1057,7 @@ pub fn begin_check(
         },
     );
     let asking = ask_in_background(site, file, now);
-    Some((last, Some(asking)))
+    (last, Some(asking))
 }
 
 /// The background check's answer, if it comes within `wait`.

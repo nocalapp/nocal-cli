@@ -678,7 +678,7 @@ fn due_after_a_try() {
 /// Start a check as a run would, and wait for its answer up to `wait_ms`.
 fn run_check(site: &str, file: &Path, now: f64, wait_ms: u64) -> Option<String> {
     let site = site.to_string();
-    let (_, asking) = begin_check(file.to_path_buf(), now, || Some(site)).unwrap();
+    let (_, asking) = begin_check(file.to_path_buf(), now, || Some(site));
     asking.and_then(|rx| answer_within(&rx, Duration::from_millis(wait_ms)))
 }
 
@@ -751,11 +751,11 @@ fn failed_check_retries_after_ten_minutes() {
     assert_eq!(saved.tried, 1000.0);
     // The next runs in the 10 minutes do not ask.
     let site = refused.clone();
-    let (_, asking) = begin_check(file.clone(), 1000.0 + 60.0, || Some(site)).unwrap();
+    let (_, asking) = begin_check(file.clone(), 1000.0 + 60.0, || Some(site));
     assert!(asking.is_none());
     // After 10 minutes, a run asks again.
     let site = refused.clone();
-    let (_, asking) = begin_check(file.clone(), 1000.0 + RETRY_AFTER, || Some(site)).unwrap();
+    let (_, asking) = begin_check(file.clone(), 1000.0 + RETRY_AFTER, || Some(site));
     assert!(asking.is_some());
     assert_eq!(load_check(&file).tried, 1000.0 + RETRY_AFTER);
 }
@@ -775,4 +775,30 @@ fn clock_back_asks_again() {
         Some("9.0.0")
     );
     assert_eq!(load_check(&file).checked, 1000.0);
+}
+
+#[test]
+fn bad_site_keeps_the_saved_notice() {
+    let dir = TempDir::new("update-bad-site");
+    let file = dir.0.join("update-check.json");
+    let old = "{\"checked\":1000,\"newest\":\"9.0.0\"}\n";
+    std::fs::write(&file, old).unwrap();
+    let (last, asking) = begin_check(file.clone(), 1000.0 + CHECK_EVERY, || None);
+    // The saved newest version still shows, nothing is asked or written.
+    assert_eq!(last.newest, "9.0.0");
+    assert!(asking.is_none());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), old);
+}
+
+#[test]
+fn answer_with_no_version_retries_after_ten_minutes() {
+    let site = fake_site(|_| (404, vec![], b"not here".to_vec()));
+    let dir = TempDir::new("update-no-version");
+    let file = dir.0.join("update-check.json");
+    assert_eq!(run_check(&site, &file, 1000.0, 5_000), None);
+    let saved = load_check(&file);
+    assert_eq!(saved.checked, 0.0);
+    assert_eq!(saved.tried, 1000.0);
+    assert!(!due(&saved, 1000.0 + 60.0));
+    assert!(due(&saved, 1000.0 + RETRY_AFTER));
 }
