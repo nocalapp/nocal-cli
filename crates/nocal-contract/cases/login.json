@@ -1,0 +1,623 @@
+{
+  "cases": [
+    {
+      "name": "with-token saves the token",
+      "argv": [
+        "login",
+        "--with-token"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "stdin": "tok_abc\n",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": null
+          }
+        }
+      ],
+      "check_files": [
+        "{{CONFIG_DIR}}/credentials.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_in": true,
+          "api_url": "{{API}}",
+          "user": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": null
+          }
+        },
+        "stderr_text": "Checking the token with {{API}}\nNote: nocal does not refresh a token saved with --with-token. An OAuth access token stops working after about 30 minutes; then run this again or use `nocal login`. A nocal app token is not limited by OAuth scopes: it can do anything your account can, except that the CLI never approves or rejects agent proposals.\n",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ],
+        "files": {
+          "{{CONFIG_DIR}}/credentials.json": {
+            "json": {
+              "version": 1,
+              "hosts": {
+                "{{API}}": {
+                  "access_token": "tok_abc",
+                  "token_type": "Bearer",
+                  "login_method": "with_token",
+                  "user": {
+                    "id": 7,
+                    "login_email": "ada@example.com"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "with-token replaces a browser login",
+      "argv": [
+        "login",
+        "--with-token"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "stdin": "  tok_new  ",
+      "config": {
+        "credentials.json": {
+          "version": 1,
+          "hosts": {
+            "{{API}}": {
+              "access_token": "old",
+              "refresh_token": "r",
+              "expires_at": 1,
+              "scope": "read",
+              "auth_url": "{{API}}",
+              "token_type": "Bearer",
+              "user": {
+                "id": 1,
+                "login_email": "x@example.com"
+              },
+              "extra": "kept"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": null
+          }
+        }
+      ],
+      "check_files": [
+        "{{CONFIG_DIR}}/credentials.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_in": true,
+          "api_url": "{{API}}",
+          "user": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": null
+          }
+        },
+        "stderr_text": "Checking the token with {{API}}\nNote: nocal does not refresh a token saved with --with-token. An OAuth access token stops working after about 30 minutes; then run this again or use `nocal login`. A nocal app token is not limited by OAuth scopes: it can do anything your account can, except that the CLI never approves or rejects agent proposals.\n",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ],
+        "files": {
+          "{{CONFIG_DIR}}/credentials.json": {
+            "json": {
+              "version": 1,
+              "hosts": {
+                "{{API}}": {
+                  "access_token": "tok_new",
+                  "token_type": "Bearer",
+                  "user": {
+                    "id": 7,
+                    "login_email": "ada@example.com"
+                  },
+                  "extra": "kept",
+                  "login_method": "with_token"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "with-token text mode with a profile",
+      "argv": [
+        "login",
+        "--with-token",
+        "--profile",
+        "work"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "stdin": "tok_abc",
+      "config": {
+        "config.json": {
+          "profiles": {
+            "work": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": null
+          }
+        }
+      ],
+      "check_files": [
+        "{{CONFIG_DIR}}/credentials.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Logged in to {{API}} as Ada <ada@example.com> (profile work)\n",
+        "stderr_text": "Checking the token with {{API}}\nNote: nocal does not refresh a token saved with --with-token. An OAuth access token stops working after about 30 minutes; then run this again or use `nocal login`. A nocal app token is not limited by OAuth scopes: it can do anything your account can, except that the CLI never approves or rejects agent proposals.\n",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ],
+        "files": {
+          "{{CONFIG_DIR}}/credentials.json": {
+            "json": {
+              "version": 1,
+              "hosts": {},
+              "profiles": {
+                "work": {
+                  "hosts": {
+                    "{{API}}": {
+                      "access_token": "tok_abc",
+                      "token_type": "Bearer",
+                      "login_method": "with_token",
+                      "user": {
+                        "id": 7,
+                        "login_email": "ada@example.com"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "with-token rejected saves nothing",
+      "argv": [
+        "login",
+        "--with-token"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "stdin": "tok_bad",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "status": 401,
+          "json": {
+            "detail": "Invalid token."
+          }
+        }
+      ],
+      "check_files": [
+        "{{CONFIG_DIR}}/credentials.json"
+      ],
+      "expect": {
+        "exit": 3,
+        "stdout": null,
+        "stderr_text": "Checking the token with {{API}}\n{\"error\":{\"code\":\"auth_failed\",\"message\":\"The API at {{API}} rejected this token. Nothing was saved.\",\"status\":401}}\n",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ],
+        "files": {
+          "{{CONFIG_DIR}}/credentials.json": null
+        }
+      }
+    },
+    {
+      "name": "with-token 403 scope",
+      "argv": [
+        "login",
+        "--with-token"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "stdin": "tok_abc",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "status": 403,
+          "json": {
+            "detail": "Missing scope: read"
+          }
+        }
+      ],
+      "check_files": [
+        "{{CONFIG_DIR}}/credentials.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_in": true,
+          "api_url": "{{API}}",
+          "user": null
+        },
+        "stderr_text": "Checking the token with {{API}}\nNote: saved the token, but could not load the account: HTTP 403: Missing scope: read\nNote: nocal does not refresh a token saved with --with-token. An OAuth access token stops working after about 30 minutes; then run this again or use `nocal login`. A nocal app token is not limited by OAuth scopes: it can do anything your account can, except that the CLI never approves or rejects agent proposals.\n",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ],
+        "files": {
+          "{{CONFIG_DIR}}/credentials.json": {
+            "json": {
+              "version": 1,
+              "hosts": {
+                "{{API}}": {
+                  "access_token": "tok_abc",
+                  "token_type": "Bearer",
+                  "login_method": "with_token"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "with-token server error still saves",
+      "argv": [
+        "login",
+        "--with-token"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "stdin": "tok_abc",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "status": 500,
+          "json": {
+            "detail": "boom"
+          }
+        }
+      ],
+      "check_files": [
+        "{{CONFIG_DIR}}/credentials.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_in": true,
+          "api_url": "{{API}}",
+          "user": null
+        },
+        "stderr_text": "Checking the token with {{API}}\nNote: saved the token, but could not load the account: HTTP 500: boom\nNote: nocal does not refresh a token saved with --with-token. An OAuth access token stops working after about 30 minutes; then run this again or use `nocal login`. A nocal app token is not limited by OAuth scopes: it can do anything your account can, except that the CLI never approves or rejects agent proposals.\n",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ],
+        "files": {
+          "{{CONFIG_DIR}}/credentials.json": {
+            "json": {
+              "version": 1,
+              "hosts": {
+                "{{API}}": {
+                  "access_token": "tok_abc",
+                  "token_type": "Bearer",
+                  "login_method": "with_token"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "with-token empty stdin",
+      "argv": [
+        "login",
+        "--with-token"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "stdin": "  \n",
+      "check_files": [
+        "{{CONFIG_DIR}}/credentials.json"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr_text": "Checking the token with {{API}}\n{\"error\":{\"code\":\"usage\",\"message\":\"--with-token reads the token from stdin, but stdin was empty. Example: nocal login --with-token < token.txt\"}}\n",
+        "requests": [],
+        "files": {
+          "{{CONFIG_DIR}}/credentials.json": null
+        }
+      }
+    },
+    {
+      "name": "with-token no stdin",
+      "argv": [
+        "login",
+        "--with-token"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr_text": "Checking the token with {{API}}\n{\"error\":{\"code\":\"usage\",\"message\":\"--with-token reads the token from stdin, but stdin was empty. Example: nocal login --with-token < token.txt\"}}\n",
+        "requests": []
+      }
+    },
+    {
+      "name": "with-token rejects spaces",
+      "argv": [
+        "login",
+        "--with-token"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "stdin": "tok abc",
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr_text": "Checking the token with {{API}}\n{\"error\":{\"code\":\"usage\",\"message\":\"--with-token takes one token on stdin, with no spaces or line breaks.\"}}\n",
+        "requests": []
+      }
+    },
+    {
+      "name": "with-token rejects two lines",
+      "argv": [
+        "login",
+        "--with-token"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "stdin": "a\nb\n",
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr_text": "Checking the token with {{API}}\n{\"error\":{\"code\":\"usage\",\"message\":\"--with-token takes one token on stdin, with no spaces or line breaks.\"}}\n",
+        "requests": []
+      }
+    },
+    {
+      "name": "with-token notes NOCAL_TOKEN",
+      "argv": [
+        "login",
+        "--with-token"
+      ],
+      "stdin": "tok_abc",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_in": true,
+          "api_url": "{{API}}",
+          "user": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": null
+          }
+        },
+        "stderr_text": "Note: NOCAL_TOKEN is set. Commands use it instead of this login until you unset it.\nChecking the token with {{API}}\nNote: nocal does not refresh a token saved with --with-token. An OAuth access token stops working after about 30 minutes; then run this again or use `nocal login`. A nocal app token is not limited by OAuth scopes: it can do anything your account can, except that the CLI never approves or rejects agent proposals.\n",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "with-token notes ignored NOCAL_TOKEN",
+      "argv": [
+        "login",
+        "--with-token",
+        "--api-url",
+        "{{API}}/"
+      ],
+      "stdin": "tok_abc",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/me/",
+          "json": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_in": true,
+          "api_url": "{{API}}",
+          "user": {
+            "id": 7,
+            "login_email": "ada@example.com",
+            "email": "ada@example.com",
+            "first_name": "Ada",
+            "last_name": null
+          }
+        },
+        "stderr_text": "Note: NOCAL_TOKEN is ignored with --api-url or a profile api_url. Set NOCAL_API_URL instead, or run `nocal login`.\nChecking the token with {{API}}\nNote: nocal does not refresh a token saved with --with-token. An OAuth access token stops working after about 30 minutes; then run this again or use `nocal login`. A nocal app token is not limited by OAuth scopes: it can do anything your account can, except that the CLI never approves or rejects agent proposals.\n",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/me/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "newer credentials file stops login",
+      "argv": [
+        "login",
+        "--no-browser"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "config": {
+        "credentials.json": {
+          "version": 2,
+          "hosts": {}
+        }
+      },
+      "expect": {
+        "exit": 1,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "error",
+            "message": "The credentials file {{CONFIG_DIR}}/credentials.json was saved by a newer nocal CLI (format 2). Upgrade nocal to change your login."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "newer credentials file stops with-token",
+      "argv": [
+        "login",
+        "--with-token"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "stdin": "tok",
+      "config": {
+        "credentials.json": {
+          "version": 2,
+          "hosts": {}
+        }
+      },
+      "expect": {
+        "exit": 1,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "error",
+            "message": "The credentials file {{CONFIG_DIR}}/credentials.json was saved by a newer nocal CLI (format 2). Upgrade nocal to change your login."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "unknown option",
+      "argv": [
+        "login",
+        "--token"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Unknown option '--token'"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "extra argument",
+      "argv": [
+        "login",
+        "now"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Too many arguments for 'login'. Expected 0 arguments but got 1."
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}

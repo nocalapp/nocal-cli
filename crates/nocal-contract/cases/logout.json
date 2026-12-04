@@ -1,0 +1,447 @@
+{
+  "cases": [
+    {
+      "name": "not logged in",
+      "argv": [
+        "logout"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_out": false,
+          "revoked": false,
+          "api_url": "{{API}}"
+        },
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "not logged in text",
+      "argv": [
+        "logout"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Not logged in to {{API}}\n",
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "revokes the refresh token at the saved auth url",
+      "argv": [
+        "logout"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "config": {
+        "credentials.json": {
+          "version": 1,
+          "hosts": {
+            "{{API}}": {
+              "access_token": "a",
+              "refresh_token": "r1",
+              "auth_url": "{{API}}",
+              "token_type": "Bearer"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/oauth/revoke_token/",
+          "status": 200
+        }
+      ],
+      "check_files": [
+        "{{CONFIG_DIR}}/credentials.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_out": true,
+          "revoked": true,
+          "api_url": "{{API}}"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/revoke_token/",
+            "body": "token=r1&token_type_hint=refresh_token&client_id=nocal-cli"
+          }
+        ],
+        "files": {
+          "{{CONFIG_DIR}}/credentials.json": null
+        }
+      }
+    },
+    {
+      "name": "revokes the access token without a refresh token",
+      "argv": [
+        "logout"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "config": {
+        "credentials.json": {
+          "version": 1,
+          "hosts": {
+            "{{API}}": {
+              "access_token": "a1",
+              "auth_url": "{{API}}"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/oauth/revoke_token/",
+          "status": 200
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_out": true,
+          "revoked": true,
+          "api_url": "{{API}}"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/revoke_token/",
+            "body": "token=a1&token_type_hint=access_token&client_id=nocal-cli"
+          }
+        ]
+      }
+    },
+    {
+      "name": "revoke failure still logs out",
+      "argv": [
+        "logout"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "config": {
+        "credentials.json": {
+          "version": 1,
+          "hosts": {
+            "{{API}}": {
+              "access_token": "a",
+              "refresh_token": "r1",
+              "auth_url": "{{API}}"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/oauth/revoke_token/",
+          "status": 503,
+          "json": {
+            "detail": "down"
+          }
+        }
+      ],
+      "check_files": [
+        "{{CONFIG_DIR}}/credentials.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_out": true,
+          "revoked": false,
+          "api_url": "{{API}}"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/revoke_token/",
+            "body": "token=r1&token_type_hint=refresh_token&client_id=nocal-cli"
+          }
+        ],
+        "files": {
+          "{{CONFIG_DIR}}/credentials.json": null
+        }
+      }
+    },
+    {
+      "name": "legacy login revokes at the api url",
+      "argv": [
+        "logout"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "config": {
+        "credentials.json": {
+          "version": 1,
+          "hosts": {
+            "{{API}}": {
+              "access_token": "a",
+              "refresh_token": "r1"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/oauth/revoke_token/",
+          "status": 200
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_out": true,
+          "revoked": true,
+          "api_url": "{{API}}"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/revoke_token/",
+            "body": "token=r1&token_type_hint=refresh_token&client_id=nocal-cli"
+          }
+        ]
+      }
+    },
+    {
+      "name": "with-token login is not revoked",
+      "argv": [
+        "logout"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "config": {
+        "credentials.json": {
+          "version": 1,
+          "hosts": {
+            "{{API}}": {
+              "access_token": "a",
+              "token_type": "Bearer",
+              "login_method": "with_token"
+            }
+          }
+        }
+      },
+      "check_files": [
+        "{{CONFIG_DIR}}/credentials.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_out": true,
+          "revoked": false,
+          "api_url": "{{API}}"
+        },
+        "stderr": null,
+        "requests": [],
+        "files": {
+          "{{CONFIG_DIR}}/credentials.json": null
+        }
+      }
+    },
+    {
+      "name": "named profile keeps other logins",
+      "argv": [
+        "logout",
+        "--profile",
+        "work"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "config": {
+        "credentials.json": {
+          "version": 1,
+          "hosts": {
+            "{{API}}": {
+              "access_token": "d",
+              "login_method": "with_token"
+            }
+          },
+          "profiles": {
+            "work": {
+              "hosts": {
+                "{{API}}": {
+                  "access_token": "w",
+                  "login_method": "with_token"
+                }
+              }
+            }
+          }
+        }
+      },
+      "check_files": [
+        "{{CONFIG_DIR}}/credentials.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_out": true,
+          "revoked": false,
+          "api_url": "{{API}}"
+        },
+        "stderr": null,
+        "requests": [],
+        "files": {
+          "{{CONFIG_DIR}}/credentials.json": {
+            "json": {
+              "version": 1,
+              "hosts": {
+                "{{API}}": {
+                  "access_token": "d",
+                  "login_method": "with_token"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "text mode notes NOCAL_TOKEN",
+      "argv": [
+        "logout"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        },
+        "credentials.json": {
+          "version": 1,
+          "hosts": {
+            "{{API}}": {
+              "access_token": "a",
+              "login_method": "with_token"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Logged out of {{API}}\n",
+        "stderr_text": "Note: NOCAL_TOKEN is still set. Commands keep using it until you unset it.\n",
+        "requests": []
+      }
+    },
+    {
+      "name": "notes ignored NOCAL_TOKEN",
+      "argv": [
+        "logout",
+        "--api-url",
+        "{{API}}"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_out": false,
+          "revoked": false,
+          "api_url": "{{API}}"
+        },
+        "stderr_text": "Note: NOCAL_TOKEN is ignored with --api-url or a profile api_url. Set NOCAL_API_URL instead, or run `nocal login`.\n",
+        "requests": []
+      }
+    },
+    {
+      "name": "bad saved auth url skips revoke",
+      "argv": [
+        "logout"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "config": {
+        "credentials.json": {
+          "version": 1,
+          "hosts": {
+            "{{API}}": {
+              "access_token": "a",
+              "refresh_token": "r",
+              "auth_url": "ftp://x"
+            }
+          }
+        }
+      },
+      "check_files": [
+        "{{CONFIG_DIR}}/credentials.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "logged_out": true,
+          "revoked": false,
+          "api_url": "{{API}}"
+        },
+        "stderr": null,
+        "requests": [],
+        "files": {
+          "{{CONFIG_DIR}}/credentials.json": null
+        }
+      }
+    },
+    {
+      "name": "newer credentials file",
+      "argv": [
+        "logout"
+      ],
+      "env": {
+        "NOCAL_TOKEN": null
+      },
+      "config": {
+        "credentials.json": {
+          "version": 2,
+          "hosts": {
+            "{{API}}": {
+              "access_token": "a"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 1,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "error",
+            "message": "The credentials file {{CONFIG_DIR}}/credentials.json was saved by a newer nocal CLI (format 2). Upgrade nocal to change your login."
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}

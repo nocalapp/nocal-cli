@@ -8,6 +8,7 @@
 pub mod args;
 pub mod auth;
 pub mod body;
+pub mod browser;
 pub mod commands;
 pub mod config;
 pub mod config_file;

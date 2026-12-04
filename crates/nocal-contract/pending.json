@@ -41,8 +41,6 @@
     "events get",
     "events list",
     "folders tree",
-    "login",
-    "logout",
     "needs-you",
     "needs-you dismiss",
     "needs-you list",
