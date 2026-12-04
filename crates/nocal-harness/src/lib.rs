@@ -31,6 +31,8 @@ use serde::{Deserialize, Serialize};
 
 /// How long one detection command (`--version`, `auth status`) may take.
 const CHECK_LIMIT: Duration = Duration::from_secs(15);
+/// Stdout lines read ahead of the run loop.
+const STDOUT_QUEUE_LINES: usize = 256;
 /// How long a stopped group gets between SIGTERM and SIGKILL.
 const KILL_GRACE: Duration = Duration::from_secs(3);
 /// How many stderr lines become the error when the CLI fails without a result.
@@ -783,7 +785,9 @@ fn run_in(
         });
     }
     let stdout = child.stdout.take().expect("stdout is piped");
-    let (tx, rx) = mpsc::channel::<String>();
+    // Bounded: a CLI that writes faster than the run reads waits on its
+    // pipe, so its output never piles up in memory.
+    let (tx, rx) = mpsc::sync_channel::<String>(STDOUT_QUEUE_LINES);
     std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if tx.send(line).is_err() {
