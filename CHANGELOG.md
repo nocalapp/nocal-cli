@@ -6,6 +6,15 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-04
+
+### Fixed
+
+- The npm packages publish. 0.3.1 reached GitHub and the install script,
+  but its npm publish failed, so npm still had the TypeScript 0.3.0. 0.3.2
+  is the first release on npm with the Rust program, and has the 0.3.1
+  changes below.
+
 ## [0.3.1] - 2026-12-04
 
 ### Changed

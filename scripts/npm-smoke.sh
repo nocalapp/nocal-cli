@@ -192,8 +192,36 @@ case "$got" in
   *Publishing*) fail "npm-publish.sh published to the local registry: $got" ;;
 esac
 echo "npm-publish.sh skips the same bytes: ok"
-cp -R "$out" "$tmp/changed"
+# 7b. A package npm does not have yet is published from the tarball file,
+# also when OUT is a relative path (npm reads "dir/x.tgz" as GitHub).
+mkdir "$tmp/rel"
+cp -R "$out" "$tmp/rel/out"
 cli_tgz=$(awk '$1 == "@nocal/cli" { print $2 }' "$out/packages.txt")
+awk '$1 == "@nocal/cli"' "$out/packages.txt" >"$tmp/rel/out/packages.txt"
+# A second local registry with no packages, so npm has none of them yet.
+mkdir "$tmp/empty"
+: >"$tmp/empty/packages.txt"
+node "$here/npm-local-registry.mjs" "$tmp/empty" >"$tmp/empty.out" &
+empty_pid=$!
+disown "$empty_pid"
+for _ in $(seq 1 50); do
+  [ -s "$tmp/empty.out" ] && break
+  sleep 0.1
+done
+empty=$(head -n 1 "$tmp/empty.out")
+[ -n "$empty" ] || fail "The empty local registry did not start."
+set +e
+got=$(cd "$tmp/rel" && npm_config_registry="$empty" NOCAL_NPM_PUBLISH_DRY_RUN=1 \
+  "$here/npm-publish.sh" out "$version" 2>&1)
+code=$?
+set -e
+kill "$empty_pid" 2>/dev/null || true
+[ "$code" -eq 0 ] || fail "npm-publish.sh with a relative OUT failed ($code): $got"
+case "$got" in
+  *"Publishing @nocal/cli@$version"*"(dry-run)"*) echo "npm-publish.sh publishes a tarball from a relative OUT: ok" ;;
+  *) fail "npm-publish.sh with a relative OUT said: $got" ;;
+esac
+cp -R "$out" "$tmp/changed"
 printf 'x' >>"$tmp/changed/$cli_tgz"
 set +e
 got=$("$here/npm-publish.sh" "$tmp/changed" "$version" 2>&1)
