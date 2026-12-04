@@ -15,6 +15,9 @@
 set -euo pipefail
 
 out=${1:?usage: scripts/npm-publish.sh OUT VERSION}
+# An absolute path: npm reads a relative "dir/file.tgz" as a GitHub
+# "user/repo" and tries git, which failed the v0.3.1 publish.
+out=$(cd "$out" && pwd)
 version=${2:?usage: scripts/npm-publish.sh OUT VERSION}
 err=$(mktemp)
 trap 'rm -f "$err"' EXIT
@@ -43,5 +46,9 @@ while read -r name file; do
     exit 1
   fi
   echo "Publishing $name@$version"
-  npm publish "$tgz" --provenance --access public
+  if [ -n "${NOCAL_NPM_PUBLISH_DRY_RUN:-}" ]; then
+    npm publish "$tgz" --dry-run --access public
+  else
+    npm publish "$tgz" --provenance --access public
+  fi
 done <"$out/packages.txt"
