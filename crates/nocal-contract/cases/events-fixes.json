@@ -521,6 +521,57 @@
           }
         ]
       }
+    },
+    {
+      "name": "calendars list text strips control in id",
+      "argv": [
+        "calendars",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/",
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "c\u001b[2J1",
+                "name": "Work",
+                "is_primary": true,
+                "time_zone": "UTC",
+                "color": "#000",
+                "writeable": true,
+                "is_owned": true,
+                "calendar_account": "a1",
+                "remote_id": "ada@x"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "c[2J1  Work  (primary)\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/"
+          }
+        ]
+      }
     }
   ]
 }

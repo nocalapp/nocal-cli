@@ -312,6 +312,12 @@ describe("nocal calendars list", () => {
     expect(b.stdout.text).toBe("0123456789abcdef0123456789abcdef  Work  (primary)\n");
   });
 
+  it("strips control characters from calendar ids on a terminal", async () => {
+    const r = run(["calendars", "list"], () => jsonResponse(200, page([{ ...CALENDAR, id: "c\u001b[2J1" }])), true);
+    expect(await r.code).toBe(0);
+    expect(r.stdout.text).toBe("c[2J1  Work  (primary)\n");
+  });
+
   it("exits 4 on a server error", async () => {
     const r = run(["calendars", "list"], () => jsonResponse(500, { detail: "Boom." }));
     expect(await r.code).toBe(4);

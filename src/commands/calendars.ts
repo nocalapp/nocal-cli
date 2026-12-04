@@ -50,7 +50,7 @@ export const calendarsCommand: CommandModule = (program, ctx) => {
       const body = await request(ctx.api(), "get", "/calendars/", { query: page });
       const result: CalendarsListOutput = toListOutput(body, toCalendarOutput, page);
       ctx.output().result(result, (r) =>
-        listText(r, "No calendars.", (c) => `${c.id}  ${stripControl(c.name ?? c.remote_id)}${c.is_primary ? "  (primary)" : ""}`),
+        listText(r, "No calendars.", (c) => `${stripControl(`${c.id}`)}  ${stripControl(c.name ?? c.remote_id)}${c.is_primary ? "  (primary)" : ""}`),
       );
     },
   );
