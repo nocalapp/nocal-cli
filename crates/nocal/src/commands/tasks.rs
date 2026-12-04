@@ -374,7 +374,10 @@ fn add(ctx: &Ctx, args: &[Vec<String>], opts: &OptMap) -> Result<()> {
         let id = resolve_note_ref(&api, note, false)
             .map_err(|e| note_ref_error(e, note))?
             .id;
-        body.insert("note_id".into(), Value::String(id));
+        // The id as the API sent it: left out when missing, as TS does.
+        if let Some(id) = id {
+            body.insert("note_id".into(), id);
+        }
     }
     let task = request(
         &api,
