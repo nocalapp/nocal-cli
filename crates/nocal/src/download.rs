@@ -130,8 +130,10 @@ fn normalize(path: &Path) -> std::path::PathBuf {
 mod tests {
     use super::*;
 
+    /// Node's `path.join` uses the host's separator: `a\b\.f.part` on Windows.
     #[test]
     fn temp_folder_matches_node_join() {
+        let native = |p: &str| p.replace('/', std::path::MAIN_SEPARATOR_STR);
         let dir = |p: &str| {
             Path::new(p)
                 .parent()
@@ -141,11 +143,11 @@ mod tests {
                 .to_string_lossy()
                 .into_owned()
         };
-        assert_eq!(dir("f"), ".f.part");
-        assert_eq!(dir("./f"), ".f.part");
-        assert_eq!(dir("a/./b/f"), "a/b/.f.part");
-        assert_eq!(dir("a/../b/f"), "b/.f.part");
-        assert_eq!(dir("../f"), "../.f.part");
-        assert_eq!(dir("/tmp/f"), "/tmp/.f.part");
+        assert_eq!(dir("f"), native(".f.part"));
+        assert_eq!(dir("./f"), native(".f.part"));
+        assert_eq!(dir("a/./b/f"), native("a/b/.f.part"));
+        assert_eq!(dir("a/../b/f"), native("b/.f.part"));
+        assert_eq!(dir("../f"), native("../.f.part"));
+        assert_eq!(dir("/tmp/f"), native("/tmp/.f.part"));
     }
 }

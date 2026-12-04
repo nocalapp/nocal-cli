@@ -211,6 +211,9 @@ fn path_entries() {
         Some("C:\\Windows;\"c:/users/me/appdata/roaming/npm\\\""),
         "win32"
     ));
+    // `<prefix>/bin` is joined with the host's separator, like Node's
+    // `path.join`, and "linux" is only ever the platform on a Unix host.
+    #[cfg(unix)]
     assert_eq!(npm_global_bin("/usr/local", "linux"), "/usr/local/bin");
     assert_eq!(npm_global_bin("C:\\npm", "win32"), "C:\\npm");
 }
@@ -220,11 +223,18 @@ fn invoked_and_ran() {
     let dir = TempDir::new("update-ran");
     std::fs::write(dir.0.join("nocal"), b"x").unwrap();
     let path = dir.0.display().to_string();
+    // PATH is split the host's way: a Windows folder has a `:` after its
+    // drive letter, so there the search runs as win32 does.
+    let (platform, sep) = if cfg!(windows) {
+        ("win32", ';')
+    } else {
+        ("linux", ':')
+    };
     assert_eq!(
-        invoked_file("nocal", Some(&format!("/nowhere:{path}")), "linux"),
+        invoked_file("nocal", Some(&format!("/nowhere{sep}{path}")), platform),
         Some(dir.path("nocal"))
     );
-    assert_eq!(invoked_file("nocal", Some("/nowhere"), "linux"), None);
+    assert_eq!(invoked_file("nocal", Some("/nowhere"), platform), None);
     assert_eq!(
         invoked_file("./nocal", None, "linux").as_deref(),
         Some("./nocal")
@@ -335,6 +345,7 @@ fn download_hosts() {
     assert!(!allowed_download("http://nocal.app/x", site));
     assert!(allowed_download("http://127.0.0.1:9/x", site));
     assert!(allowed_download("http://[::1]:9/x", site));
+    assert!(!allowed_download("http://[::ffff:127.0.0.1]:9/x", site));
     assert!(!allowed_download("ftp://nocal.app/x", site));
     assert!(!allowed_download("not a url", site));
 }
@@ -564,8 +575,15 @@ fn site_requests() {
     let err = err
         .err()
         .expect("a reply from another host must be refused");
-    assert_eq!(err.code, "update_failed", "{}", err.message);
-    assert!(err.message.contains("which is not a nocal download host"));
+    // Windows IPv6 sockets do not reach IPv4 listeners (IPV6_V6ONLY is on by
+    // default), so there the request fails before any reply comes back.
+    // `allowed_download` refuses the mapped host on every platform.
+    if cfg!(windows) {
+        assert_eq!(err.code, "network_error", "{}", err.message);
+    } else {
+        assert_eq!(err.code, "update_failed", "{}", err.message);
+        assert!(err.message.contains("which is not a nocal download host"));
+    }
     let err = fetch_newest("http://127.0.0.1:1", 2_000).unwrap_err();
     assert_eq!(err.code, "network_error");
 }

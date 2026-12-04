@@ -1118,7 +1118,7 @@ mod tests {
         });
         let env = [("USERNAME", "me"), ("USERDOMAIN", "PC")];
         let service = service_for("win32", deps(&home, &env, exec, true)).unwrap();
-        let dir = home.join("AppData/Local/nocal");
+        let dir = home.join("AppData").join("Local").join("nocal");
         assert_eq!(service.name, "nocal agent");
         assert_eq!(service.file, dir.join("nocal-agent.vbs"));
         assert_eq!(service.log, dir.join("nocal-agent.log"));
@@ -1182,7 +1182,10 @@ mod tests {
         assert!(!service.file.exists());
         assert!(
             !home
-                .join("AppData/Local/nocal/nocal-agent-task.xml")
+                .join("AppData")
+                .join("Local")
+                .join("nocal")
+                .join("nocal-agent-task.xml")
                 .exists()
         );
         std::fs::remove_dir_all(home).unwrap();

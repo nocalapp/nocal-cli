@@ -1,0 +1,8 @@
+# Check out text files with LF on every platform. The Rust build embeds
+# some of them (skills/*.md, spec/commands.json, test data) with
+# include_str!, so a CRLF checkout on Windows would ship different bytes
+# in the Windows binary.
+* text=auto eol=lf
+
+# Windows command shims are CRLF on purpose: keep their bytes as they are.
+*.cmd -text
