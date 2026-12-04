@@ -3,6 +3,8 @@
 pub mod api;
 pub mod config;
 pub mod conversations;
+pub mod folders;
+pub mod notes;
 pub mod proposals;
 pub mod team;
 pub mod whoami;
@@ -15,6 +17,8 @@ use crate::args::Cmd;
 pub fn all() -> Vec<Cmd> {
     vec![
         whoami::command(),
+        notes::command(),
+        folders::command(),
         working_on::command(),
         team::command(),
         proposals::command(),
