@@ -271,10 +271,7 @@ pub fn command() -> Cmd {
         &format!("List agent proposals, newest first (at most {LIST_MAX})"),
     )
     // Commander shows a default value after the description.
-    .option(Opt::new(
-        "--status <status>",
-        "pending, resolved or all (default: \"pending\")",
-    ))
+    .option(Opt::new("--status <status>", "pending, resolved or all").default_shown("pending"))
     .after(&list_after())
     .action(Action::Run(run_list));
     let get = Cmd::new("get", "Show one proposal and its changes")

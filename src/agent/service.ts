@@ -4,6 +4,7 @@
  * makes to launchctl, systemctl, schtasks, netstat or taskkill goes through
  * `exec`, so tests pass a fake and never touch the real ones.
  */
+import { realpathSync } from "node:fs";
 import { access, mkdir, readFile, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Env } from "../config.js";
@@ -92,12 +93,83 @@ const exists = (file: string) =>
 
 /** The `--port` the service file passes to `agent serve`, or undefined. */
 export async function installedPort(file: string): Promise<number | undefined> {
-  const bytes = await readFile(file).catch(() => undefined);
-  if (!bytes) return undefined;
-  // The Windows script is UTF-16 with a byte order mark.
-  const text = bytes[0] === 0xff && bytes[1] === 0xfe ? bytes.subarray(2).toString("utf16le") : bytes.toString("utf8");
+  const text = await serviceText(file);
+  if (text === undefined) return undefined;
   const match = /--port(?:<\/string>\s*<string>|"*\s+"*)(\d{4,5})\b/.exec(text);
   return match ? Number(match[1]) : undefined;
+}
+
+/** The service file as text. The Windows script is UTF-16 with a byte order mark. */
+async function serviceText(file: string): Promise<string | undefined> {
+  const bytes = await readFile(file).catch(() => undefined);
+  if (!bytes) return undefined;
+  return bytes[0] === 0xff && bytes[1] === 0xfe ? bytes.subarray(2).toString("utf16le") : bytes.toString("utf8");
+}
+
+/** The text of one quoted ExecStart= word: `\x` is x, `$$` is $, `%%` is %. */
+function unitWord(word: string): string {
+  let out = "";
+  for (let i = 0; i < word.length; i++) {
+    const c = word[i]!;
+    const next = word[i + 1];
+    if (c === "\\" && next !== undefined) {
+      out += next;
+      i++;
+    } else if ((c === "$" || c === "%") && next === c) {
+      out += c;
+      i++;
+    } else {
+      out += c;
+    }
+  }
+  return out;
+}
+
+const XML_TEXT: Record<string, string> = { "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'", "&amp;": "&" };
+
+/**
+ * The command a service file starts, as `nocal agent install` wrote it:
+ * the plist's ProgramArguments, the unit's ExecStart= words, or the words
+ * the Windows script runs. Empty when the text has none.
+ */
+export function programIn(text: string, kind: ServiceKind): string[] {
+  if (kind === "launch_agent") {
+    const array = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(text)?.[1] ?? "";
+    return [...array.matchAll(/<string>([^<]*)<\/string>/g)].map((m) => m[1]!.replace(/&(?:lt|gt|quot|apos|amp);/g, (e) => XML_TEXT[e]!));
+  }
+  if (kind === "systemd") {
+    const line = text.split(/\r?\n/).find((l) => l.startsWith("ExecStart=")) ?? "";
+    return [...line.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => unitWord(m[1]!));
+  }
+  const literal = /sh\.Run\("((?:[^"]|"")*)", 0, True\)/.exec(text)?.[1];
+  if (literal === undefined) return [];
+  const line = literal.replace(/""/g, '"');
+  const prefix = 'cmd.exe /d /s /c "';
+  if (!line.startsWith(prefix)) return [];
+  const words = line.slice(prefix.length).split(" >> ")[0]!;
+  return [...words.matchAll(/"([^"]*)"/g)].map((m) => m[1]!);
+}
+
+function realFile(file: string): string | undefined {
+  try {
+    return realpathSync(file);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * True when the service starts `file`: the binary, or node with the CLI's
+ * script as its next word. Another nocal's companion shares the service's
+ * name, so `nocal update` restarts the companion only when this is true.
+ */
+export async function serviceRuns(service: Pick<Service, "file" | "kind">, file: string): Promise<boolean> {
+  const own = realFile(file);
+  const text = own === undefined ? undefined : await serviceText(service.file);
+  if (text === undefined) return false;
+  return programIn(text, service.kind)
+    .slice(0, 2)
+    .some((word) => word !== "" && realFile(word) === own);
 }
 
 const why = (r: { code: number; stdout: string; stderr: string }) => (r.stderr || r.stdout).trim() || `exit ${r.code}`;

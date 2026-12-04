@@ -151,13 +151,15 @@ cargo test
 
 `crates/nocal` builds the Rust `nocal` binary. It must behave exactly like
 the TypeScript CLI: the same commands, flags, help, `--json` output, error
-codes and exit codes. It ports the core so far: global flags, profiles and
-`config`, the token store and refresh, the HTTP client and its guards,
-`api`, `whoami` and the generated commands. It also ports the curated
-commands `notes`, `folders tree`, `tasks`, `week start`, `events`,
-`calendars`, `working-on`, `team`, `needs-you`, `proposals`, `brief today`
-and `conversations`. `login`, `logout`, `setup`, `ask`, `agent`,
-`completion` and `update` are not ported yet. `src/args.rs` copies Commander's
+codes and exit codes. It ports every command: the core (global flags,
+profiles and `config`, the token store and refresh, the HTTP client and
+its guards, `api`, `whoami` and the generated commands) and every curated
+command, `setup`, `completion` and `update` (with the update notice,
+`src/update.rs`) included. `setup` builds `skills/nocal/*.md` in with
+`include_str!`, and `src/style.rs` is its `Pen`. A Rust `nocal update` downloads the same release assets
+and `SHA256SUMS` as the Bun build, so each build can update to the other;
+a Rust build in cargo's `target/` folder counts as a source checkout and
+never replaces itself. `src/args.rs` copies Commander's
 parsing, errors and help layout, so do not swap it for clap. The generated
 commands come from `spec/commands.json`, which `npm run generate` writes
 next to `src/generated/commands.ts`; the drift check covers both. A new

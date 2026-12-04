@@ -1,6 +1,6 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { main } from "../src/cli.js";
@@ -19,6 +19,10 @@ import {
   sha256Hex,
   sumFor,
 } from "../src/update.js";
+import { buildPlist } from "../src/agent/launchagent.js";
+import { buildScript, scriptPath, utf16 } from "../src/agent/schtasks.js";
+import { programIn, serviceRuns } from "../src/agent/service.js";
+import { buildUnit, unitPath } from "../src/agent/systemd.js";
 import { updateCommand } from "../src/commands/update.js";
 import { VERSION } from "../src/version.js";
 import { fakeRuntime, mockFetch } from "./helpers.js";
@@ -104,6 +108,13 @@ function binarySetup(files: SiteFiles, hostOverrides: Partial<Host> = {}) {
   const host = fakeHost(exe, hostOverrides);
   const t = fakeRuntime({ fetch: fetch as unknown as typeof globalThis.fetch, host, env: { NOCAL_CONFIG_DIR: join(dir, "cfg"), NO_COLOR: "1" } });
   return { ...t, dir, exe, fetch, host };
+}
+
+const SERVE = ["agent", "serve", "--service", "--no-open", "--port", "47821"];
+
+function writeService(file: string, text: string | Uint8Array) {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
 }
 
 const goodSums = (build: Uint8Array) => `${sha256Hex(build)}  nocal-linux-x64\n${"0".repeat(64)}  nocal-macos-arm64\n`;
@@ -353,10 +364,12 @@ describe("nocal update (binary)", () => {
       return { code: 0, stdout: "", stderr: "" };
     };
     const host = fakeHost(exe, { platform: "win32", arch: "x64", home: dir });
+    const env = { NOCAL_CONFIG_DIR: join(dir, "cfg"), USERNAME: "me" };
+    writeService(scriptPath(dir, env), utf16(buildScript({ programArguments: [exe, ...SERVE], logFile: join(dir, "log"), env: {} })));
     const t = fakeRuntime({
       fetch: fetch as unknown as typeof globalThis.fetch,
       host,
-      env: { NOCAL_CONFIG_DIR: join(dir, "cfg"), USERNAME: "me" },
+      env,
       agent: { uid: 0, exec, untilStopped: async () => undefined, answerWaitMs: 0 },
     });
     expect(await main(["update", "--json"], t.runtime, { modules: [updateCommand] })).toBe(0);
@@ -369,7 +382,8 @@ describe("nocal update (binary)", () => {
   it("restarts a registered companion after an update, and only notes a failure", async () => {
     for (const restart of [0, 1]) {
       const build = program(NEXT);
-      const t = binarySetup({ build, sums: goodSums(build) });
+      const t = binarySetup({ build, sums: goodSums(build) }, { home: scratch() });
+      writeService(unitPath(t.host.home, {}), buildUnit({ programArguments: [t.exe, ...SERVE], logFile: "/l", env: {} }));
       const calls: string[][] = [];
       t.runtime.agent = {
         uid: 0,
@@ -392,6 +406,59 @@ describe("nocal update (binary)", () => {
         restart ? "Could not restart the nocal agent companion: " : "Restarted the nocal agent companion, so it runs the new nocal.",
       );
     }
+  });
+
+  it("leaves alone a companion that runs another nocal, and never asks the service manager about it", async () => {
+    for (const other of ["/opt/other/nocal", null]) {
+      const build = program(NEXT);
+      const t = binarySetup({ build, sums: goodSums(build) }, { home: scratch() });
+      const otherExe = join(t.dir, "other-nocal");
+      writeFileSync(otherExe, program(VERSION));
+      // A unit for another binary, or no unit at all (a companion registered from another HOME).
+      if (other) writeService(unitPath(t.host.home, {}), buildUnit({ programArguments: [otherExe, ...SERVE], logFile: "/l", env: {} }));
+      const calls: string[][] = [];
+      t.runtime.agent = {
+        uid: 0,
+        exec: async (command, args) => {
+          calls.push([command, ...args]);
+          return { code: 0, stdout: "", stderr: "" };
+        },
+        untilStopped: async () => undefined,
+        answerWaitMs: 0,
+      };
+      expect(await main(["update", "--json"], t.runtime, { modules: [updateCommand] })).toBe(0);
+      expect(JSON.parse(t.stdout.text)).toMatchObject({ updated: true });
+      expect(calls).toEqual([]);
+      expect(t.stderr.text).toBe("");
+    }
+  });
+
+  it("reads the program from each kind of service file", async () => {
+    const dir = scratch();
+    const odd = join(dir, 'a "b" $c %d \\e & <f>');
+    writeFileSync(odd, "x");
+    const args = [odd, "agent", "serve"];
+    expect(programIn(buildPlist({ programArguments: args, logFile: "/l", env: { A: "1" } }), "launch_agent")).toEqual(args);
+    expect(programIn(buildUnit({ programArguments: args, logFile: "/l", env: { A: "1" } }), "systemd")).toEqual(args);
+    const plain = [join(dir, "nocal.exe"), "agent", "serve"];
+    expect(programIn(buildScript({ programArguments: plain, logFile: "C:\\l", env: { A: "1" } }), "scheduled_task")).toEqual(plain);
+    expect(programIn("", "systemd")).toEqual([]);
+    expect(programIn("no run here", "scheduled_task")).toEqual([]);
+
+    // Node and the CLI's script: the script is the second word.
+    const script = join(dir, "index.js");
+    writeFileSync(script, "x");
+    const unit = join(dir, "unit");
+    writeFileSync(unit, buildUnit({ programArguments: ["/usr/bin/node", script, "agent"], logFile: "/l", env: {} }));
+    expect(await serviceRuns({ file: unit, kind: "systemd" }, script)).toBe(true);
+    // A link to the same file counts; another file does not, nor does a missing service file.
+    symlinkSync(script, join(dir, "link.js"));
+    expect(await serviceRuns({ file: unit, kind: "systemd" }, join(dir, "link.js"))).toBe(true);
+    expect(await serviceRuns({ file: unit, kind: "systemd" }, odd)).toBe(false);
+    expect(await serviceRuns({ file: join(dir, "none"), kind: "systemd" }, script)).toBe(false);
+    // Only the first two words: an argument that names the file is not the program.
+    writeFileSync(unit, buildUnit({ programArguments: ["/usr/bin/node", "/x.js", script], logFile: "/l", env: {} }));
+    expect(await serviceRuns({ file: unit, kind: "systemd" }, script)).toBe(false);
   });
 
   it("uses NOCAL_UPDATE_SITE and refuses plain http to another host", async () => {
