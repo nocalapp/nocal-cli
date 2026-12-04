@@ -68,7 +68,7 @@ fn run_list(ctx: &Ctx, _: &[Vec<String>], opts: &OptMap) -> Result<()> {
     let result = to_list_output(&body, to_calendar_output, &page)?;
     ctx.output().result(&result, |r| {
         list_text(r, "No calendars.", |c| {
-            format!("{}  {}", js(c, "id"), heading(c))
+            format!("{}  {}", strip_control(&js(c, "id")), heading(c))
         })
     });
     Ok(())
