@@ -981,7 +981,7 @@ fn sweep_runs(base_dir: &Path, keep_live_owner: bool) -> usize {
             if command.contains(&*dir_text)
                 || process_cwd(pid).is_some_and(|cwd| Path::new(&cwd) == real)
             {
-                signal_group(pid, Signal::Kill);
+                kill_group(pid);
                 stopped += 1;
             }
         }
@@ -1015,6 +1015,38 @@ fn process_alive(pid: u32) -> bool {
 #[cfg(not(unix))]
 fn process_alive(_pid: u32) -> bool {
     true
+}
+
+/// How long a leftover run's group gets to die before the sweep goes on.
+#[cfg(unix)]
+const LEFTOVER_KILL_WAIT: Duration = Duration::from_secs(2);
+
+/// Kills a leftover run's process group, and sends SIGKILL again until no
+/// live process is left in it. On macOS one `killpg` can miss a process in
+/// the group: the shell that leads the group keeps running while its child
+/// dies.
+#[cfg(unix)]
+fn kill_group(pgid: u32) {
+    let deadline = Instant::now() + LEFTOVER_KILL_WAIT;
+    signal_group(pgid, Signal::Kill);
+    while group_alive(pgid) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+        signal_group(pgid, Signal::Kill);
+    }
+}
+
+#[cfg(not(unix))]
+fn kill_group(pid: u32) {
+    signal_group(pid, Signal::Kill);
+}
+
+/// Whether the group still has a process this user can signal. macOS skips
+/// zombies (EPERM); Linux counts one until its parent reaps it, which init
+/// does at once for a leftover run.
+#[cfg(unix)]
+fn group_alive(pgid: u32) -> bool {
+    // SAFETY: signal 0 only checks; it sends nothing.
+    unsafe { libc::killpg(pgid as libc::pid_t, 0) == 0 }
 }
 
 /// A process's working folder. Linux reads `/proc`; macOS asks `lsof`.

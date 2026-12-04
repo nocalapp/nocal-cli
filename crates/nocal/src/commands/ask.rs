@@ -4,9 +4,9 @@
 //! runs nocal's cloud AI.
 
 use super::agent::{ask_runs_dir, refuse_in_run};
+use super::conversations::{conversation_not_found, conversation_runs, latest_ask, parse_run_id};
 use crate::agent::ask::{
-    harness_error, harness_id, launch_of, parse_engine, parse_model, parse_run_id, pick_harness,
-    with_interrupt,
+    harness_error, harness_id, launch_of, parse_engine, parse_model, pick_harness, with_interrupt,
 };
 use crate::agent::report::{
     FLUSH_MS, HEARTBEAT_MS, REPORT_TIMEOUT_MS, RunReporter, finish_for, stop_flag,
@@ -94,86 +94,8 @@ fn run(ctx: &Ctx, args: &[Vec<String>], opts: &OptMap) -> Result<()> {
 
 // --------------------------------------------------------------- history
 
-const MAX_RUN_PAGES: usize = 4;
-const RUN_PAGE: usize = 50;
-
-fn runs_of(page: &Value) -> Vec<Value> {
-    page.get("runs")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
-}
-
 fn str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str)
-}
-
-/// The newest ask run, for `--continue`. None when there is none in the recent runs.
-fn latest_ask(api: &ApiClient) -> Result<Option<Value>> {
-    let mut before: Option<String> = None;
-    for _ in 0..MAX_RUN_PAGES {
-        let mut req = ApiRequest::new("GET", "/agent/runs/");
-        req.query.push(("limit".into(), RUN_PAGE.to_string()));
-        if let Some(b) = &before {
-            req.query.push(("before".into(), b.clone()));
-        }
-        let page = api.request_json(&req, false)?.unwrap_or(Value::Null);
-        let runs = runs_of(&page);
-        if let Some(ask) = runs.iter().find(|r| str_of(r, "kind") == Some("ask")) {
-            return Ok(Some(ask.clone()));
-        }
-        if !crate::js::truthy(page.get("has_more")) || runs.is_empty() {
-            return Ok(None);
-        }
-        before = runs.last().and_then(|r| str_of(r, "id")).map(String::from);
-    }
-    Ok(None)
-}
-
-fn conversation_of(run: &Value) -> String {
-    match str_of(run, "conversation_id").filter(|c| !c.is_empty()) {
-        Some(c) => c.to_string(),
-        None => str_of(run, "id").unwrap_or_default().to_string(),
-    }
-}
-
-/// One conversation's ask runs, newest first. None when this API can't
-/// list a conversation.
-fn conversation_runs(api: &ApiClient, conversation_id: &str) -> Result<Option<Vec<Value>>> {
-    let mut runs: Vec<Value> = Vec::new();
-    let mut before: Option<String> = None;
-    for i in 0..MAX_RUN_PAGES {
-        let mut req = ApiRequest::new("GET", "/agent/runs/");
-        req.query
-            .push(("conversation_id".into(), conversation_id.into()));
-        req.query.push(("limit".into(), RUN_PAGE.to_string()));
-        if let Some(b) = &before {
-            req.query.push(("before".into(), b.clone()));
-        }
-        let page = api.request_json(&req, false)?.unwrap_or(Value::Null);
-        let page_runs = runs_of(&page);
-        if i == 0
-            && !page_runs.is_empty()
-            && !page_runs.iter().any(|r| r.get("conversation_id").is_some())
-        {
-            return Ok(None);
-        }
-        let has_more = crate::js::truthy(page.get("has_more"));
-        before = page_runs
-            .last()
-            .and_then(|r| str_of(r, "id"))
-            .map(String::from);
-        let empty = page_runs.is_empty();
-        runs.extend(page_runs);
-        if !has_more || empty {
-            break;
-        }
-    }
-    Ok(Some(
-        runs.into_iter()
-            .filter(|r| str_of(r, "kind") == Some("ask") && conversation_of(r) == conversation_id)
-            .collect(),
-    ))
 }
 
 fn previous_run(ctx: &Ctx, opts: &OptMap) -> Result<Option<String>> {
@@ -188,17 +110,11 @@ fn previous_run(ctx: &Ctx, opts: &OptMap) -> Result<Option<String>> {
     if let Some(value) = opts.str("conversation") {
         let id = parse_run_id(value, "--conversation")?;
         // An older API can't list a conversation; send the id as is.
-        return match conversation_runs(&ctx.api()?, &id)? {
-            None => Ok(Some(id)),
+        return match conversation_runs(&ctx.api()?, id)? {
+            None => Ok(Some(id.to_string())),
             Some(runs) => match runs.first() {
                 Some(newest) => Ok(str_of(newest, "id").map(String::from)),
-                None => Err(CliError::new(
-                    format!(
-                        "No conversation has id {id}. List them with `nocal conversations list`."
-                    ),
-                    "conversation_not_found",
-                    EXIT_API,
-                )),
+                None => Err(conversation_not_found(id)),
             },
         };
     }

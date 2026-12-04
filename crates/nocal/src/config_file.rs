@@ -120,7 +120,7 @@ pub fn parse_config_value(key: &str, raw: &Value, source: &str) -> Result<Value>
                 Value::String(s) => s.clone(),
                 _ => String::new(),
             };
-            let trimmed = text.trim();
+            let trimmed = crate::js::trim(&text);
             if trimmed.is_empty() {
                 return Err(usage_error(format!("{source} must be an organization id.")));
             }
@@ -128,7 +128,7 @@ pub fn parse_config_value(key: &str, raw: &Value, source: &str) -> Result<Value>
         }
         "timeout" => {
             let seconds = match raw {
-                Value::String(s) if !s.trim().is_empty() => crate::js::number(s),
+                Value::String(s) if !crate::js::trim(s).is_empty() => crate::js::number(s),
                 Value::Number(n) => n.as_f64(),
                 _ => None,
             };

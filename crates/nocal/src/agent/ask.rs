@@ -83,20 +83,6 @@ pub fn parse_model(value: Option<&str>) -> Result<Option<String>> {
     Ok(Some(model.to_string()))
 }
 
-/// A run or conversation id the CLI passes to the API.
-pub fn parse_run_id(value: &str, flag: &str) -> Result<String> {
-    let ok = (1..=64).contains(&value.len())
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
-    if !ok {
-        return Err(usage_error(format!(
-            "{flag} must be an id that nocal printed: {value}"
-        )));
-    }
-    Ok(value.to_string())
-}
-
 pub fn harness_error(
     code: &str,
     message: impl Into<String>,
@@ -333,11 +319,6 @@ mod tests {
         );
         assert!(parse_model(Some("-x")).is_err());
         assert!(parse_model(Some("a b")).is_err());
-        assert!(parse_run_id("abc_1-2", "--conversation").is_ok());
-        assert_eq!(
-            parse_run_id("a/b", "--conversation").unwrap_err().message,
-            "--conversation must be an id that nocal printed: a/b"
-        );
     }
 
     #[test]
