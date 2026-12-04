@@ -200,8 +200,8 @@ nocal update
 
 ### The update notice
 
-At a terminal, every 4 hours, nocal asks `https://nocal.app/cli/version`
-whether a newer nocal is out. It asks in the background, for 2 seconds at
+At a terminal, every 4 hours, nocal asks
+`https://nocal.app/cli/version?for=notice` whether a newer nocal is out. It asks in the background, for 2 seconds at
 most, and waits at most 300 ms after a command. When one is out, it prints
 one line to stderr after the command:
 

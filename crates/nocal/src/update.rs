@@ -847,9 +847,33 @@ pub fn get_from_site(url: &str, timeout_ms: u64) -> Result<SiteReply> {
     Err(fail("redirect count exceeded"))
 }
 
-/// The newest version the site names, or None when its answer is not a version.
+/// The URL that names the newest version. The update notice adds
+/// `?for=notice`, so the site can count notice checks apart from
+/// `nocal update`.
+pub fn version_url(site: &str, notice: bool) -> String {
+    if notice {
+        format!("{site}/cli/version?for=notice")
+    } else {
+        format!("{site}/cli/version")
+    }
+}
+
+/// The URL of a release file (a build or SHA256SUMS) for `nocal update`.
+/// `?version=` names the version it read from the site, so the site can
+/// count updates per version. The site serves the same file either way.
+pub fn release_file_url(site: &str, file: &str, version: &str) -> String {
+    format!("{site}/cli/{file}?version={version}")
+}
+
+/// The newest version the site names (for `nocal update`), or None when
+/// its answer is not a version.
 pub fn fetch_newest(site: &str, timeout_ms: u64) -> Result<Option<String>> {
-    let reply = get_from_site(&format!("{site}/cli/version"), timeout_ms)?;
+    newest_from(&version_url(site, false), timeout_ms)
+}
+
+/// The newest version `url` names, or None when its answer is not a version.
+fn newest_from(url: &str, timeout_ms: u64) -> Result<Option<String>> {
+    let reply = get_from_site(url, timeout_ms)?;
     if !reply.ok() {
         return Ok(None);
     }
@@ -1066,7 +1090,9 @@ pub fn ask_in_background(site: String, file: PathBuf, now: f64) -> mpsc::Receive
     let spawned = std::thread::Builder::new()
         .name("nocal-update-check".into())
         .spawn(move || {
-            let newest = fetch_newest(&site, CHECK_TIMEOUT_MS).ok().flatten();
+            let newest = newest_from(&version_url(&site, true), CHECK_TIMEOUT_MS)
+                .ok()
+                .flatten();
             if let Some(newest) = &newest {
                 save_check(
                     &file,

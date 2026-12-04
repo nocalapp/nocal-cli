@@ -35,6 +35,10 @@ All notable changes to the nocal CLI go here. The format follows
   `"method":"pnpm"`.
 - A nocal run by `yarn dlx` with Plug'n'Play counts as a one-off run, like
   npx.
+- The update notice asks `https://nocal.app/cli/version?for=notice`, and
+  `nocal update` adds `?version=<new version>` to its SHA256SUMS and build
+  downloads, so nocal.app can count notice checks and updates per version.
+  The site serves the same files.
 
 ### Upgrade note
 

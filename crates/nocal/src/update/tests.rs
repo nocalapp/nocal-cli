@@ -643,7 +643,11 @@ fn site_requests() {
 
 #[test]
 fn background_check_saves_the_answer() {
-    let site = fake_site(|_| (200, vec![], b"1.2.3".to_vec()));
+    // The notice asks /cli/version?for=notice; any other path is a 404.
+    let site = fake_site(|path| match path {
+        "/cli/version?for=notice" => (200, vec![], b"1.2.3".to_vec()),
+        _ => (404, vec![], vec![]),
+    });
     let dir = TempDir::new("update-bg");
     let file = dir.0.join("update-check.json");
     let rx = ask_in_background(site, file.clone(), 42.0);
@@ -693,4 +697,43 @@ fn npm_forwarder_files() {
     );
     assert!(npm_forwarders(Path::new("/usr/local/bin/nocal")).is_empty());
     assert!(npm_forwarders(Path::new("/x/@nocal/cli/dist/index.js")).is_empty());
+}
+
+#[test]
+fn request_urls() {
+    let site = "https://nocal.app";
+    assert_eq!(version_url(site, false), "https://nocal.app/cli/version");
+    assert_eq!(
+        version_url(site, true),
+        "https://nocal.app/cli/version?for=notice"
+    );
+    assert_eq!(
+        release_file_url(site, "SHA256SUMS", "0.4.0"),
+        "https://nocal.app/cli/SHA256SUMS?version=0.4.0"
+    );
+    assert_eq!(
+        release_file_url(site, "nocal-linux-x64.gz", "0.4.0"),
+        "https://nocal.app/cli/nocal-linux-x64.gz?version=0.4.0"
+    );
+    assert_eq!(
+        release_file_url(site, "nocal-windows-x64.exe", "0.4.0"),
+        "https://nocal.app/cli/nocal-windows-x64.exe?version=0.4.0"
+    );
+    // The query does not change which hosts are allowed.
+    for url in [
+        version_url(site, true),
+        release_file_url(site, "SHA256SUMS", "0.4.0"),
+        release_file_url("http://127.0.0.1:9", "nocal-linux-x64", "0.4.0"),
+    ] {
+        let from = if url.starts_with("http:") {
+            "http://127.0.0.1:9"
+        } else {
+            site
+        };
+        assert!(allowed_download(&url, from), "{url}");
+    }
+    assert!(!allowed_download(
+        &release_file_url("https://evil.example", "SHA256SUMS", "0.4.0"),
+        site
+    ));
 }

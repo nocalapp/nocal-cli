@@ -14,8 +14,8 @@ use crate::style::Pen;
 use crate::update::{
     Check, Host, InstallMethod, NPM_UPDATE, NPX_LATEST, PNPM_UPDATE, agent_not_allowed, build_name,
     check_path, fetch_newest, get_from_site, gunzip_build, install_method, is_link, is_program,
-    newer, now_seconds, npm_forwarders, parse_version_output, ran_file, refusal, replace_file,
-    run_program, save_check, sha256_hex, sum_for, update_failed, update_site,
+    newer, now_seconds, npm_forwarders, parse_version_output, ran_file, refusal, release_file_url,
+    replace_file, run_program, save_check, sha256_hex, sum_for, update_failed, update_site,
 };
 use serde_json::json;
 use std::cell::{Cell, OnceCell};
@@ -146,15 +146,15 @@ pub fn run_update(ctx: &Ctx, host: &Host) -> Result<()> {
 
     let name = build.unwrap_or_default();
     let long = timeout.max((LONG_TIMEOUT_SECONDS * 1000.0) as u64);
-    let sums_reply = get_from_site(&format!("{site}/cli/SHA256SUMS"), timeout)?;
+    let sums_reply = get_from_site(&release_file_url(&site, "SHA256SUMS", &newest), timeout)?;
     let sums = if sums_reply.ok() {
         sums_reply.text()
     } else {
         String::new()
     };
-    let bytes = match download_gzip(&site, &name, &sums, long)? {
+    let bytes = match download_gzip(&site, &name, &newest, &sums, long)? {
         Some(bytes) => bytes,
-        None => download_raw(&site, &name, &sums, long)?,
+        None => download_raw(&site, &name, &newest, &sums, long)?,
     };
 
     let check = |file: &str| -> Result<()> {
@@ -206,12 +206,18 @@ pub fn run_update(ctx: &Ctx, host: &Host) -> Result<()> {
 /// None when the release has no `.gz` (a release before 0.2.3), the site
 /// does not serve it, or it does not unpack to a program: then the caller
 /// gets the raw build.
-fn download_gzip(site: &str, name: &str, sums: &str, long: u64) -> Result<Option<Vec<u8>>> {
+fn download_gzip(
+    site: &str,
+    name: &str,
+    version: &str,
+    sums: &str,
+    long: u64,
+) -> Result<Option<Vec<u8>>> {
     let gz_name = format!("{name}.gz");
     let Some(want) = sum_for(sums, &gz_name) else {
         return Ok(None);
     };
-    let reply = get_from_site(&format!("{site}/cli/{gz_name}"), long)?;
+    let reply = get_from_site(&release_file_url(site, &gz_name, version), long)?;
     if reply.status == 404 {
         return Ok(None);
     }
@@ -232,8 +238,8 @@ fn download_gzip(site: &str, name: &str, sums: &str, long: u64) -> Result<Option
 }
 
 /// The raw (not compressed) build, checked against SHA256SUMS.
-fn download_raw(site: &str, name: &str, sums: &str, long: u64) -> Result<Vec<u8>> {
-    let reply = get_from_site(&format!("{site}/cli/{name}"), long)?;
+fn download_raw(site: &str, name: &str, version: &str, sums: &str, long: u64) -> Result<Vec<u8>> {
+    let reply = get_from_site(&release_file_url(site, name, version), long)?;
     if reply.status == 404 {
         return Err(update_failed(format!(
             "{site} has no nocal build for this computer ({name})."
