@@ -97,8 +97,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
 /** "2026-10-09 14:00" in local time, or "2026-10-09 (all day)". */
 function localStart(event: EventSummary): string {
   const start = new Date(event.start_time);
-  if (Number.isNaN(start.getTime())) return event.start_time;
-  if (event.is_all_day) return `${event.start_time.slice(0, 10)} (all day)`;
+  if (Number.isNaN(start.getTime())) return stripControl(`${event.start_time}`);
+  if (event.is_all_day) return `${stripControl(event.start_time.slice(0, 10))} (all day)`;
   return `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())} ${pad(start.getHours())}:${pad(start.getMinutes())}`;
 }
 
@@ -252,16 +252,16 @@ function viewSuffix(e: EventListItem): string {
 function eventText(e: EventOutput): string {
   const lines = [
     stripControl(e.title ?? "(no title)"),
-    `When: ${e.is_all_day ? `${e.start_time.slice(0, 10)} (all day)` : `${e.start_time} to ${e.end_time}`}`,
+    `When: ${e.is_all_day ? `${stripControl(e.start_time.slice(0, 10))} (all day)` : `${stripControl(`${e.start_time}`)} to ${stripControl(`${e.end_time}`)}`}`,
   ];
   if (e.location) lines.push(`Where: ${stripControl(e.location)}`);
   if (e.join_url) lines.push(`Join: ${stripControl(e.join_url)}`);
   if (e.organizer) lines.push(`Organizer: ${stripControl(e.organizer)}`);
   if (e.attendees.length) {
     lines.push("Attendees:");
-    for (const a of e.attendees) lines.push(`  ${stripControl(a.name ?? a.email)} <${stripControl(a.email)}> ${a.rsvp_status}`);
+    for (const a of e.attendees) lines.push(`  ${stripControl(a.name ?? a.email)} <${stripControl(a.email)}> ${stripControl(`${a.rsvp_status}`)}`);
   }
-  lines.push(`Id: ${e.id}`);
+  lines.push(`Id: ${stripControl(`${e.id}`)}`);
   // Keep the description's line breaks; clean each line.
   if (e.description) lines.push("", ...e.description.split(/\r\n|\r|\n/).map((line) => stripControl(line)));
   return lines.join("\n");
@@ -361,7 +361,7 @@ Examples:
       const result: EventsListOutput = toListOutput(body, (e) => e, page);
       const which = options.calendar === undefined ? "your primary calendar" : `calendar ${stripControl(calendar)}`;
       ctx.output().result(result, (r) =>
-        listText(r, `No events on ${which}.`, (e) => `${localStart(e)}  ${stripControl(e.title ?? "(no title)")}  ${e.id}${viewSuffix(e)}`),
+        listText(r, `No events on ${which}.`, (e) => `${localStart(e)}  ${stripControl(e.title ?? "(no title)")}  ${stripControl(`${e.id}`)}${viewSuffix(e)}`),
       );
     });
 
@@ -410,7 +410,7 @@ Examples:
       if (missing > 0) ctx.output().note(`${missing} of ${items.length} events were not found.`);
       ctx.output().result(result, (r) =>
         r.items
-          .map((i) => (i.event ? `${localStart(i.event)}  ${stripControl(i.event.title ?? "(no title)")}  ${i.id}` : `${i.id}  (not found)`))
+          .map((i) => (i.event ? `${localStart(i.event)}  ${stripControl(i.event.title ?? "(no title)")}  ${stripControl(`${i.id}`)}` : `${stripControl(`${i.id}`)}  (not found)`))
           .join("\n"),
       );
     });

@@ -7,7 +7,7 @@ use serde_json::{Number, Value};
 /// `Number(text)` for a string: whitespace trimmed, empty is 0, hex, octal
 /// and binary prefixes, decimal and exponent forms. `None` is NaN.
 pub fn number(text: &str) -> Option<f64> {
-    let t = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    let t = trim(text);
     if t.is_empty() {
         return Some(0.0);
     }
@@ -73,6 +73,24 @@ pub fn to_js_string(value: &Value) -> String {
         Value::Number(n) => number_string(n),
         other => serde_json::to_string(other).unwrap_or_default(),
     }
+}
+
+/// JavaScript's `\s` (and what `trim()` drops): Unicode white space and
+/// line breaks, plus U+FEFF, but not U+0085.
+pub fn is_space(c: char) -> bool {
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
+}
+
+/// `text.trim()`.
+pub fn trim(text: &str) -> &str {
+    text.trim_matches(is_space)
+}
+
+/// `${value}` in a template string: `undefined` for a missing value.
+pub fn template(value: Option<&Value>) -> String {
+    value
+        .map(to_js_string)
+        .unwrap_or_else(|| "undefined".into())
 }
 
 /// `String(n)` for a JSON number. JS holds every number as a double, so
@@ -356,6 +374,13 @@ pub fn base64url_decode(text: &str) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn number_trims_as_javascript_does() {
+        assert_eq!(super::number("\u{feff} 5\u{3000}"), Some(5.0));
+        assert_eq!(super::number("\u{85}5"), None);
+        assert_eq!(super::number("\u{85}"), None);
+    }
+
     #[test]
     fn base64url_round_trip() {
         for text in [

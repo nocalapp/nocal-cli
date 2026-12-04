@@ -134,6 +134,23 @@ describe("nocal notes list", () => {
     expect(b.stdout.text).toBe("No notes.\n");
   });
 
+  it("strips control characters from ids and dates in the terminal lines", async () => {
+    const bad = { ...ITEM, id: "a1\u001b]0;x\u0007b", last_modified_date: "2026\u001b[2J" };
+    const r = run(["notes", "list"], () => jsonResponse(200, page([bad])), { tty: true });
+    expect(await r.code).toBe(0);
+    expect(r.stdout.text).toBe("a1]0;xb  2026[2J  Plan\n");
+  });
+
+  it("strips control characters from the id in the create and edit lines", async () => {
+    const bad = { ...NOTE, id: "n\u001b[31m1" };
+    const a = run(["notes", "create", "--title", "Plan"], () => jsonResponse(201, bad), { tty: true });
+    expect(await a.code).toBe(0);
+    expect(a.stdout.text).toBe("Created note n[31m1: Plan\n");
+    const b = run(["notes", "edit", NOTE.id, "--title", "Plan"], () => jsonResponse(200, bad), { tty: true });
+    expect(await b.code).toBe(0);
+    expect(b.stdout.text).toMatch(/^Updated note n\[31m1 \(last modified /);
+  });
+
   it("prints one line per note and the next cursor on a terminal", async () => {
     const r = run(["notes", "list"], () => jsonResponse(200, page([ITEM], "https://api.nocal.app/notes/?page=2")), {
       tty: true,

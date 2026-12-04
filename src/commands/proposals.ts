@@ -234,7 +234,7 @@ function isExpired(p: ProposalOutput, now: number): boolean {
 function proposalLine(p: ProposalOutput, now: number): string {
   const count = p.items.length === 1 ? "1 change" : `${p.items.length} changes`;
   const status = isExpired(p, now) ? "expired" : stripControl(p.status);
-  return `${p.id}  ${status}  ${stripControl(p.title)} (${count})\n  ${reviewLine(p.review_url, "Review in nocal")}`;
+  return `${stripControl(`${p.id}`)}  ${status}  ${stripControl(p.title)} (${count})\n  ${reviewLine(p.review_url, "Review in nocal")}`;
 }
 
 function proposalText(p: ProposalOutput, now: number): string {
@@ -244,7 +244,7 @@ function proposalText(p: ProposalOutput, now: number): string {
   const expired = isExpired(p, now);
   lines.push(`Status: ${expired ? "expired" : stripControl(p.status)}`, `Expires: ${stripControl(p.expires_at)}`);
   if (p.source_client) lines.push(`From: ${stripControl(p.source_client)}`);
-  lines.push(`Id: ${p.id}`, "Changes:");
+  lines.push(`Id: ${stripControl(`${p.id}`)}`, "Changes:");
   for (const item of p.items) {
     const reason = item.reason ? `  (${stripControl(item.reason)})` : "";
     lines.push(`  [${stripControl(item.status)}] ${itemSummary(item)}${reason}`);

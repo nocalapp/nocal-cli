@@ -153,8 +153,11 @@ cargo test
 the TypeScript CLI: the same commands, flags, help, `--json` output, error
 codes and exit codes. It ports the core so far: global flags, profiles and
 `config`, the token store and refresh, the HTTP client and its guards,
-`api`, `whoami` and the generated commands. Login, setup and the other
-curated commands are not ported yet. `src/args.rs` copies Commander's
+`api`, `whoami` and the generated commands. It also ports the curated
+commands `notes`, `folders tree`, `tasks`, `week start`, `events`,
+`calendars`, `working-on`, `team`, `needs-you`, `proposals`, `brief today`
+and `conversations`. `login`, `logout`, `setup`, `ask`, `agent`,
+`completion` and `update` are not ported yet. `src/args.rs` copies Commander's
 parsing, errors and help layout, so do not swap it for clap. The generated
 commands come from `spec/commands.json`, which `npm run generate` writes
 next to `src/generated/commands.ts`; the drift check covers both. A new
@@ -190,8 +193,9 @@ and the Rust CLI must pass them too. Run it with
 `NOCAL_BIN="node dist/index.js" cargo test -p nocal-contract` after
 `npm run build`. When you change what a command does on purpose, record
 again with `RECORD=1` and review the diff. The help walk
-(`tests/help.rs`) checks command and flag names only, not help text, so
-compare help text by hand when you port a command. See
+(`tests/help.rs`) checks command and flag names, and compares each
+command's help text byte for byte with `help-text.json`. After a change
+to help text, record both files again with `RECORD=1`. See
 `crates/nocal-contract/README.md`.
 
 ## Layout

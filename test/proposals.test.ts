@@ -277,6 +277,16 @@ describe("nocal proposals get", () => {
     expect(r.stdout.text).toContain(`Approve or reject it in nocal: ${REVIEW}]8;;x`);
   });
 
+  it("cleans control characters in the id on a terminal", async () => {
+    const body = { ...PROPOSAL, id: "p\u001b]0;x\u0007" };
+    const g = run(["proposals", "get", P], () => jsonResponse(200, body), true);
+    expect(await g.code).toBe(0);
+    expect(g.stdout.text).toContain("\nId: p]0;x\n");
+    const l = run(["proposals", "list"], () => jsonResponse(200, { proposals: [body] }), true);
+    expect(await l.code).toBe(0);
+    expect(l.stdout.text.startsWith("p]0;x  pending  ")).toBe(true);
+  });
+
   it.each([["nope"], [P.toUpperCase()], [`${P}/approve-all`]])("refuses id %j (exit 2, no request)", async (id) => {
     const r = run(["proposals", "get", id], () => jsonResponse(200, PROPOSAL));
     expect(await r.code).toBe(2);
