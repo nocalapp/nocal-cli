@@ -143,6 +143,8 @@ echo 'not json'
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Second."}]}}'
 echo '{"type":"result","subtype":"success","is_error":false,"result":"Second.","usage":{"input_tokens":10,"output_tokens":5}}'"#;
 
+// Only the Unix-only tests below use it: the fake claude is a sh script.
+#[cfg(unix)]
 const HANG_SCRIPT: &str = r#"cat >/dev/null
 echo '{"type":"system","subtype":"init","model":"claude-test"}'
 sleep 30"#;

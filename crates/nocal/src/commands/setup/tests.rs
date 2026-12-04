@@ -60,6 +60,10 @@ fn completion_plans() {
     );
     let rc = bash.rc.unwrap();
     assert_eq!(rc.file, PathBuf::from("/h/.bash_profile"));
+    // The rc line spells the path with the host's separator, and a real
+    // run only makes a bash plan on a Unix host (win32 gets none), so the
+    // line is checked there only.
+    #[cfg(unix)]
     assert_eq!(
         rc.line,
         "source \"$HOME/.local/share/bash-completion/completions/nocal\""
@@ -72,6 +76,7 @@ fn completion_plans() {
     .unwrap();
     let rc = linux.rc.unwrap();
     assert_eq!(rc.file, PathBuf::from("/h/.bashrc"));
+    #[cfg(unix)]
     assert_eq!(
         rc.line,
         "source \"/data/bash-completion/completions/nocal\""
@@ -202,6 +207,8 @@ fn skill_files_are_the_repo_skill() {
     let names: Vec<&str> = SKILL_FILES.iter().map(|(n, _)| *n).collect();
     assert_eq!(names, ["SKILL.md", "reference.md", "generated.md"]);
     assert!(SKILL_FILES[0].1.starts_with("---\n"));
+    // Every build, the Windows one too, embeds the files with LF endings.
+    assert!(SKILL_FILES.iter().all(|(_, text)| !text.contains('\r')));
 }
 
 #[test]
