@@ -469,9 +469,11 @@ mod tests {
     /// error before any request.
     #[test]
     fn plain_http_auth_url_is_refused_before_refresh() {
-        // 0.0.0.0 is not a loopback name, but a connection to it reaches
-        // this computer, so the listener would see a request that leaked.
-        let listener = TcpListener::bind("0.0.0.0:0").unwrap();
+        // 0.0.0.0 is not a loopback name, but on macOS and Linux a
+        // connection to it reaches this listener on 127.0.0.1, so it would
+        // see a request that leaked. Binding 127.0.0.1 opens no port to the
+        // network.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let api = format!("http://127.0.0.1:{port}");
         // The local one first: a broken check then fails on it, before
