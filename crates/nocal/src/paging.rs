@@ -207,6 +207,51 @@ pub fn to_before_list_output(
     Ok(json!({"items": items, "next": next}))
 }
 
+/// Add `--limit` and `--cursor` to a list command. `noun` is plural, such
+/// as "Notes". `max` is the API's page size cap when it is below `MAX_LIMIT`.
+pub fn add_page_options(cmd: crate::args::Cmd, noun: &str, max: u64) -> crate::args::Cmd {
+    use crate::args::Opt;
+    let fallback = if max == MAX_LIMIT {
+        format!("the API's page size, {MAX_LIMIT}")
+    } else {
+        "the API's page size".to_string()
+    };
+    cmd.option(Opt::new(
+        "--limit <n>",
+        &format!("{noun} per page, 1 to {max} (default: {fallback})"),
+    ))
+    .option(Opt::new(
+        "--cursor <cursor>",
+        "Get the page after this one: the `next` value from the last page",
+    ))
+}
+
+/// `{items, next}` from a DRF page, each item mapped.
+pub fn to_list_output(
+    body: &Value,
+    map: impl Fn(&Value) -> Value,
+    query: &PageQuery,
+) -> Result<Value> {
+    let items: Vec<Value> = body
+        .get("results")
+        .and_then(Value::as_array)
+        .map(|r| r.iter().map(map).collect())
+        .unwrap_or_default();
+    Ok(json!({"items": items, "next": next_cursor(body.get("next"), query)?}))
+}
+
+/// The query pairs for a `PageQuery`: `page` then `per_page`, as set.
+pub fn page_pairs(query: &PageQuery) -> Vec<(String, String)> {
+    let mut pairs = Vec::new();
+    if let Some(p) = query.page {
+        pairs.push(("page".to_string(), p.to_string()));
+    }
+    if let Some(p) = query.per_page {
+        pairs.push(("per_page".to_string(), p.to_string()));
+    }
+    pairs
+}
+
 pub fn more_line(next: &str) -> String {
     format!("More: --cursor {next}")
 }
