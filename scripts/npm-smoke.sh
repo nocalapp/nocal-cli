@@ -17,7 +17,13 @@
 #   4. npx runs it, and nocal knows it runs from npx (setup --json lists the
 #      npm install command; update refuses),
 #   5. with optional dependencies turned off (in a project), the launcher
-#      says how to fix it.
+#      says how to fix it,
+#   6. dist/index.js, which agent companions from the TypeScript build run
+#      with node, starts the program and passes on its exit code,
+#   7. scripts/npm-publish.sh skips a package the registry has with the same
+#      bytes, and fails when the bytes differ,
+#   8. a program that can't run (no x bit) is a clear error (exit 1), not
+#      a Node.js crash (process.execve aborts with 134 when it fails).
 set -euo pipefail
 
 out=${1:?usage: scripts/npm-smoke.sh OUT VERSION}
@@ -96,6 +102,30 @@ set -e
 [ "$code" -eq 3 ] || fail "nocal whoami through the shim exited $code, not 3."
 echo "exit code through the shim: ok"
 
+# 6. The TypeScript build's companion ran `node .../@nocal/cli/dist/index.js`.
+forwarder="$tmp/prefix/lib/node_modules/@nocal/cli/dist/index.js"
+got=$(node "$forwarder" --version)
+[ "$got" = "$version" ] || fail "node dist/index.js --version printed '$got', not '$version'."
+set +e
+node "$forwarder" whoami >/dev/null 2>&1
+code=$?
+set -e
+[ "$code" -eq 3 ] || fail "node dist/index.js whoami exited $code, not 3."
+echo "dist/index.js for old companions: ok"
+
+# 8. A program that can't run.
+chmod a-x "$program"
+set +e
+got=$("$shim" --version 2>&1)
+code=$?
+set -e
+chmod 755 "$program"
+[ "$code" -eq 1 ] || fail "The launcher exited $code for a program that can't run, not 1: $got"
+case "$got" in
+  *"Could not start"*) echo "program that can't run: ok" ;;
+  *) fail "The launcher said, for a program that can't run: $got" ;;
+esac
+
 # 3. An npm install: update names npm.
 got=$("$shim" update --json)
 case "$got" in
@@ -139,4 +169,24 @@ set -e
 case "$got" in
   *"--omit=optional"*"install.sh"*) echo "launcher without its program: ok" ;;
   *) fail "The launcher without its program said: $got" ;;
+esac
+
+# 7. The publish script against this registry, which has every package.
+cd "$tmp"
+got=$("$here/npm-publish.sh" "$out" "$version")
+case "$got" in
+  *Publishing*) fail "npm-publish.sh published to the local registry: $got" ;;
+esac
+echo "npm-publish.sh skips the same bytes: ok"
+cp -R "$out" "$tmp/changed"
+cli_tgz=$(awk '$1 == "@nocal/cli" { print $2 }' "$out/packages.txt")
+printf 'x' >>"$tmp/changed/$cli_tgz"
+set +e
+got=$("$here/npm-publish.sh" "$tmp/changed" "$version" 2>&1)
+code=$?
+set -e
+[ "$code" -ne 0 ] || fail "npm-publish.sh did not fail on other bytes."
+case "$got" in
+  *"other bytes"*) echo "npm-publish.sh fails on other bytes: ok" ;;
+  *) fail "npm-publish.sh on other bytes said: $got" ;;
 esac

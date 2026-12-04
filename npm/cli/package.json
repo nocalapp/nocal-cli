@@ -16,7 +16,8 @@
     "nocal": "bin/nocal.cjs"
   },
   "files": [
-    "bin"
+    "bin",
+    "dist"
   ],
   "engines": {
     "node": ">=18"

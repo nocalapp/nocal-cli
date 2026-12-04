@@ -44,7 +44,9 @@ try {
     "The nocal program for this computer (" + name + ") is not installed. " +
       "npm skips it when optional dependencies are turned off (--no-optional, --omit=optional, " +
       "or omit=optional in .npmrc). Install nocal again without that: npm install -g @nocal/cli\n" +
-      "Or install it without npm: " + INSTALL_SCRIPT,
+      "In a project, a package-lock.json made on another kind of computer can also skip it: " +
+      "delete node_modules and package-lock.json, then install again.\n" +
+      "Or install nocal without npm: " + INSTALL_SCRIPT,
   );
 }
 
@@ -52,12 +54,20 @@ const args = process.argv.slice(2);
 
 // Where Node.js can (macOS and Linux, Node.js 22.15 or later), become the
 // program: no Node.js stays in memory, and signals and the exit code are
-// the program's own.
-if (!windows && typeof process.execve === "function") {
+// the program's own. A failed execve does not throw: Node.js aborts (exit
+// 134). So use it only when the file can run; otherwise start it as a
+// child below, which reports why it can't.
+if (!windows && typeof process.execve === "function" && canRun(file)) {
+  process.execve(file, [file].concat(args), process.env);
+}
+
+function canRun(path) {
+  const fs = require("fs");
   try {
-    process.execve(file, [file].concat(args), process.env);
+    fs.accessSync(path, fs.constants.X_OK);
+    return true;
   } catch (error) {
-    // Start it as a child below, which reports why it can't run.
+    return false;
   }
 }
 
@@ -80,8 +90,11 @@ process.on("SIGTERM", function () {
 child.on("exit", function (code, signal) {
   if (signal) {
     // End this process with the same signal, so the caller sees it.
-    process.removeAllListeners(signal);
-    process.kill(process.pid, signal);
+    // (Not SIGUSR1: it starts Node.js's debugger instead.)
+    if (signal !== "SIGUSR1") {
+      process.removeAllListeners(signal);
+      process.kill(process.pid, signal);
+    }
     const number = require("os").constants.signals[signal] || 0;
     process.exit(128 + number);
   }

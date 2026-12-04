@@ -433,6 +433,14 @@ fn binary_install() -> &'static str {
 /// Why `nocal agent install` refuses to run from npx's cache.
 pub const NPX_SERVICE: &str = "This nocal runs from the npx cache. Install it first (`npm install -g @nocal/cli`), then run `nocal agent install`.";
 
+/// Why `nocal agent install` refuses to run from a pnpm install.
+pub fn pnpm_service() -> String {
+    format!(
+        "This nocal comes from pnpm, which keeps it at a path that changes with each update, so the companion would stop starting. Install nocal with npm (`npm install -g @nocal/cli`) or without npm ({}), then run `nocal agent install`.",
+        binary_install()
+    )
+}
+
 fn install_failed(message: String) -> CliError {
     CliError::new(message, "install_failed", EXIT_ERROR)
 }
@@ -462,10 +470,12 @@ pub fn install_companion(
     // The service runs this file. From npm it is the program in the
     // per-platform package (`@nocal/cli-<os>-<cpu>/bin/nocal`), not the
     // Node.js launcher: that path stays the same when npm updates nocal, and
-    // the service does not need Node.js. npx's cache can be deleted, so no
-    // service runs from it.
-    if install_method(&exe) == InstallMethod::Npx {
-        return Err(install_failed(NPX_SERVICE.into()));
+    // the service does not need Node.js. npx's cache can be deleted, and
+    // pnpm's path changes with each version, so no service runs from either.
+    match install_method(&exe) {
+        InstallMethod::Npx => return Err(install_failed(NPX_SERVICE.into())),
+        InstallMethod::Pnpm => return Err(install_failed(pnpm_service())),
+        _ => {}
     }
     let mut args = vec![exe.clone()];
     let manager = node_version_manager(&exe);

@@ -12,10 +12,10 @@ use crate::http::VERSION;
 use crate::output::{Mode, Output, write_stdout};
 use crate::style::Pen;
 use crate::update::{
-    Check, Host, InstallMethod, NPM_UPDATE, NPX_LATEST, agent_not_allowed, build_name, check_path,
-    fetch_newest, get_from_site, gunzip_build, install_method, is_link, is_program, newer,
-    now_seconds, parse_version_output, ran_file, refusal, replace_file, run_program, save_check,
-    sha256_hex, sum_for, update_failed, update_site,
+    Check, Host, InstallMethod, NPM_UPDATE, NPX_LATEST, PNPM_UPDATE, agent_not_allowed, build_name,
+    check_path, fetch_newest, get_from_site, gunzip_build, install_method, is_link, is_program,
+    newer, now_seconds, npm_forwarders, parse_version_output, ran_file, refusal, replace_file,
+    run_program, save_check, sha256_hex, sum_for, update_failed, update_site,
 };
 use serde_json::json;
 use std::cell::{Cell, OnceCell};
@@ -37,7 +37,8 @@ A nocal from npm updates with npm:
 
   npm install -g @nocal/cli@latest
 
-At a terminal, nocal offers to run that for you.
+At a terminal, nocal offers to run that for you. On Windows it only
+prints the command: npm can't replace a nocal.exe that is running.
 
 An AI agent may not run this command (error code agent_not_allowed).";
 
@@ -118,6 +119,20 @@ pub fn run_update(ctx: &Ctx, host: &Host) -> Result<()> {
     if !newer(&newest, VERSION) {
         out.result(&output(&newest, false, method), |_| {
             pen.ok(&format!("nocal {VERSION} is the newest."))
+        });
+        return Ok(());
+    }
+
+    if method == InstallMethod::Pnpm {
+        // pnpm owns these files too, and nocal does not run pnpm.
+        out.result(&output(&newest, false, method), |_| {
+            format!(
+                "{}\n{}",
+                pen.caution(&format!(
+                    "nocal {newest} is out (you have {VERSION}). This nocal came from pnpm. Update it with:"
+                )),
+                pen.cmd(PNPM_UPDATE)
+            )
         });
         return Ok(());
     }
@@ -257,9 +272,13 @@ fn companion(ctx: &Ctx, file: &str) -> Option<Service> {
     own_companion(companion_service(ctx)?, Path::new(file))
 }
 
-/// `service` when it runs `file` and is registered.
+/// `service` when it runs `file` and is registered. For an npm install it
+/// also counts a service that runs the package's `dist/index.js` (one
+/// that the TypeScript build set up: `node .../dist/index.js agent serve`),
+/// which now starts this program.
 pub fn own_companion(service: Service, file: &Path) -> Option<Service> {
-    (service.runs(file) && service.registered()).then_some(service)
+    let runs = service.runs(file) || npm_forwarders(file).iter().any(|f| service.runs(f));
+    (runs && service.registered()).then_some(service)
 }
 
 /// Restarts the companion so it runs the new nocal. A failure is a note, not an error.
@@ -337,8 +356,21 @@ fn npm_update(ctx: &Ctx, host: &Host, out: &Output, newest: &str, pen: &Pen) -> 
             );
             let now = parse_version_output(crate::js::trim(&stdout));
             if code != 0 || now.as_deref().is_none_or(|v| newer(newest, v)) {
-                return Err(update_failed(npm_elsewhere(
+                // The GitHub release (and so nocal.app) comes out a few
+                // minutes before npm has the version: ask npm.
+                let (code, stdout) = run_program(
+                    "npm",
+                    &["view", "@nocal/cli", "version"],
+                    false,
+                    Some(Duration::from_secs(15)),
+                );
+                let on_npm = (code == 0)
+                    .then(|| parse_version_output(crate::js::trim(&stdout)))
+                    .flatten();
+                return Err(update_failed(npm_unchanged(
                     now.as_deref().unwrap_or(VERSION),
+                    newest,
+                    on_npm.as_deref(),
                     &host.exec_path,
                 )));
             }
@@ -366,11 +398,33 @@ fn npm_update(ctx: &Ctx, host: &Host, out: &Output, newest: &str, pen: &Pen) -> 
     Ok(false)
 }
 
-/// The error when npm finished but this nocal's file still has an old version.
-pub fn npm_elsewhere(now: &str, file: &str) -> String {
-    format!(
-        "npm finished, but this nocal ({file}) is still {now}, so npm updated another install. Check that `npm prefix -g` is the folder this nocal is in, or update the one you run with the npm that installed it: {NPM_UPDATE}"
-    )
+/// The error when npm finished but this nocal's file is still `now`.
+/// `on_npm` is npm's latest `@nocal/cli`, when npm said it: older than
+/// `newest` means npm does not have it yet (the GitHub release comes
+/// first); the same means npm updated another install.
+pub fn npm_unchanged(now: &str, newest: &str, on_npm: Option<&str>, file: &str) -> String {
+    let elsewhere = format!(
+        "npm updated another install. Check that `npm prefix -g` is the folder this nocal is in, or update the one you run with the npm that installed it: {NPM_UPDATE}"
+    );
+    match on_npm {
+        Some(latest) if newer(newest, latest) => format!(
+            "npm does not have nocal {newest} yet (it has {latest}), so this nocal is still {now}. Try again later, or install nocal without npm: {}",
+            install_script()
+        ),
+        Some(_) => format!("npm finished, but this nocal ({file}) is still {now}, so {elsewhere}"),
+        None => format!(
+            "npm finished, but this nocal ({file}) is still {now}. npm may not have nocal {newest} yet: try again later. Or {elsewhere}"
+        ),
+    }
+}
+
+/// The install script's command for this computer.
+fn install_script() -> &'static str {
+    if cfg!(windows) {
+        "irm https://nocal.app/install.ps1 | iex (in PowerShell)"
+    } else {
+        "curl -fsSL https://nocal.app/install.sh | sh"
+    }
 }
 
 /// The lines after the npm command on Windows, where npm can't replace a
@@ -393,10 +447,24 @@ mod tests {
 
     #[test]
     fn npm_messages() {
+        // npm's latest is the newest: npm updated another install.
         assert_eq!(
-            npm_elsewhere("0.3.0", "/p/nocal"),
+            npm_unchanged("0.3.0", "0.4.0", Some("0.4.0"), "/p/nocal"),
             "npm finished, but this nocal (/p/nocal) is still 0.3.0, so npm updated another install. Check that `npm prefix -g` is the folder this nocal is in, or update the one you run with the npm that installed it: npm install -g @nocal/cli@latest"
         );
+        // npm's latest is older: npm does not have it yet.
+        let not_yet = npm_unchanged("0.3.0", "0.4.0", Some("0.3.0"), "/p/nocal");
+        assert!(
+            not_yet.starts_with(
+                "npm does not have nocal 0.4.0 yet (it has 0.3.0), so this nocal is still 0.3.0. Try again later, or install nocal without npm: "
+            ),
+            "{not_yet}"
+        );
+        assert!(!not_yet.contains("another install"));
+        // npm did not answer: both reasons.
+        let unknown = npm_unchanged("0.3.0", "0.4.0", None, "/p/nocal");
+        assert!(unknown.contains("npm may not have nocal 0.4.0 yet"));
+        assert!(unknown.contains("npm updated another install"));
         let note = windows_npm_note(false);
         assert!(note.starts_with("\nRun it after this nocal ends"));
         assert!(!note.contains("companion"));

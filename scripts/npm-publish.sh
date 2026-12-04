@@ -4,21 +4,43 @@
 #   scripts/npm-publish.sh OUT VERSION
 #
 # Publishes in the order of OUT/packages.txt: the five platform packages,
-# then @nocal/cli, whose optionalDependencies name them. A package that npm
-# already has at VERSION is skipped, so a run that failed half way can run
-# again and finish. Only the release workflow runs this (npm trusted
-# publishing, with provenance). Never run it by hand.
+# then @nocal/cli, whose optionalDependencies name them. When npm already
+# has a package at VERSION, it compares npm's integrity (sha512) with the
+# local tarball's: the same bytes are skipped, so a run that failed half
+# way can run again and finish; other bytes (a tag made again on another
+# commit, say) fail the run, as npm can never replace a version.
+# The release workflow runs it (npm trusted publishing, with provenance);
+# scripts/npm-smoke.sh runs it against its local registry, where every
+# package is there already. Never run it by hand against npmjs.com.
 set -euo pipefail
 
 out=${1:?usage: scripts/npm-publish.sh OUT VERSION}
 version=${2:?usage: scripts/npm-publish.sh OUT VERSION}
+err=$(mktemp)
+trap 'rm -f "$err"' EXIT
 
-while read -r name tgz; do
+integrity() {
+  node -e 'const b = require("fs").readFileSync(process.argv[1]);
+    console.log("sha512-" + require("crypto").createHash("sha512").update(b).digest("base64"));' "$1"
+}
+
+while read -r name file; do
   [ -n "$name" ] || continue
-  have=$(npm view "$name@$version" version 2>/dev/null || true)
-  if [ "$have" = "$version" ]; then
-    echo "$name@$version is on npm already: skipped."
-    continue
+  tgz="$out/$file"
+  local_sum=$(integrity "$tgz")
+  if have=$(npm view "$name@$version" dist.integrity 2>"$err"); then
+    if [ -n "$have" ]; then
+      if [ "$have" = "$local_sum" ]; then
+        echo "$name@$version is on npm already, with the same bytes: skipped."
+        continue
+      fi
+      echo "::error::$name@$version is on npm already, with other bytes ($have, not $local_sum). npm can't replace a version: release a new one."
+      exit 1
+    fi
+  elif ! grep -q E404 "$err"; then
+    cat "$err" >&2
+    echo "::error::Could not ask npm about $name@$version."
+    exit 1
   fi
   echo "Publishing $name@$version"
   npm publish "$tgz" --provenance --access public

@@ -180,8 +180,12 @@ nocal update
   `npm install -g @nocal/cli@latest`, and at a terminal offers to run it.
   After npm, it runs its own file again: if that is not the new version,
   npm updated another install (another `npm prefix -g`), and it fails with
-  `update_failed`. On Windows it only prints the command: npm can't replace
-  a `nocal.exe` that is running.
+  `update_failed`. When npm does not have the new version yet (the GitHub
+  release comes out a few minutes before npm), it says so: try again
+  later. On Windows it only prints the command: npm can't replace a
+  `nocal.exe` that is running.
+- A nocal from pnpm prints `pnpm add -g @nocal/cli@latest` and does not
+  run it.
 - A nocal run by npx has nothing to update. It fails with `update_failed`
   and says to run `npx @nocal/cli@latest`, or to install with npm.
 - After an update, it restarts the agent companion when one is set up
@@ -205,6 +209,10 @@ one line to stderr after the command:
 ! nocal 0.3.0 is out (you have 0.2.0). Run: nocal update
 ```
 
+For an npm install it names `npm install -g @nocal/cli@latest`, for pnpm
+`pnpm add -g @nocal/cli@latest`, and for npx `npx @nocal/cli@latest`. On Windows an npm install gets
+`nocal update`, which prints the npm command and what to stop first.
+
 It sends only the nocal version (the `x-nocal-cli` header). It saves the
 answer in `update-check.json` in the config folder. It is off with
 `NOCAL_NO_UPDATE_CHECK=1`, in CI, with `--json` or JSON output, when stderr
@@ -215,18 +223,27 @@ An AI agent's run is one with `NOCAL_AGENT` (any value but `0`),
 
 ## Install from source
 
-You need Node.js 22 or later.
+You need Rust 1.88 or later (CI and releases use 1.96).
 
 ```sh
 git clone https://github.com/nocalapp/nocal-cli.git
 cd nocal-cli
-npm install
-npm run build
-npm link        # puts `nocal` on your PATH
+cargo build --release -p nocal
 ```
 
+Then copy the program to a folder on your PATH, for example:
+
+```sh
+cp target/release/nocal ~/.local/bin/nocal
+```
+
+On Windows the program is `target\release\nocal.exe`. A `nocal` that
+runs from `target/` counts as a source checkout: `nocal update` does not
+replace it (update with `git pull` and build again), and it shows no
+update notice. The copy in `~/.local/bin` is a normal install.
+
 To remove it, run `nocal agent uninstall` (if you set up the agent
-companion), then `npm unlink -g @nocal/cli`.
+companion), then delete the file you copied.
 
 ## Log in
 
@@ -1054,6 +1071,16 @@ Notes:
   PowerShell one on Windows): removing that Node version can stop the
   service from starting. Install the binary, or run `nocal agent install`
   again after you switch.
+- A companion that an earlier npm install of nocal set up (the TypeScript
+  build, 0.3.0 and before) runs `node .../@nocal/cli/dist/index.js`. That
+  file is still in the package and starts the new program, so the
+  companion keeps working after an npm update, and `nocal update` restarts
+  it. Run `nocal agent install` once to have it run the program directly.
+- A nocal from pnpm (`pnpm add -g @nocal/cli`) can't set up the
+  companion: pnpm keeps the program at a path with the version in it, so
+  the path changes with each update. `install` fails with
+  `install_failed` and says to install nocal with npm or the install
+  script.
 - On Windows, the companion never starts a CLI through a shell
   (`cmd.exe` or PowerShell), because a shell would read the prompts as
   commands. It prefers a real `.exe` on your Path (such as the one the
@@ -1303,7 +1330,7 @@ Scripts and agents can rely on this:
 | `nocal config get`, `set`, `unset` | `{"profile","key","value"}` (`value` is `null` when not set, and always after `unset`) |
 | `nocal completion` | A shell script, not JSON. |
 | `nocal setup` | `{"asked","run":[...],"signed_in","completions","skill","installed","agent_companion"}` (`completions` and `skill` are the paths this run wrote, or `null`; `installed` is true when this run installed nocal with npm, from npx; `agent_companion` is true when this run set up or checked the agent companion and it answered) |
-| `nocal update` | `{"version","was","updated","method"}` (`method` is `binary` or `npm`) |
+| `nocal update` | `{"version","was","updated","method"}` (`method` is `binary`, `npm` or `pnpm`) |
 | `nocal notes list` | `{"items":[note],"next"}` |
 | `nocal notes get` | `note` plus `"content_markdown"` |
 | `nocal notes create` | `note` |

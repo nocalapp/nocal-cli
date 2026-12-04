@@ -26,7 +26,8 @@ if (!out) {
 const packages = new Map();
 for (const line of readFileSync(join(out, "packages.txt"), "utf8").split("\n")) {
   if (!line.trim()) continue;
-  const [name, tgz] = line.split(" ");
+  const [name, file] = line.split(" ");
+  const tgz = join(out, file);
   const dir = name === "@nocal/cli" ? "cli" : name.slice("@nocal/".length);
   const manifest = JSON.parse(readFileSync(join(out, dir, "package.json"), "utf8"));
   packages.set(name, { manifest, tgz });

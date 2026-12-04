@@ -251,11 +251,11 @@ to help text, record both files again with `RECORD=1`. See
 | `src/style.ts` | `Pen`: the marks (`✓`, `!`, `✗`, `›`, `$`) and colours for setup, update and the notice. Colour only at a terminal, off with NO_COLOR or TERM=dumb. |
 | `src/agent-run.ts` | `agentRun()`: the variables that mark an AI agent's run (`NOCAL_AGENT`, `CLAUDECODE` and others). Agents get no notice and may not run `update` or `setup --yes`. |
 | `src/skill-files.ts` | The agent skill (`skills/nocal/*.md`), built into the bundle as text for `nocal setup`. |
-| `.github/workflows/release.yml` | On a `v*` tag only: the tag must match `crates/nocal/Cargo.toml`, `package.json` and `npm/cli/package.json`; the five Rust `nocal` binaries (Linux static musl), each smoke tested on its own OS; `SHA256SUMS`; the GitHub release; then, for a version without `-`, the npm packages: the same five programs (checked against the release's `SHA256SUMS`) in five platform packages, smoke tested through npm, published first, then `@nocal/cli`, through npm trusted publishing (no token). A package npm already has at that version is skipped, so a failed run can be run again. |
+| `.github/workflows/release.yml` | On a `v*` tag only: the tag must match `crates/nocal/Cargo.toml`, `package.json` and `npm/cli/package.json`; the five Rust `nocal` binaries (Linux static musl), each smoke tested on its own OS; `SHA256SUMS`; the GitHub release; then, for a version without `-`, the npm packages: the same five programs (checked against the release's `SHA256SUMS`) in five platform packages, smoke tested through npm in `npm-pack` (no OIDC token), then published by `npm-publish` (the only job with the token): the platform packages first, then `@nocal/cli`, through npm trusted publishing (no token). A package npm already has at that version with the same bytes is skipped, so a failed run can be run again; other bytes fail the run. See "Release: npm packages". |
 | `npm/cli/` | The `@nocal/cli` npm package: `bin/nocal.cjs`, a launcher with no dependencies that finds the platform package (`@nocal/cli-<os>-<cpu>`, an optional dependency at the same version) and runs its program, and `package.json`. Bump its version, and its five `optionalDependencies`, with `crates/nocal/Cargo.toml`: a unit test checks them. The root `package.json` is private: it is only the TypeScript build's. |
 | `scripts/npm-packages.mjs` | Makes the five platform packages from the release programs, copies `npm/cli` with the README and LICENSE, and runs `npm pack` on each. `--allow-missing` packs only the programs that are there. |
 | `scripts/npm-smoke.sh` | Installs the packed packages from a local registry (`scripts/npm-local-registry.mjs`, on 127.0.0.1) into a temp prefix, and runs `scripts/release-smoke.sh` through the npm bin shim, then checks the exit code, the install method npm and npx, and the launcher's error without its program. macOS and Linux. |
-| `scripts/npm-publish.sh` | The release workflow's npm publish, in order, skipping versions npm has. Never run it by hand. |
+| `scripts/npm-publish.sh` | The release workflow's npm publish, in order. Skips a version npm has with the same integrity, fails on other bytes. `npm-smoke.sh` runs it against its local registry. Never run it by hand against npmjs.com. |
 | `scripts/release-package.sh` | Fails on a missing binary or one over 8 MB, writes the `.gz` files and `SHA256SUMS` with the names the installers and `nocal update` use. Run it on local builds to check a release. |
 | `scripts/release-smoke.sh` | Runs a built binary's `--version` (must print the bare version), `--help`, and `completion bash` once that command exists. |
 | `.cargo/config.toml` | Links the C runtime into Windows builds (`crt-static`), so `nocal.exe` needs no Visual C++ Redistributable. |
@@ -275,6 +275,53 @@ to help text, record both files again with `RECORD=1`. See
 | `spec/commands.json` | The generated command specs as JSON, for the Rust CLI. Do not edit by hand; run `npm run generate`. |
 | `crates/nocal-harness/` | The Rust local agent harness. `fixtures/` holds the golden file, the stream fixtures and the Windows npm shims that the Rust and TS tests share. |
 | `crates/nocal-contract/` | The black-box contract tests (dev only): a fake API server, the case runner, the recorder, the help walk, the case files and `pending.json` (what the Rust CLI does not pass yet). |
+
+## Release: npm packages
+
+npm gets six packages per release: `@nocal/cli` (the launcher in
+`npm/cli/`) and the five platform packages `@nocal/cli-darwin-arm64`,
+`@nocal/cli-darwin-x64`, `@nocal/cli-linux-arm64`, `@nocal/cli-linux-x64`
+and `@nocal/cli-win32-x64`. Agents never publish, tag or release: the
+maintainer does.
+
+Each release bumps the same version in `crates/nocal/Cargo.toml`,
+`Cargo.lock`, `package.json`, `package-lock.json` and
+`npm/cli/package.json` (its `version` and its five `optionalDependencies`).
+The release workflow's `check-version` job fails when the tag does not
+match `Cargo.toml`, `package.json` or `npm/cli/package.json`, and a unit
+test checks `npm/cli/package.json`. The first release with the platform
+packages must be 0.3.1 or later: 0.3.0 is on npm already, as the
+TypeScript build.
+
+npm trusted publishing is set up per package, and only on a package that
+exists. So before the first tag that publishes the platform packages, the
+maintainer does this once on his own computer and on npmjs.com:
+
+1. For each of the five platform package names, publish a placeholder.
+   In an empty folder, write this `package.json` (with that package's
+   name), then run `npm publish --access public`:
+
+   ```json
+   {
+     "name": "@nocal/cli-darwin-arm64",
+     "version": "0.0.0",
+     "description": "Placeholder. Install @nocal/cli.",
+     "license": "MIT",
+     "repository": {
+       "type": "git",
+       "url": "git+https://github.com/nocalapp/nocal-cli.git"
+     }
+   }
+   ```
+
+   No `bin`, no `os` and no `cpu`.
+2. On npmjs.com, on each of the five packages: Settings, Trusted
+   Publisher, GitHub Actions: organization `nocalapp`, repository
+   `nocal-cli`, workflow `release.yml`, no environment.
+3. Push the release tag within 2 days.
+4. After that release published, on each of the five packages, set
+   Publishing access to "Require two-factor authentication and disallow
+   tokens". (`@nocal/cli` should have it already.)
 
 ## CI
 

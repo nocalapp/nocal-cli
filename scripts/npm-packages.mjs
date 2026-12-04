@@ -16,8 +16,9 @@
 //
 // The version is npm/cli/package.json's. The release needs all five
 // programs; --allow-missing packs only the ones in PROGRAMS (the CI smoke
-// test builds one). Prints one "<name> <tgz>" line per package, the
-// platform packages first: publish them in that order.
+// test builds one). Writes OUT/packages.txt and prints it: one
+// "<name> <tgz file in OUT>" line per package, the platform packages first:
+// publish them in that order.
 import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -61,7 +62,7 @@ function pack(dir) {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
   });
-  return join(resolve(out), JSON.parse(json)[0].filename);
+  return JSON.parse(json)[0].filename;
 }
 
 const lines = [];
