@@ -192,6 +192,42 @@ fn install_methods() {
     assert!(!npx_run("/tmp/_npx/xyz/node_modules/@nocal/cli/x"));
 }
 
+/// npm installs the program in a per-platform package
+/// (`@nocal/cli-<os>-<cpu>`), next to or inside `@nocal/cli`.
+#[test]
+fn install_methods_platform_packages() {
+    // npm install -g: the package's own dependencies are inside it.
+    for path in [
+        "/usr/local/lib/node_modules/@nocal/cli/node_modules/@nocal/cli-darwin-arm64/bin/nocal",
+        "/home/me/.nvm/versions/node/v22.1.0/lib/node_modules/@nocal/cli/node_modules/@nocal/cli-linux-x64/bin/nocal",
+        "C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\@nocal\\cli\\node_modules\\@nocal\\cli-win32-x64\\bin\\nocal.exe",
+        // npm install in a project: hoisted next to @nocal/cli.
+        "/work/app/node_modules/@nocal/cli-linux-arm64/bin/nocal",
+        // pnpm add -g: in pnpm's store.
+        "/home/me/.local/share/pnpm/global/5/node_modules/.pnpm/@nocal+cli-linux-x64@0.4.0/node_modules/@nocal/cli-linux-x64/bin/nocal",
+    ] {
+        assert_eq!(install_method(path), InstallMethod::Npm, "{path}");
+    }
+    for path in [
+        "/Users/me/.npm/_npx/0a1b2c/node_modules/@nocal/cli-darwin-arm64/bin/nocal",
+        "C:\\Users\\me\\AppData\\Local\\npm-cache\\_npx\\ab12\\node_modules\\@nocal\\cli-win32-x64\\bin\\nocal.exe",
+        "/cache/pnpm/dlx/abc/1234/node_modules/.pnpm/@nocal+cli-darwin-x64@0.4.0/node_modules/@nocal/cli-darwin-x64/bin/nocal",
+        "/tmp/xfs-1/dlx-4242/node_modules/@nocal/cli-linux-x64/bin/nocal",
+        "/tmp/bunx-501-@nocal/cli/node_modules/@nocal/cli-linux-x64/bin/nocal",
+    ] {
+        assert_eq!(install_method(path), InstallMethod::Npx, "{path}");
+    }
+    // Not a nocal package: a name that only starts like one.
+    assert_eq!(
+        install_method("/usr/lib/node_modules/@nocal/client/bin/nocal"),
+        InstallMethod::Binary
+    );
+    assert_eq!(
+        install_method("/usr/lib/node_modules/@nocal/cli-/x"),
+        InstallMethod::Source
+    );
+}
+
 #[test]
 fn path_entries() {
     assert!(dir_on_path(

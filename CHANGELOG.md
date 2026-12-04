@@ -6,6 +6,30 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The npm package `@nocal/cli` now installs the same one-file `nocal`
+  program as the install script. npm gets it from a package made for your
+  system, like `@nocal/cli-darwin-arm64` or `@nocal/cli-linux-x64`, and
+  `@nocal/cli` only starts it. So `npx @nocal/cli` and
+  `npm install -g @nocal/cli` no longer need Node.js 22: any Node.js that
+  npm runs on (18 or later) works.
+- An agent companion set up from an npm install runs that program
+  directly, not through Node.js.
+- If npm skipped the program (with `--omit=optional` or `--no-optional`),
+  `nocal` says so and how to fix it.
+- `nocal update` from an npm install checks, after npm, that this nocal is
+  now the new version. If npm updated another install, it fails with
+  `update_failed` and says to check `npm prefix -g`. On Windows it prints
+  the npm command and does not run it, because npm can't replace a
+  `nocal.exe` that is running.
+
+### Fixed
+
+- `nocal agent install` run by npx fails with `install_failed`, as the
+  TypeScript build did, instead of setting up a service that runs from
+  npx's cache, which npm can delete.
+
 ## [0.3.0] - 2026-12-04
 
 ### Changed

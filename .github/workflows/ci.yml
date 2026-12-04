@@ -122,3 +122,52 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
       - run: cargo build -p nocal --locked
       - run: cargo test -p nocal --lib --locked
+
+  # The npm packages (npm/cli and one platform package) from a debug build,
+  # installed from a local registry and run through the npm bin shim
+  # (scripts/npm-smoke.sh). Node.js 18 is the oldest in npm/cli's
+  # "engines": its launcher starts the program as a child. Node.js 24 runs
+  # the program in its own place (process.execve).
+  npm-package:
+    # Actions minutes are limited: skip draft PRs.
+    if: github.event.pull_request.draft == false
+    name: npm-package (${{ matrix.os }}, Node.js ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: 18
+            program: nocal-linux-x64
+          - os: macos-15
+            node: 24
+            program: nocal-macos-arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.96 --profile minimal
+          rustup default 1.96
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: cargo build -p nocal --locked
+      - name: Make the npm packages for this computer
+        run: |
+          mkdir -p programs
+          cp target/debug/nocal "programs/${{ matrix.program }}"
+          node scripts/npm-packages.mjs programs npm-out --allow-missing
+      - name: Smoke test them through npm
+        run: |
+          version=$(node -p 'require("./npm/cli/package.json").version')
+          scripts/npm-smoke.sh npm-out "$version"

@@ -279,7 +279,13 @@ fn parts(path: &str) -> Vec<&str> {
     path.split(['/', '\\']).collect()
 }
 
-/// The index of `node_modules/@nocal/cli/` (with something after it) in the parts.
+/// The indexes of the `node_modules` folders that hold a nocal npm package
+/// (with something after it): `@nocal/cli`, or one of the per-platform
+/// packages with the program in it, like `@nocal/cli-darwin-arm64`.
+///
+/// pnpm keeps each package in its store, under
+/// `node_modules/.pnpm/<name>@<version>/node_modules/`, so for such a path
+/// the index is that of the outer `node_modules`, where the package is linked.
 fn cli_package_at(p: &[&str], any_case: bool) -> Vec<usize> {
     let eq = |a: &str, b: &str| {
         if any_case {
@@ -288,8 +294,18 @@ fn cli_package_at(p: &[&str], any_case: bool) -> Vec<usize> {
             a == b
         }
     };
+    let cli = |name: &str| {
+        eq(name, "cli") || (name.len() > 4 && name.get(..4).is_some_and(|h| eq(h, "cli-")))
+    };
     (0..p.len().saturating_sub(3))
-        .filter(|&i| eq(p[i], "node_modules") && eq(p[i + 1], "@nocal") && eq(p[i + 2], "cli"))
+        .filter(|&i| eq(p[i], "node_modules") && eq(p[i + 1], "@nocal") && cli(p[i + 2]))
+        .map(|i| {
+            if i >= 3 && p[i - 2] == ".pnpm" && eq(p[i - 3], "node_modules") {
+                i - 3
+            } else {
+                i
+            }
+        })
         .collect()
 }
 
@@ -301,6 +317,9 @@ fn cli_package_at(p: &[&str], any_case: bool) -> Vec<usize> {
 /// - yarn dlx: `<temp>/xfs-<id>/dlx-<pid>/node_modules/`.
 /// - bunx: `<temp>/bunx-<uid>-<package>/node_modules/` (a scoped package
 ///   name adds one folder).
+///
+/// The program itself is in the per-platform package, which npx puts next
+/// to `@nocal/cli`: `node_modules/@nocal/cli-<os>-<cpu>/bin/nocal`.
 pub fn npx_run(path: &str) -> bool {
     let p = parts(path);
     let hex = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit());
@@ -332,7 +351,9 @@ fn cargo_build(path: &str) -> bool {
 
 /// How this nocal was installed: from npm, run by npx, as one binary, or
 /// from a source checkout. The Rust nocal is always one file, so the path
-/// of that file decides.
+/// of that file decides. From npm, the file is in a per-platform package,
+/// like `<prefix>/lib/node_modules/@nocal/cli/node_modules/@nocal/cli-linux-x64/bin/nocal`
+/// for `npm install -g`.
 pub fn install_method(exec_path: &str) -> InstallMethod {
     if npx_run(exec_path) {
         return InstallMethod::Npx;

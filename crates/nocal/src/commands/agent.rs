@@ -27,6 +27,7 @@ use crate::errors::{
 };
 use crate::http::send_raw;
 use crate::output::Mode;
+use crate::update::{InstallMethod, install_method};
 use serde_json::{Value, json};
 use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
@@ -429,6 +430,9 @@ fn binary_install() -> &'static str {
     }
 }
 
+/// Why `nocal agent install` refuses to run from npx's cache.
+pub const NPX_SERVICE: &str = "This nocal runs from the npx cache. Install it first (`npm install -g @nocal/cli`), then run `nocal agent install`.";
+
 fn install_failed(message: String) -> CliError {
     CliError::new(message, "install_failed", EXIT_ERROR)
 }
@@ -455,6 +459,14 @@ pub fn install_companion(
     let exe = std::env::current_exe()
         .map_err(|e| install_failed(format!("Could not find the nocal program: {e}")))?;
     let exe = exe.display().to_string();
+    // The service runs this file. From npm it is the program in the
+    // per-platform package (`@nocal/cli-<os>-<cpu>/bin/nocal`), not the
+    // Node.js launcher: that path stays the same when npm updates nocal, and
+    // the service does not need Node.js. npx's cache can be deleted, so no
+    // service runs from it.
+    if install_method(&exe) == InstallMethod::Npx {
+        return Err(install_failed(NPX_SERVICE.into()));
+    }
     let mut args = vec![exe.clone()];
     let manager = node_version_manager(&exe);
 
@@ -554,7 +566,7 @@ pub fn install_companion(
     });
     let warning = manager.map(|m| {
         format!(
-            "nocal runs here from a Node.js that {m} manages ({exe}). The background service keeps that path, so switching or removing that Node version can stop it from starting. The nocal binary avoids this. {}",
+            "nocal is installed here in the folder of a Node.js that {m} manages ({exe}). The background service keeps that path, so removing that Node version, or installing nocal again under another one, can stop it from starting. The nocal binary avoids this. {}",
             binary_install()
         )
     });

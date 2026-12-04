@@ -1,6 +1,7 @@
 {
   "name": "@nocal/cli",
   "version": "0.3.0",
+  "private": true,
   "description": "Command-line client for the nocal REST API, for scripts and coding agents.",
   "license": "MIT",
   "homepage": "https://nocal.app",
@@ -12,15 +13,6 @@
     "url": "https://github.com/nocalapp/nocal-cli/issues"
   },
   "type": "module",
-  "bin": {
-    "nocal": "dist/index.js"
-  },
-  "files": [
-    "dist"
-  ],
-  "publishConfig": {
-    "access": "public"
-  },
   "engines": {
     "node": ">=22"
   },
@@ -33,8 +25,7 @@
     "generate": "npm run generate:api && npm run generate:commands",
     "generate:api": "node scripts/generate-api.mjs",
     "generate:commands": "node scripts/generate-commands.mjs",
-    "sync:schema": "node scripts/sync-schema.mjs",
-    "prepack": "npm run build"
+    "sync:schema": "node scripts/sync-schema.mjs"
   },
   "dependencies": {
     "commander": "^14.0.3"

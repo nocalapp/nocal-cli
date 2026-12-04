@@ -251,7 +251,11 @@ to help text, record both files again with `RECORD=1`. See
 | `src/style.ts` | `Pen`: the marks (`✓`, `!`, `✗`, `›`, `$`) and colours for setup, update and the notice. Colour only at a terminal, off with NO_COLOR or TERM=dumb. |
 | `src/agent-run.ts` | `agentRun()`: the variables that mark an AI agent's run (`NOCAL_AGENT`, `CLAUDECODE` and others). Agents get no notice and may not run `update` or `setup --yes`. |
 | `src/skill-files.ts` | The agent skill (`skills/nocal/*.md`), built into the bundle as text for `nocal setup`. |
-| `.github/workflows/release.yml` | On a `v*` tag only: the tag must match `crates/nocal/Cargo.toml` and `package.json`; the five Rust `nocal` binaries (Linux static musl), each smoke tested on its own OS; `SHA256SUMS`; the GitHub release; and the npm publish of the TypeScript package through npm trusted publishing (no token). |
+| `.github/workflows/release.yml` | On a `v*` tag only: the tag must match `crates/nocal/Cargo.toml`, `package.json` and `npm/cli/package.json`; the five Rust `nocal` binaries (Linux static musl), each smoke tested on its own OS; `SHA256SUMS`; the GitHub release; then, for a version without `-`, the npm packages: the same five programs (checked against the release's `SHA256SUMS`) in five platform packages, smoke tested through npm, published first, then `@nocal/cli`, through npm trusted publishing (no token). A package npm already has at that version is skipped, so a failed run can be run again. |
+| `npm/cli/` | The `@nocal/cli` npm package: `bin/nocal.cjs`, a launcher with no dependencies that finds the platform package (`@nocal/cli-<os>-<cpu>`, an optional dependency at the same version) and runs its program, and `package.json`. Bump its version, and its five `optionalDependencies`, with `crates/nocal/Cargo.toml`: a unit test checks them. The root `package.json` is private: it is only the TypeScript build's. |
+| `scripts/npm-packages.mjs` | Makes the five platform packages from the release programs, copies `npm/cli` with the README and LICENSE, and runs `npm pack` on each. `--allow-missing` packs only the programs that are there. |
+| `scripts/npm-smoke.sh` | Installs the packed packages from a local registry (`scripts/npm-local-registry.mjs`, on 127.0.0.1) into a temp prefix, and runs `scripts/release-smoke.sh` through the npm bin shim, then checks the exit code, the install method npm and npx, and the launcher's error without its program. macOS and Linux. |
+| `scripts/npm-publish.sh` | The release workflow's npm publish, in order, skipping versions npm has. Never run it by hand. |
 | `scripts/release-package.sh` | Fails on a missing binary or one over 8 MB, writes the `.gz` files and `SHA256SUMS` with the names the installers and `nocal update` use. Run it on local builds to check a release. |
 | `scripts/release-smoke.sh` | Runs a built binary's `--version` (must print the bare version), `--help`, and `completion bash` once that command exists. |
 | `.cargo/config.toml` | Links the C runtime into Windows builds (`crt-static`), so `nocal.exe` needs no Visual C++ Redistributable. |
@@ -280,5 +284,7 @@ tests `dist/index.js`. A second job runs `cargo fmt --check`, `cargo clippy`
 and `cargo test`, with the contract tests on the TypeScript build, then
 runs the contract tests again on the Rust build, and checks that the
 musl Linux build links. A Windows job builds `nocal` and runs its unit
-tests, so Windows-only code compiles. Keep PRs as drafts while you work, test locally,
+tests, so Windows-only code compiles. An npm job packs the npm packages
+from a debug build and runs `scripts/npm-smoke.sh` on Linux (Node.js 18)
+and macOS (Node.js 24). Keep PRs as drafts while you work, test locally,
 and mark them ready once.

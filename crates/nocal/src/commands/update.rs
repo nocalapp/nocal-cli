@@ -123,7 +123,7 @@ pub fn run_update(ctx: &Ctx, host: &Host) -> Result<()> {
     }
 
     if method == InstallMethod::Npm {
-        if npm_update(ctx, &out, &newest, &pen)? {
+        if npm_update(ctx, host, &out, &newest, &pen)? {
             restart_companion(ctx, companion(ctx, &host.exec_path).as_ref());
         }
         return Ok(());
@@ -285,8 +285,19 @@ pub fn read_line() -> String {
 
 /// An npm install: never replace files npm owns. Run npm after a yes at a
 /// terminal, else print the command. True when npm updated it.
-fn npm_update(ctx: &Ctx, out: &Output, newest: &str, pen: &Pen) -> Result<bool> {
-    let can_ask = out.mode != Mode::Json
+///
+/// The program npm installed is in a per-platform package
+/// (`@nocal/cli-<os>-<cpu>/bin/nocal`), and npm puts the new one at the
+/// same path. So after npm, that file must say the new version: if not,
+/// npm updated another install (another prefix, or a project's
+/// node_modules).
+///
+/// Windows can't replace a program while it runs, and this nocal is that
+/// program, so there nocal only prints the command.
+fn npm_update(ctx: &Ctx, host: &Host, out: &Output, newest: &str, pen: &Pen) -> Result<bool> {
+    let windows = host.platform == "win32";
+    let can_ask = !windows
+        && out.mode != Mode::Json
         && env_value(&ctx.env, "CI").is_none()
         && std::io::stdin().is_terminal()
         && std::io::stdout().is_terminal();
@@ -318,20 +329,77 @@ fn npm_update(ctx: &Ctx, out: &Output, newest: &str, pen: &Pen) -> Result<bool> 
                     "npm did not finish (exit {code}). Run it yourself: {NPM_UPDATE}"
                 )));
             }
+            let (code, stdout) = run_program(
+                &host.exec_path,
+                &["--version"],
+                false,
+                Some(Duration::from_secs(30)),
+            );
+            let now = parse_version_output(crate::js::trim(&stdout));
+            if code != 0 || now.as_deref().is_none_or(|v| newer(newest, v)) {
+                return Err(update_failed(npm_elsewhere(
+                    now.as_deref().unwrap_or(VERSION),
+                    &host.exec_path,
+                )));
+            }
             out.result(&output(newest, true, method), |_| {
                 pen.ok(&format!("Updated nocal from {VERSION} to {newest}."))
             });
             return Ok(true);
         }
     }
+    let windows_note = if windows {
+        windows_npm_note(companion(ctx, &host.exec_path).is_some())
+    } else {
+        String::new()
+    };
     out.result(&output(newest, false, method), |_| {
         format!(
-            "{}\n{}",
+            "{}\n{}{}",
             pen.caution(&format!(
                 "nocal {newest} is out (you have {VERSION}). This nocal came from npm. Update it with:"
             )),
-            pen.cmd(NPM_UPDATE)
+            pen.cmd(NPM_UPDATE),
+            windows_note
         )
     });
     Ok(false)
+}
+
+/// The error when npm finished but this nocal's file still has an old version.
+pub fn npm_elsewhere(now: &str, file: &str) -> String {
+    format!(
+        "npm finished, but this nocal ({file}) is still {now}, so npm updated another install. Check that `npm prefix -g` is the folder this nocal is in, or update the one you run with the npm that installed it: {NPM_UPDATE}"
+    )
+}
+
+/// The lines after the npm command on Windows, where npm can't replace a
+/// nocal.exe that runs (this one, or the agent companion).
+pub fn windows_npm_note(companion: bool) -> String {
+    let mut note = String::from(
+        "\nRun it after this nocal ends: Windows can't replace a nocal.exe that is running.",
+    );
+    if companion {
+        note.push_str(
+            "\nThe agent companion runs this nocal too. Stop it first with `nocal agent uninstall --keep-pairing`, and start it again after npm with `nocal agent install`.",
+        );
+    }
+    note
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn npm_messages() {
+        assert_eq!(
+            npm_elsewhere("0.3.0", "/p/nocal"),
+            "npm finished, but this nocal (/p/nocal) is still 0.3.0, so npm updated another install. Check that `npm prefix -g` is the folder this nocal is in, or update the one you run with the npm that installed it: npm install -g @nocal/cli@latest"
+        );
+        let note = windows_npm_note(false);
+        assert!(note.starts_with("\nRun it after this nocal ends"));
+        assert!(!note.contains("companion"));
+        assert!(windows_npm_note(true).contains("nocal agent uninstall --keep-pairing"));
+    }
 }

@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+// Starts the nocal program for this computer.
+//
+// nocal is one native program (written in Rust). npm installs it from one
+// of the per-platform packages in optionalDependencies: npm installs only
+// the one whose "os" and "cpu" match this computer. This file finds that
+// package and runs its program with the same arguments, input and output,
+// and exits as the program does. It has no dependencies, and it must run
+// on every Node.js version in package.json "engines".
+"use strict";
+
+const PACKAGES = {
+  "darwin arm64": "@nocal/cli-darwin-arm64",
+  "darwin x64": "@nocal/cli-darwin-x64",
+  "linux arm64": "@nocal/cli-linux-arm64",
+  "linux x64": "@nocal/cli-linux-x64",
+  "win32 x64": "@nocal/cli-win32-x64",
+};
+
+const platform = process.platform;
+const windows = platform === "win32";
+const INSTALL_SCRIPT = windows
+  ? "In PowerShell: irm https://nocal.app/install.ps1 | iex"
+  : "curl -fsSL https://nocal.app/install.sh | sh";
+
+function fail(message) {
+  process.stderr.write("nocal: " + message + "\n");
+  process.exit(1);
+}
+
+const name = PACKAGES[platform + " " + process.arch];
+if (!name) {
+  fail(
+    "npm has no nocal program for this computer (" + platform + " " + process.arch + "). " +
+      "Install nocal another way: " + INSTALL_SCRIPT,
+  );
+}
+
+let file;
+try {
+  file = require.resolve(name + "/bin/" + (windows ? "nocal.exe" : "nocal"));
+} catch (error) {
+  fail(
+    "The nocal program for this computer (" + name + ") is not installed. " +
+      "npm skips it when optional dependencies are turned off (--no-optional, --omit=optional, " +
+      "or omit=optional in .npmrc). Install nocal again without that: npm install -g @nocal/cli\n" +
+      "Or install it without npm: " + INSTALL_SCRIPT,
+  );
+}
+
+const args = process.argv.slice(2);
+
+// Where Node.js can (macOS and Linux, Node.js 22.15 or later), become the
+// program: no Node.js stays in memory, and signals and the exit code are
+// the program's own.
+if (!windows && typeof process.execve === "function") {
+  try {
+    process.execve(file, [file].concat(args), process.env);
+  } catch (error) {
+    // Start it as a child below, which reports why it can't run.
+  }
+}
+
+const child = require("child_process").spawn(file, args, { stdio: "inherit" });
+child.on("error", function (error) {
+  fail("Could not start " + file + ": " + error.message);
+});
+
+// A terminal sends Ctrl-C (and a hangup) to the program too, so this
+// process only stays alive for them. A signal sent to this process alone
+// (like `kill`) is passed on.
+const ignore = windows ? ["SIGINT"] : ["SIGINT", "SIGQUIT", "SIGHUP"];
+ignore.forEach(function (signal) {
+  process.on(signal, function () {});
+});
+process.on("SIGTERM", function () {
+  child.kill("SIGTERM");
+});
+
+child.on("exit", function (code, signal) {
+  if (signal) {
+    // End this process with the same signal, so the caller sees it.
+    process.removeAllListeners(signal);
+    process.kill(process.pid, signal);
+    const number = require("os").constants.signals[signal] || 0;
+    process.exit(128 + number);
+  }
+  process.exit(code === null ? 1 : code);
+});
