@@ -1,0 +1,685 @@
+{
+  "cases": [
+    {
+      "name": "list text strips control in id and date",
+      "argv": [
+        "notes",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/",
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "a1\u001b]0;x\u0007",
+                "user": 42,
+                "type": "DAILY",
+                "title": "Plan",
+                "content_length": 4,
+                "content_raw_length": 4,
+                "creation_date": "2025-03-01T09:00:00Z",
+                "last_modified_date": "2025\u001b[2J",
+                "associated_event": null,
+                "associated_date": "2025-03-12",
+                "associated_week": null,
+                "is_pinned": false,
+                "ordinal": null,
+                "folder_id": null,
+                "sort_key": "a",
+                "source": "web",
+                "source_client": null,
+                "pin_sort_key": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "a1]0;x  2025[2J  Plan\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "create text strips control in id",
+      "argv": [
+        "notes",
+        "create",
+        "--title",
+        "Plan"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/notes/",
+          "json": {
+            "id": "n\u001b[31m1",
+            "user": 42,
+            "type": "DAILY",
+            "title": "Plan",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": "2025-03-12",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "pin_sort_key": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Created note n[31m1: Plan\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/notes/",
+            "body": {
+              "title": "Plan"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit text strips control in id",
+      "argv": [
+        "notes",
+        "edit",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "--title",
+        "X"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+          "json": {
+            "id": "n1",
+            "user": 42,
+            "type": "DAILY",
+            "title": "Plan",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": "2025-03-12",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "pin_sort_key": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Updated note n1 (last modified 2025-03-10T14:03:27.123456Z)\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+            "body": {
+              "title": "X"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders tree text strips control in ids",
+      "argv": [
+        "folders",
+        "tree",
+        "--notes"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/folders/",
+          "json": {
+            "tree": [
+              {
+                "id": "f\u001b]0;x\u0007",
+                "name": "Work",
+                "parent_id": null,
+                "is_space": false,
+                "children": [],
+                "notes": [
+                  {
+                    "id": "n‮1",
+                    "user": 42,
+                    "type": "DAILY",
+                    "title": "Plan",
+                    "content_length": 4,
+                    "content_raw_length": 4,
+                    "creation_date": "2025-03-01T09:00:00Z",
+                    "last_modified_date": "2025-03-10T14:03:27.123456Z",
+                    "associated_event": null,
+                    "associated_date": "2025-03-12",
+                    "associated_week": null,
+                    "is_pinned": false,
+                    "ordinal": null,
+                    "folder_id": null,
+                    "sort_key": "a",
+                    "source": "web",
+                    "source_client": null,
+                    "pin_sort_key": null
+                  }
+                ]
+              }
+            ],
+            "unfiled_notes": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Work/  f]0;x\n  Plan  n1\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/folders/",
+            "query": {
+              "include_notes": "true"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get day note with no id",
+      "argv": [
+        "notes",
+        "get",
+        "d:2025-03-12"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/d:2025-03-12/",
+          "json": {
+            "user": 42,
+            "type": "DAILY",
+            "title": "Plan",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": "2025-03-12",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "pin_sort_key": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 1,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "error",
+            "message": "Missing path parameter \"id\" for /notes/{id}/"
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/d:2025-03-12/",
+            "query": {
+              "redirect": "false"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get day note with null id",
+      "argv": [
+        "notes",
+        "get",
+        "d:2025-03-12"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/d:2025-03-12/",
+          "json": {
+            "id": null,
+            "user": 42,
+            "type": "DAILY",
+            "title": "Plan",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": "2025-03-12",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "pin_sort_key": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 1,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "error",
+            "message": "Missing path parameter \"id\" for /notes/{id}/"
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/d:2025-03-12/",
+            "query": {
+              "redirect": "false"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get day note with number id",
+      "argv": [
+        "notes",
+        "get",
+        "d:2025-03-12"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/d:2025-03-12/",
+          "json": {
+            "id": 7,
+            "user": 42,
+            "type": "DAILY",
+            "title": "Plan",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": "2025-03-12",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "pin_sort_key": null
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/notes/7/",
+          "json": {
+            "id": 7,
+            "user": 42,
+            "type": "DAILY",
+            "title": "Plan",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": "2025-03-12",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "pin_sort_key": null,
+            "content_markdown": "x"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": 7,
+          "title": "Plan",
+          "type": "DAILY",
+          "folder_id": null,
+          "creation_date": "2025-03-01T09:00:00Z",
+          "last_modified_date": "2025-03-10T14:03:27.123456Z",
+          "associated_date": "2025-03-12",
+          "associated_week": null,
+          "associated_event": null,
+          "is_pinned": false,
+          "content_markdown": "x"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/d:2025-03-12/",
+            "query": {
+              "redirect": "false"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/notes/7/",
+            "query": {
+              "content_format": "markdown"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit --force without last_modified_date",
+      "argv": [
+        "notes",
+        "edit",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "--file",
+        "-",
+        "--force"
+      ],
+      "stdin": "# Hi\n",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+          "json": {
+            "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user": 42,
+            "type": "DAILY",
+            "title": "Plan",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00Z",
+            "associated_event": null,
+            "associated_date": "2025-03-12",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "pin_sort_key": null
+          }
+        },
+        {
+          "method": "PATCH",
+          "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+          "json": {
+            "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user": 42,
+            "type": "DAILY",
+            "title": "Plan",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": "2025-03-12",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "pin_sort_key": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "title": "Plan",
+          "type": "DAILY",
+          "folder_id": null,
+          "creation_date": "2025-03-01T09:00:00Z",
+          "last_modified_date": "2025-03-10T14:03:27.123456Z",
+          "associated_date": "2025-03-12",
+          "associated_week": null,
+          "associated_event": null,
+          "is_pinned": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/"
+          },
+          {
+            "method": "PATCH",
+            "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+            "body": {
+              "content_markdown": "# Hi\n"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit --force with null last_modified_date",
+      "argv": [
+        "notes",
+        "edit",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "--file",
+        "-",
+        "--force"
+      ],
+      "stdin": "# Hi\n",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+          "json": {
+            "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user": 42,
+            "type": "DAILY",
+            "title": "Plan",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00Z",
+            "last_modified_date": null,
+            "associated_event": null,
+            "associated_date": "2025-03-12",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "pin_sort_key": null
+          }
+        },
+        {
+          "method": "PATCH",
+          "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+          "json": {
+            "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user": 42,
+            "type": "DAILY",
+            "title": "Plan",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": "2025-03-12",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "pin_sort_key": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "title": "Plan",
+          "type": "DAILY",
+          "folder_id": null,
+          "creation_date": "2025-03-01T09:00:00Z",
+          "last_modified_date": "2025-03-10T14:03:27.123456Z",
+          "associated_date": "2025-03-12",
+          "associated_week": null,
+          "associated_event": null,
+          "is_pinned": false
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/"
+          },
+          {
+            "method": "PATCH",
+            "path": "/notes/a1b2c3d4e5f60718293a4b5c6d7e8f90/",
+            "body": {
+              "content_markdown": "# Hi\n",
+              "expected_last_modified": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit day note with no id",
+      "argv": [
+        "notes",
+        "edit",
+        "d:2025-03-12",
+        "--title",
+        "X"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/d:2025-03-12/",
+          "json": {
+            "user": 42,
+            "type": "DAILY",
+            "title": "Plan",
+            "content_length": 4,
+            "content_raw_length": 4,
+            "creation_date": "2025-03-01T09:00:00Z",
+            "last_modified_date": "2025-03-10T14:03:27.123456Z",
+            "associated_event": null,
+            "associated_date": "2025-03-12",
+            "associated_week": null,
+            "is_pinned": false,
+            "ordinal": null,
+            "folder_id": null,
+            "sort_key": "a",
+            "source": "web",
+            "source_client": null,
+            "pin_sort_key": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 1,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "error",
+            "message": "Missing path parameter \"id\" for /notes/{id}/"
+          }
+        },
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/d:2025-03-12/",
+            "query": {
+              "redirect": "false"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

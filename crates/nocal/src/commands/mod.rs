@@ -5,6 +5,8 @@ pub mod brief;
 pub mod calendars;
 pub mod config;
 pub mod events;
+pub mod folders;
+pub mod notes;
 pub mod whoami;
 
 use crate::args::Cmd;
@@ -14,6 +16,8 @@ use crate::args::Cmd;
 pub fn all() -> Vec<Cmd> {
     vec![
         whoami::command(),
+        notes::command(),
+        folders::command(),
         events::command(),
         calendars::command(),
         brief::command(),

@@ -190,8 +190,9 @@ and the Rust CLI must pass them too. Run it with
 `NOCAL_BIN="node dist/index.js" cargo test -p nocal-contract` after
 `npm run build`. When you change what a command does on purpose, record
 again with `RECORD=1` and review the diff. The help walk
-(`tests/help.rs`) checks command and flag names only, not help text, so
-compare help text by hand when you port a command. See
+(`tests/help.rs`) checks command and flag names, and compares each
+command's help text byte for byte with `help-text.json`. After a change
+to help text, record both files again with `RECORD=1`. See
 `crates/nocal-contract/README.md`.
 
 ## Layout
