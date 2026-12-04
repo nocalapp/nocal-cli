@@ -6,6 +6,16 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
+### Changed
+
+- The `nocal` program is now written in Rust. The download is about 1.3 MB
+  (2 to 3 MB unpacked), down from 85 to 110 MB. Commands, flags, `--json`
+  output, error codes and exit codes are the same, and `nocal update` moves
+  an older install to it.
+- On Windows, `nocal.exe` no longer needs the Visual C++ runtime.
+
 ### Fixed
 
 - `nocal update` restarts the agent companion only when it runs the nocal
