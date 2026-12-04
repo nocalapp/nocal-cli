@@ -6,6 +6,14 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The notice that a newer nocal is out now shows more often. Before, when
+  the nocal site answered after the command ended (plus 0.3 seconds), nocal
+  gave up and did not ask again for 4 hours, so many people never saw the
+  notice. Now it asks again after 10 minutes. It also asks again after 10
+  minutes when the site fails or its answer names no version.
+
 ## [0.3.0] - 2026-12-04
 
 ### Changed
