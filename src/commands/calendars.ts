@@ -77,7 +77,7 @@ Examples:
       ctx.output().result(result, (c) =>
         [
           `${stripControl(c.name ?? c.remote_id)}${c.is_primary ? "  (primary)" : ""}`,
-          `Id: ${c.id}`,
+          `Id: ${stripControl(`${c.id}`)}`,
           `Provider id: ${stripControl(c.remote_id)}`,
           `Time zone: ${stripControl(c.time_zone)}`,
           `Writeable: ${c.writeable ? "yes" : "no"}`,

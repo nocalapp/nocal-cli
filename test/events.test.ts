@@ -216,6 +216,27 @@ describe("nocal events get", () => {
     expect(JSON.parse(r.stdout.text)).toEqual({ ...SUMMARY, description: "Daily sync" });
   });
 
+  it("strips control characters from times, rsvp status and ids on a terminal", async () => {
+    const bad = {
+      ...EVENT,
+      id: "ev\u001b]0;x\u0007",
+      start_time: "soon\u001b[2J",
+      end_time: "later\u009b",
+      description: null,
+      conferencing_details: null,
+      organizer: null,
+      attendees: [{ ...EVENT.attendees[0], rsvp_status: "ACC\u001b[31m" }],
+    };
+    const r = run(["events", "get", "ev1"], () => jsonResponse(200, bad), true);
+    expect(await r.code).toBe(0);
+    expect(r.stdout.text).toBe(
+      ["Standup", "When: soon[2J to later", "Attendees:", "  Ada <ada@example.com> ACC[31m", "Id: ev]0;x", ""].join("\n"),
+    );
+    const l = run(["events", "list", "--from", "2026-10-09", "--to", "2026-10-09"], () => jsonResponse(200, page([bad])), true);
+    expect(await l.code).toBe(0);
+    expect(l.stdout.text).toBe("soon[2J  Standup  ev]0;x\n");
+  });
+
   it("prints readable text on a terminal", async () => {
     const r = run(["events", "get", "ev1"], () => jsonResponse(200, EVENT), true);
     expect(await r.code).toBe(0);
@@ -492,6 +513,12 @@ describe("nocal calendars get", () => {
   it("exits 4 when the calendar is not found", async () => {
     const r = run(["calendars", "get", "nope"], () => jsonResponse(404, { detail: "Not found." }));
     expect(await r.code).toBe(4);
+  });
+
+  it("strips control characters from the calendar id on a terminal", async () => {
+    const r = run(["calendars", "get"], () => jsonResponse(200, { ...CALENDAR, id: "c\u001b[2J1" }), true);
+    expect(await r.code).toBe(0);
+    expect(r.stdout.text).toContain("\nId: c[2J1\n");
   });
 
   it("refuses a blank id (exit 2, no request)", async () => {
