@@ -20,6 +20,7 @@ use crate::update::{
 use serde_json::json;
 use std::cell::{Cell, OnceCell};
 use std::io::{BufRead, IsTerminal};
+use std::path::Path;
 use std::time::Duration;
 
 const AFTER_HELP: &str = "
@@ -123,7 +124,7 @@ pub fn run_update(ctx: &Ctx, host: &Host) -> Result<()> {
 
     if method == InstallMethod::Npm {
         if npm_update(ctx, &out, &newest, &pen)? {
-            restart_companion(ctx, companion(ctx).as_ref());
+            restart_companion(ctx, companion(ctx, &host.exec_path).as_ref());
         }
         return Ok(());
     }
@@ -164,7 +165,7 @@ pub fn run_update(ctx: &Ctx, host: &Host) -> Result<()> {
     // be removed while it runs. Stop it just before the swap; it starts again below.
     let stopped = Cell::new(false);
     let stop = || {
-        if let Some(service) = service.get_or_init(|| companion(ctx))
+        if let Some(service) = service.get_or_init(|| companion(ctx, &host.exec_path))
             && service.can_stop()
         {
             stopped.set(true);
@@ -178,7 +179,7 @@ pub fn run_update(ctx: &Ctx, host: &Host) -> Result<()> {
         }
         return Err(err);
     }
-    let service = service.get_or_init(|| companion(ctx));
+    let service = service.get_or_init(|| companion(ctx, &host.exec_path));
     out.result(&output(&newest, true, method), |_| {
         pen.ok(&format!("Updated nocal from {VERSION} to {newest}."))
     });
@@ -247,9 +248,18 @@ fn download_raw(site: &str, name: &str, sums: &str, long: u64) -> Result<Vec<u8>
     Ok(reply.body)
 }
 
-/// The registered agent companion service, or None. Never fails the update.
-fn companion(ctx: &Ctx) -> Option<Service> {
-    companion_service(ctx).filter(|s| s.registered())
+/// The registered agent companion service, when it runs `file` (this
+/// binary), or None. Every nocal on the computer shares the service's
+/// name, so a companion that runs another nocal is left alone. The service
+/// file is read first, so the service manager is asked only about this
+/// nocal's companion. Never fails the update.
+fn companion(ctx: &Ctx, file: &str) -> Option<Service> {
+    own_companion(companion_service(ctx)?, Path::new(file))
+}
+
+/// `service` when it runs `file` and is registered.
+pub fn own_companion(service: Service, file: &Path) -> Option<Service> {
+    (service.runs(file) && service.registered()).then_some(service)
 }
 
 /// Restarts the companion so it runs the new nocal. A failure is a note, not an error.

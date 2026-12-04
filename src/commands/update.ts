@@ -27,8 +27,8 @@ import {
   type InstallMethod,
 } from "../update.js";
 import { VERSION } from "../version.js";
-import type { Service } from "../agent/service.js";
-import { registeredService } from "./agent.js";
+import { serviceRuns, type Service } from "../agent/service.js";
+import { companionService } from "./agent.js";
 import type { CommandModule } from "./types.js";
 
 /** `nocal update --json` output. Public contract: add fields only. */
@@ -120,7 +120,7 @@ async function runUpdate(ctx: CommandContext): Promise<void> {
   }
 
   if (method === "npm") {
-    if (await npmUpdate(ctx, host, newest, json, pen)) await restartCompanion(ctx, await companion(ctx, host));
+    if (await npmUpdate(ctx, host, newest, json, pen)) await restartCompanion(ctx, await companion(ctx, host, host.scriptPath));
     return;
   }
 
@@ -141,7 +141,7 @@ async function runUpdate(ctx: CommandContext): Promise<void> {
       );
     }
   };
-  const service = await companion(ctx, host);
+  const service = await companion(ctx, host, binaryFile!);
   // Windows: the companion may still run from nocal.exe.old, which can't be
   // removed while it runs. Stop it just before the swap; it starts again below.
   let stopped = false;
@@ -200,10 +200,19 @@ async function downloadRaw(ctx: CommandContext, site: string, name: string, sums
   return bytes;
 }
 
-/** The registered agent companion service, or null. Never fails the update. */
-async function companion(ctx: CommandContext, host: Host): Promise<Service | null> {
+/**
+ * The registered agent companion service, when it runs `file` (this binary,
+ * or this npm install's script), or null. Every nocal on the computer shares
+ * the service's name, so a companion that runs another nocal is left alone.
+ * The service file is read first, so the service manager is asked only
+ * about this nocal's companion. Never fails the update.
+ */
+async function companion(ctx: CommandContext, host: Host, file: string | undefined): Promise<Service | null> {
   try {
-    return await registeredService(ctx, agentRuntime(ctx.runtime.agent), host);
+    const agent = agentRuntime(ctx.runtime.agent);
+    const service = companionService(ctx, agent, host);
+    if (!service || !file || !(await serviceRuns(service, file))) return null;
+    return (await service.registered()) ? service : null;
   } catch {
     return null;
   }
