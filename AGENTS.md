@@ -249,7 +249,10 @@ to help text, record both files again with `RECORD=1`. See
 | `src/style.ts` | `Pen`: the marks (`✓`, `!`, `✗`, `›`, `$`) and colours for setup, update and the notice. Colour only at a terminal, off with NO_COLOR or TERM=dumb. |
 | `src/agent-run.ts` | `agentRun()`: the variables that mark an AI agent's run (`NOCAL_AGENT`, `CLAUDECODE` and others). Agents get no notice and may not run `update` or `setup --yes`. |
 | `src/skill-files.ts` | The agent skill (`skills/nocal/*.md`), built into the bundle as text for `nocal setup`. |
-| `.github/workflows/release.yml` | On a `v*` tag only: the five `bun build --compile` binaries, `SHA256SUMS`, the GitHub release, and the npm publish through npm trusted publishing (no token). |
+| `.github/workflows/release.yml` | On a `v*` tag only: the tag must match `crates/nocal/Cargo.toml` and `package.json`; the five Rust `nocal` binaries (Linux static musl), each smoke tested on its own OS; `SHA256SUMS`; the GitHub release; and the npm publish of the TypeScript package through npm trusted publishing (no token). |
+| `scripts/release-package.sh` | Fails on a missing binary or one over 8 MB, writes the `.gz` files and `SHA256SUMS` with the names the installers and `nocal update` use. Run it on local builds to check a release. |
+| `scripts/release-smoke.sh` | Runs a built binary's `--version` (must print the bare version), `--help`, and `completion bash` once that command exists. |
+| `.cargo/config.toml` | Links the C runtime into Windows builds (`crt-static`), so `nocal.exe` needs no Visual C++ Redistributable. |
 | `src/generated/api.ts` | REST types. Do not edit by hand; run `npm run generate`. |
 | `src/generated/commands.ts` | The generated command specs. Do not edit by hand; run `npm run generate`. |
 | `src/spec/` | The runtime for generated commands: `types.ts` (the spec shape) and `run.ts` (spec to Commander command, request, output, and the hidden stubs for blocked and removed names). |
@@ -273,5 +276,7 @@ GitHub Actions minutes are limited. CI runs only on PRs that are ready for
 review. It runs typecheck, tests and the build on Node 22 and 24, then smoke
 tests `dist/index.js`. A second job runs `cargo fmt --check`, `cargo clippy`
 and `cargo test`, with the contract tests on the TypeScript build, then
-runs the contract tests again on the Rust build. Keep PRs as drafts while you work, test locally,
+runs the contract tests again on the Rust build, and checks that the
+musl Linux build links. A Windows job builds `nocal` and runs its unit
+tests, so Windows-only code compiles. Keep PRs as drafts while you work, test locally,
 and mark them ready once.

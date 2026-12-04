@@ -80,3 +80,38 @@ jobs:
         env:
           NOCAL_BIN: target/debug/nocal
         run: cargo test -p nocal-contract --locked
+      # The release builds Linux with musl through cargo-zigbuild: check that
+      # it still links. A debug build is enough for that and is quicker.
+      - name: Install cargo-zigbuild
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --quiet cargo-zigbuild==0.24.1 ziglang==0.17.1
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+          rustup target add x86_64-unknown-linux-musl
+      - name: Build for musl Linux (as the release does)
+        run: cargo zigbuild -p nocal --locked --target x86_64-unknown-linux-musl
+
+  # Windows-only code must compile, and its unit tests pass, before a release.
+  rust-windows:
+    # Actions minutes are limited: skip draft PRs.
+    if: github.event.pull_request.draft == false
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.96 --profile minimal
+          rustup default 1.96
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - run: cargo build -p nocal --locked
+      - run: cargo test -p nocal --lib --locked

@@ -1,0 +1,8 @@
+# Link the C runtime into the Windows program, so nocal.exe runs on a
+# Windows without the Visual C++ Redistributable (vcruntime140.dll), as the
+# Bun build did. Linux release builds use musl, which is static already.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
