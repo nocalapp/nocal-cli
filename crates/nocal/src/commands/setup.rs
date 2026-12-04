@@ -253,6 +253,23 @@ fn basename(path: &str) -> &str {
     path.trim_end_matches('/').rsplit('/').next().unwrap_or("")
 }
 
+/// The completion file's path as one word for the bash rc line. Inside
+/// double quotes bash still expands `$`, backticks and `\\`, so a path with
+/// any of those (or `"` or a control character) goes in single quotes,
+/// where nothing is expanded.
+pub fn shell_path(file: &str, home: &str) -> String {
+    if file
+        .chars()
+        .any(|c| matches!(c, '"' | '$' | '`' | '\\') || c < ' ' || c == '\u{7f}')
+    {
+        return format!("'{}'", file.replace('\'', "'\\''"));
+    }
+    match file.strip_prefix(&format!("{home}/")) {
+        Some(rest) => format!("\"$HOME/{rest}\""),
+        None => crate::js::stringify(&Value::String(file.to_string())),
+    }
+}
+
 pub fn completion_plan(env: &Env, home: &Path, platform: &str) -> Option<CompletionPlan> {
     if platform == "win32" {
         return None;
@@ -281,11 +298,7 @@ pub fn completion_plan(env: &Env, home: &Path, platform: &str) -> Option<Complet
                 .join("bash-completion")
                 .join("completions")
                 .join("nocal");
-            let text = file.display().to_string();
-            let shown = match text.strip_prefix(&format!("{home_text}/")) {
-                Some(rest) => format!("\"$HOME/{rest}\""),
-                None => crate::js::stringify(&Value::String(text.clone())),
-            };
+            let shown = shell_path(&file.display().to_string(), &home_text);
             // Terminal on macOS opens login shells, which read ~/.bash_profile, not ~/.bashrc.
             let rc_file = home.join(if platform == "darwin" {
                 ".bash_profile"

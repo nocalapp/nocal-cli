@@ -251,3 +251,66 @@ fn prompts() {
     assert_eq!(ask_prompt(&Pen::PLAIN, "L", "h"), "\nL\nh\n› ");
     assert_eq!(ask_prompt(&Pen::PLAIN, "", ""), "› ");
 }
+
+#[test]
+fn rc_line_never_runs_part_of_the_path() {
+    assert_eq!(shell_path("/h/x/nocal", "/h"), "\"$HOME/x/nocal\"");
+    assert_eq!(shell_path("/data/nocal", "/h"), "\"/data/nocal\"");
+    assert_eq!(shell_path("/data/it's/nocal", "/h"), "\"/data/it's/nocal\"");
+    for bad in ["\"", "$", "`", "\\", "\n", "\t", "\u{7f}"] {
+        assert_eq!(
+            shell_path(&format!("/h/a{bad}b"), "/h"),
+            format!("'/h/a{bad}b'")
+        );
+    }
+    assert_eq!(shell_path("/h/a$b'c", "/h"), "'/h/a$b'\\''c'");
+
+    let dir = TempDir::new("setup-rc-quote");
+    let marker = dir.0.join("ran");
+    let data = format!(
+        "{}/x\"$(touch {m})\"`touch {m}`'q'\\",
+        dir.0.display(),
+        m = marker.display()
+    );
+    let plan = completion_plan(
+        &env(&[("SHELL", "/bin/bash"), ("XDG_DATA_HOME", &data)]),
+        Path::new("/h"),
+        "linux",
+    )
+    .unwrap();
+    let line = plan.rc.unwrap().line;
+    assert!(line.starts_with("source '"), "{line}");
+    #[cfg(unix)]
+    {
+        // bash reads the word as the path itself and runs nothing.
+        let out = std::process::Command::new("bash")
+            .arg("-c")
+            .arg(format!("source() {{ printf %s \"$1\"; }}; {line}"))
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            format!("{data}/bash-completion/completions/nocal")
+        );
+        assert!(!marker.exists());
+    }
+
+    // The zsh line is fixed text, and fish needs no rc line.
+    let zsh = completion_plan(
+        &env(&[("SHELL", "zsh"), ("ZDOTDIR", "/z\"$(id)")]),
+        Path::new("/h\"$(id)"),
+        "linux",
+    )
+    .unwrap();
+    assert_eq!(
+        zsh.rc.unwrap().line,
+        "fpath+=(\"$HOME/.zfunc\"); autoload -Uz compinit && compinit"
+    );
+    let fish = completion_plan(
+        &env(&[("SHELL", "fish"), ("XDG_CONFIG_HOME", "/c$(id)")]),
+        Path::new("/h"),
+        "linux",
+    )
+    .unwrap();
+    assert!(fish.rc.is_none());
+}

@@ -275,6 +275,17 @@ export interface CompletionPlan {
   rc: { file: string; line: string; /** Text in the rc file that shows it loads the script already. */ marker: string } | null;
 }
 
+/**
+ * The completion file's path as one word for the bash rc line. Inside
+ * double quotes bash still expands `$`, backticks and `\\`, so a path with
+ * any of those (or `"` or a control character) goes in single quotes, where
+ * nothing is expanded.
+ */
+export function shellPath(file: string, home: string): string {
+  if (/["$`\\\x00-\x1f\x7f]/.test(file)) return `'${file.replace(/'/g, "'\\''")}'`;
+  return file.startsWith(`${home}/`) ? `"$HOME${file.slice(home.length)}"` : JSON.stringify(file);
+}
+
 export function completionPlan(env: Env, home: string, platform: string): CompletionPlan | undefined {
   if (platform === "win32") return undefined;
   const shell = basename(env.SHELL ?? "");
@@ -289,7 +300,7 @@ export function completionPlan(env: Env, home: string, platform: string): Comple
   if (shell === "bash") {
     const data = env.XDG_DATA_HOME || join(home, ".local", "share");
     const file = join(data, "bash-completion", "completions", "nocal");
-    const shown = file.startsWith(`${home}/`) ? `"$HOME${file.slice(home.length)}"` : JSON.stringify(file);
+    const shown = shellPath(file, home);
     // Terminal on macOS opens login shells, which read ~/.bash_profile, not ~/.bashrc.
     const rcFile = join(home, platform === "darwin" ? ".bash_profile" : ".bashrc");
     return { shell, file, rc: { file: rcFile, line: `source ${shown}`, marker: "bash-completion/completions/nocal" } };

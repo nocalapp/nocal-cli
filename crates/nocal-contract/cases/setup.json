@@ -494,6 +494,43 @@
       }
     },
     {
+      "name": "--yes quotes a bash completion path that has shell characters",
+      "argv": [
+        "setup",
+        "--yes",
+        "--no-agent",
+        "--no-skill"
+      ],
+      "env": {
+        "HOME": "{{WORK}}",
+        "SHELL": "/bin/bash",
+        "XDG_DATA_HOME": "{{WORK}}/x\"$(id)\"`id`'q'"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "check_files": [
+        ".bashrc",
+        ".bash_profile"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Signed in.\nWrote ~/x\"$(id)\"`id`'q'/bash-completion/completions/nocal.\n",
+        "stderr_text": "To load tab completion, add this line to ~/{{ANY}}: source '{{WORK}}/x\"$(id)\"`id`'\\''q'\\''/bash-completion/completions/nocal'\n",
+        "requests": [],
+        "files": {
+          ".bashrc": null,
+          ".bash_profile": null
+        }
+      }
+    },
+    {
       "name": "unknown flag",
       "argv": [
         "setup",

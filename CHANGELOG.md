@@ -10,6 +10,9 @@ All notable changes to the nocal CLI go here. The format follows
 
 - `nocal update` restarts the agent companion only when it runs the nocal
   being updated. A companion that runs another nocal is left alone.
+- `nocal setup` puts the bash completion path in single quotes when it has
+  `"`, `$`, a backtick, `\` or a control character, so a new shell never
+  runs part of the path.
 
 ## [0.2.5] - 2026-12-03
 
