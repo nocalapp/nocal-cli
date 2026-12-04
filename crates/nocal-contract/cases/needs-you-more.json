@@ -1,0 +1,2067 @@
+{
+  "cases": [
+    {
+      "name": "list every kind json",
+      "argv": [
+        "needs-you",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/needs-you/",
+          "json": {
+            "items": [
+              {
+                "kind": "rsvp",
+                "key": "rsvp:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "title": "T rsvp",
+                "subtitle": "S",
+                "due_at": "2025-03-12T15:00:00Z",
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "event": {
+                    "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example/x"
+                    },
+                    "organizer": "o@x",
+                    "calendar": "c1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "response_status": "needsAction"
+                      }
+                    ],
+                    "sender_trust": null
+                  },
+                  "next_occurrence": "2025-03-12T15:00:00Z",
+                  "conflicts": [
+                    {
+                      "id": "ffffffffffffffffffffffffffffffff",
+                      "uid": "u@x",
+                      "title": "Sync",
+                      "start_time": "2025-03-12T15:00:00Z",
+                      "end_time": "2025-03-12T15:30:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "confirmed",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example/x"
+                      },
+                      "organizer": "o@x",
+                      "calendar": "c1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [
+                        {
+                          "email": "a@x",
+                          "response_status": "needsAction"
+                        }
+                      ],
+                      "sender_trust": null
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "rsvp",
+                "key": "rsvp:bad",
+                "title": "T rsvp",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "event": {
+                    "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example/x"
+                    },
+                    "organizer": "o@x",
+                    "calendar": "c1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "response_status": "needsAction"
+                      }
+                    ],
+                    "sender_trust": {
+                      "level": "high-risk"
+                    }
+                  },
+                  "next_occurrence": "x",
+                  "conflicts": []
+                }
+              },
+              {
+                "kind": "held",
+                "key": "held:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "title": "T held",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "event": {
+                    "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example/x"
+                    },
+                    "organizer": "o@x",
+                    "calendar": "c1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "response_status": "needsAction"
+                      }
+                    ],
+                    "sender_trust": {
+                      "level": "low-risk"
+                    }
+                  },
+                  "next_occurrence": "y"
+                }
+              },
+              {
+                "kind": "conflict",
+                "key": "conflict:a:b",
+                "title": "T conflict",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "events": [
+                    {
+                      "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                      "uid": "u@x",
+                      "title": "Sync",
+                      "start_time": "2025-03-12T15:00:00Z",
+                      "end_time": "2025-03-12T15:30:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "confirmed",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example/x"
+                      },
+                      "organizer": "o@x",
+                      "calendar": "c1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [
+                        {
+                          "email": "a@x",
+                          "response_status": "needsAction"
+                        }
+                      ],
+                      "sender_trust": null
+                    },
+                    {
+                      "id": "ffffffffffffffffffffffffffffffff",
+                      "uid": "u@x",
+                      "title": "Sync",
+                      "start_time": "2025-03-12T15:00:00Z",
+                      "end_time": "2025-03-12T15:30:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "confirmed",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example/x"
+                      },
+                      "organizer": "o@x",
+                      "calendar": "c1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [
+                        {
+                          "email": "a@x",
+                          "response_status": "needsAction"
+                        }
+                      ],
+                      "sender_trust": null
+                    }
+                  ],
+                  "overlap_start": "s",
+                  "overlap_end": "e"
+                }
+              },
+              {
+                "kind": "proposal",
+                "key": "proposal:p1",
+                "title": "T proposal",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "proposal_id": "p1",
+                  "item_count": 2,
+                  "source_client": "",
+                  "expires_at": "2025-03-13T00:00:00Z",
+                  "review_url": "https://app.nocal.app/p/p1",
+                  "extra": 1
+                }
+              },
+              {
+                "kind": "proposal",
+                "key": "proposal:p2",
+                "title": "T proposal",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "proposal_id": "p2",
+                  "item_count": 1,
+                  "source_client": "claude",
+                  "expires_at": "z"
+                }
+              },
+              {
+                "kind": "task",
+                "key": "task:l1",
+                "title": "T task",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "lineage_id": "l1",
+                  "task_uuid": "t1",
+                  "text": "Do",
+                  "note_id": "n1",
+                  "week_start": "2025-03-09",
+                  "rolled_over_count": 3
+                }
+              },
+              {
+                "kind": "ai",
+                "key": "ai:n1",
+                "title": "T ai",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "note_id": "n1",
+                  "note_title": "N"
+                }
+              },
+              {
+                "kind": "org_invite",
+                "key": "org_invite:i1",
+                "title": "T org_invite",
+                "subtitle": "Invited by boss@acme.com",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "invite_id": "i1",
+                  "org_id": "o1",
+                  "org_name": "Acme",
+                  "role": "member",
+                  "invited_by": "boss@acme.com",
+                  "expires_at": "q",
+                  "token": "SECRET"
+                }
+              },
+              {
+                "kind": "org_invite",
+                "key": "org_invite:i2",
+                "title": "T org_invite",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "invite_id": "i2",
+                  "org_id": "o1",
+                  "org_name": "Acme",
+                  "role": "admin",
+                  "invited_by": "Pat",
+                  "expires_at": "q"
+                }
+              },
+              {
+                "kind": "brand_new",
+                "key": "brand_new:1",
+                "title": "T brand_new",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "x": 1
+                }
+              }
+            ],
+            "counts": {
+              "total": 11,
+              "rsvp": 2,
+              "7": 1,
+              "bad": "x",
+              "proposal": 2
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "kind": "rsvp",
+              "key": "rsvp:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "title": "T rsvp",
+              "subtitle": "S",
+              "due_at": "2025-03-12T15:00:00Z",
+              "created_at": "2025-03-10T00:00:00Z",
+              "data": {
+                "event": {
+                  "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "uid": "u@x",
+                  "title": "Sync",
+                  "start_time": "2025-03-12T15:00:00Z",
+                  "end_time": "2025-03-12T15:30:00Z",
+                  "start_time_zone": "UTC",
+                  "end_time_zone": "UTC",
+                  "is_all_day": false,
+                  "status": "confirmed",
+                  "location": null,
+                  "join_url": "https://meet.example/x",
+                  "organizer": "o@x",
+                  "calendar_id": "c1",
+                  "series_id": null,
+                  "recurrence_id": null,
+                  "attendees": [
+                    {
+                      "email": "a@x",
+                      "name": null,
+                      "is_optional": false
+                    }
+                  ]
+                },
+                "next_occurrence": "2025-03-12T15:00:00Z",
+                "conflicts": [
+                  {
+                    "id": "ffffffffffffffffffffffffffffffff",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "join_url": "https://meet.example/x",
+                    "organizer": "o@x",
+                    "calendar_id": "c1",
+                    "series_id": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "name": null,
+                        "is_optional": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "held",
+              "key": "held:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "title": "T held",
+              "subtitle": "S",
+              "due_at": null,
+              "created_at": "2025-03-10T00:00:00Z",
+              "data": {
+                "event": {
+                  "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "uid": "u@x",
+                  "title": "Sync",
+                  "start_time": "2025-03-12T15:00:00Z",
+                  "end_time": "2025-03-12T15:30:00Z",
+                  "start_time_zone": "UTC",
+                  "end_time_zone": "UTC",
+                  "is_all_day": false,
+                  "status": "confirmed",
+                  "location": null,
+                  "join_url": "https://meet.example/x",
+                  "organizer": "o@x",
+                  "calendar_id": "c1",
+                  "series_id": null,
+                  "recurrence_id": null,
+                  "attendees": [
+                    {
+                      "email": "a@x",
+                      "name": null,
+                      "is_optional": false
+                    }
+                  ]
+                },
+                "next_occurrence": "y",
+                "conflicts": []
+              }
+            },
+            {
+              "kind": "conflict",
+              "key": "conflict:a:b",
+              "title": "T conflict",
+              "subtitle": "S",
+              "due_at": null,
+              "created_at": "2025-03-10T00:00:00Z",
+              "data": {
+                "events": [
+                  {
+                    "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "join_url": "https://meet.example/x",
+                    "organizer": "o@x",
+                    "calendar_id": "c1",
+                    "series_id": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "name": null,
+                        "is_optional": false
+                      }
+                    ]
+                  },
+                  {
+                    "id": "ffffffffffffffffffffffffffffffff",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "join_url": "https://meet.example/x",
+                    "organizer": "o@x",
+                    "calendar_id": "c1",
+                    "series_id": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "name": null,
+                        "is_optional": false
+                      }
+                    ]
+                  }
+                ],
+                "overlap_start": "s",
+                "overlap_end": "e"
+              }
+            },
+            {
+              "kind": "proposal",
+              "key": "proposal:p1",
+              "title": "T proposal",
+              "subtitle": "S",
+              "due_at": null,
+              "created_at": "2025-03-10T00:00:00Z",
+              "data": {
+                "proposal_id": "p1",
+                "item_count": 2,
+                "source_client": "",
+                "expires_at": "2025-03-13T00:00:00Z",
+                "review_url": "https://app.nocal.app/p/p1"
+              }
+            },
+            {
+              "kind": "proposal",
+              "key": "proposal:p2",
+              "title": "T proposal",
+              "subtitle": "S",
+              "due_at": null,
+              "created_at": "2025-03-10T00:00:00Z",
+              "data": {
+                "proposal_id": "p2",
+                "item_count": 1,
+                "source_client": "claude",
+                "expires_at": "z",
+                "review_url": null
+              }
+            },
+            {
+              "kind": "task",
+              "key": "task:l1",
+              "title": "T task",
+              "subtitle": "S",
+              "due_at": null,
+              "created_at": "2025-03-10T00:00:00Z",
+              "data": {
+                "lineage_id": "l1",
+                "task_uuid": "t1",
+                "text": "Do",
+                "note_id": "n1",
+                "week_start": "2025-03-09",
+                "rolled_over_count": 3
+              }
+            },
+            {
+              "kind": "ai",
+              "key": "ai:n1",
+              "title": "T ai",
+              "subtitle": "S",
+              "due_at": null,
+              "created_at": "2025-03-10T00:00:00Z",
+              "data": {
+                "note_id": "n1",
+                "note_title": "N",
+                "sources": []
+              }
+            },
+            {
+              "kind": "org_invite",
+              "key": "org_invite:i1",
+              "title": "T org_invite",
+              "subtitle": "You're invited to join",
+              "due_at": null,
+              "created_at": "2025-03-10T00:00:00Z",
+              "data": {
+                "invite_id": "i1",
+                "org_id": "o1",
+                "org_name": "Acme",
+                "role": "member",
+                "invited_by": null,
+                "expires_at": "q"
+              }
+            },
+            {
+              "kind": "org_invite",
+              "key": "org_invite:i2",
+              "title": "T org_invite",
+              "subtitle": "S",
+              "due_at": null,
+              "created_at": "2025-03-10T00:00:00Z",
+              "data": {
+                "invite_id": "i2",
+                "org_id": "o1",
+                "org_name": "Acme",
+                "role": "admin",
+                "invited_by": "Pat",
+                "expires_at": "q"
+              }
+            },
+            {
+              "kind": "brand_new",
+              "key": "brand_new:1",
+              "title": "T brand_new",
+              "subtitle": "S",
+              "due_at": null,
+              "created_at": "2025-03-10T00:00:00Z",
+              "data": null
+            }
+          ],
+          "counts": {
+            "7": 1,
+            "total": 11,
+            "rsvp": 2,
+            "proposal": 2
+          },
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/needs-you/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list every kind text",
+      "argv": [
+        "needs-you",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/needs-you/",
+          "json": {
+            "items": [
+              {
+                "kind": "rsvp",
+                "key": "rsvp:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "title": "T rsvp",
+                "subtitle": "S",
+                "due_at": "2025-03-12T15:00:00Z",
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "event": {
+                    "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example/x"
+                    },
+                    "organizer": "o@x",
+                    "calendar": "c1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "response_status": "needsAction"
+                      }
+                    ],
+                    "sender_trust": null
+                  },
+                  "next_occurrence": "2025-03-12T15:00:00Z",
+                  "conflicts": [
+                    {
+                      "id": "ffffffffffffffffffffffffffffffff",
+                      "uid": "u@x",
+                      "title": "Sync",
+                      "start_time": "2025-03-12T15:00:00Z",
+                      "end_time": "2025-03-12T15:30:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "confirmed",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example/x"
+                      },
+                      "organizer": "o@x",
+                      "calendar": "c1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [
+                        {
+                          "email": "a@x",
+                          "response_status": "needsAction"
+                        }
+                      ],
+                      "sender_trust": null
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "rsvp",
+                "key": "rsvp:bad",
+                "title": "T rsvp",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "event": {
+                    "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example/x"
+                    },
+                    "organizer": "o@x",
+                    "calendar": "c1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "response_status": "needsAction"
+                      }
+                    ],
+                    "sender_trust": {
+                      "level": "high-risk"
+                    }
+                  },
+                  "next_occurrence": "x",
+                  "conflicts": []
+                }
+              },
+              {
+                "kind": "held",
+                "key": "held:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "title": "T held",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "event": {
+                    "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example/x"
+                    },
+                    "organizer": "o@x",
+                    "calendar": "c1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "response_status": "needsAction"
+                      }
+                    ],
+                    "sender_trust": {
+                      "level": "low-risk"
+                    }
+                  },
+                  "next_occurrence": "y"
+                }
+              },
+              {
+                "kind": "conflict",
+                "key": "conflict:a:b",
+                "title": "T conflict",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "events": [
+                    {
+                      "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                      "uid": "u@x",
+                      "title": "Sync",
+                      "start_time": "2025-03-12T15:00:00Z",
+                      "end_time": "2025-03-12T15:30:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "confirmed",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example/x"
+                      },
+                      "organizer": "o@x",
+                      "calendar": "c1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [
+                        {
+                          "email": "a@x",
+                          "response_status": "needsAction"
+                        }
+                      ],
+                      "sender_trust": null
+                    },
+                    {
+                      "id": "ffffffffffffffffffffffffffffffff",
+                      "uid": "u@x",
+                      "title": "Sync",
+                      "start_time": "2025-03-12T15:00:00Z",
+                      "end_time": "2025-03-12T15:30:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "confirmed",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example/x"
+                      },
+                      "organizer": "o@x",
+                      "calendar": "c1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [
+                        {
+                          "email": "a@x",
+                          "response_status": "needsAction"
+                        }
+                      ],
+                      "sender_trust": null
+                    }
+                  ],
+                  "overlap_start": "s",
+                  "overlap_end": "e"
+                }
+              },
+              {
+                "kind": "proposal",
+                "key": "proposal:p1",
+                "title": "T proposal",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "proposal_id": "p1",
+                  "item_count": 2,
+                  "source_client": "",
+                  "expires_at": "2025-03-13T00:00:00Z",
+                  "review_url": "https://app.nocal.app/p/p1",
+                  "extra": 1
+                }
+              },
+              {
+                "kind": "proposal",
+                "key": "proposal:p2",
+                "title": "T proposal",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "proposal_id": "p2",
+                  "item_count": 1,
+                  "source_client": "claude",
+                  "expires_at": "z"
+                }
+              },
+              {
+                "kind": "task",
+                "key": "task:l1",
+                "title": "T task",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "lineage_id": "l1",
+                  "task_uuid": "t1",
+                  "text": "Do",
+                  "note_id": "n1",
+                  "week_start": "2025-03-09",
+                  "rolled_over_count": 3
+                }
+              },
+              {
+                "kind": "ai",
+                "key": "ai:n1",
+                "title": "T ai",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "note_id": "n1",
+                  "note_title": "N"
+                }
+              },
+              {
+                "kind": "org_invite",
+                "key": "org_invite:i1",
+                "title": "T org_invite",
+                "subtitle": "Invited by boss@acme.com",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "invite_id": "i1",
+                  "org_id": "o1",
+                  "org_name": "Acme",
+                  "role": "member",
+                  "invited_by": "boss@acme.com",
+                  "expires_at": "q",
+                  "token": "SECRET"
+                }
+              },
+              {
+                "kind": "org_invite",
+                "key": "org_invite:i2",
+                "title": "T org_invite",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "invite_id": "i2",
+                  "org_id": "o1",
+                  "org_name": "Acme",
+                  "role": "admin",
+                  "invited_by": "Pat",
+                  "expires_at": "q"
+                }
+              },
+              {
+                "kind": "brand_new",
+                "key": "brand_new:1",
+                "title": "T brand_new",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "x": 1
+                }
+              }
+            ],
+            "counts": {
+              "total": 11,
+              "rsvp": 2,
+              "7": 1,
+              "bad": "x",
+              "proposal": 2
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "[rsvp] T rsvp: S  due 2025-03-12T15:00:00Z  rsvp:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n[held] T held: S  held:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n[conflict] T conflict: S  conflict:a:b\n[proposal] T proposal: S  proposal:p1\n  Review in nocal: https://app.nocal.app/p/p1\n[proposal] T proposal: S  proposal:p2\n  Review in nocal: open it in the nocal app.\n[task] T task: S  task:l1\n[ai] T ai: S  ai:n1\n[org_invite] T org_invite: You're invited to join  org_invite:i1\n[org_invite] T org_invite: S  org_invite:i2\n[brand_new] T brand_new: S  brand_new:1\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/needs-you/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list kind org_invite scrubs email",
+      "argv": [
+        "needs-you",
+        "list",
+        "--kind",
+        "org_invite"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/needs-you/",
+          "json": {
+            "items": [
+              {
+                "kind": "rsvp",
+                "key": "rsvp:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "title": "T rsvp",
+                "subtitle": "S",
+                "due_at": "2025-03-12T15:00:00Z",
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "event": {
+                    "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example/x"
+                    },
+                    "organizer": "o@x",
+                    "calendar": "c1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "response_status": "needsAction"
+                      }
+                    ],
+                    "sender_trust": null
+                  },
+                  "next_occurrence": "2025-03-12T15:00:00Z",
+                  "conflicts": [
+                    {
+                      "id": "ffffffffffffffffffffffffffffffff",
+                      "uid": "u@x",
+                      "title": "Sync",
+                      "start_time": "2025-03-12T15:00:00Z",
+                      "end_time": "2025-03-12T15:30:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "confirmed",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example/x"
+                      },
+                      "organizer": "o@x",
+                      "calendar": "c1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [
+                        {
+                          "email": "a@x",
+                          "response_status": "needsAction"
+                        }
+                      ],
+                      "sender_trust": null
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "rsvp",
+                "key": "rsvp:bad",
+                "title": "T rsvp",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "event": {
+                    "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example/x"
+                    },
+                    "organizer": "o@x",
+                    "calendar": "c1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "response_status": "needsAction"
+                      }
+                    ],
+                    "sender_trust": {
+                      "level": "high-risk"
+                    }
+                  },
+                  "next_occurrence": "x",
+                  "conflicts": []
+                }
+              },
+              {
+                "kind": "held",
+                "key": "held:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "title": "T held",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "event": {
+                    "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example/x"
+                    },
+                    "organizer": "o@x",
+                    "calendar": "c1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "response_status": "needsAction"
+                      }
+                    ],
+                    "sender_trust": {
+                      "level": "low-risk"
+                    }
+                  },
+                  "next_occurrence": "y"
+                }
+              },
+              {
+                "kind": "conflict",
+                "key": "conflict:a:b",
+                "title": "T conflict",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "events": [
+                    {
+                      "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                      "uid": "u@x",
+                      "title": "Sync",
+                      "start_time": "2025-03-12T15:00:00Z",
+                      "end_time": "2025-03-12T15:30:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "confirmed",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example/x"
+                      },
+                      "organizer": "o@x",
+                      "calendar": "c1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [
+                        {
+                          "email": "a@x",
+                          "response_status": "needsAction"
+                        }
+                      ],
+                      "sender_trust": null
+                    },
+                    {
+                      "id": "ffffffffffffffffffffffffffffffff",
+                      "uid": "u@x",
+                      "title": "Sync",
+                      "start_time": "2025-03-12T15:00:00Z",
+                      "end_time": "2025-03-12T15:30:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "confirmed",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example/x"
+                      },
+                      "organizer": "o@x",
+                      "calendar": "c1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [
+                        {
+                          "email": "a@x",
+                          "response_status": "needsAction"
+                        }
+                      ],
+                      "sender_trust": null
+                    }
+                  ],
+                  "overlap_start": "s",
+                  "overlap_end": "e"
+                }
+              },
+              {
+                "kind": "proposal",
+                "key": "proposal:p1",
+                "title": "T proposal",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "proposal_id": "p1",
+                  "item_count": 2,
+                  "source_client": "",
+                  "expires_at": "2025-03-13T00:00:00Z",
+                  "review_url": "https://app.nocal.app/p/p1",
+                  "extra": 1
+                }
+              },
+              {
+                "kind": "proposal",
+                "key": "proposal:p2",
+                "title": "T proposal",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "proposal_id": "p2",
+                  "item_count": 1,
+                  "source_client": "claude",
+                  "expires_at": "z"
+                }
+              },
+              {
+                "kind": "task",
+                "key": "task:l1",
+                "title": "T task",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "lineage_id": "l1",
+                  "task_uuid": "t1",
+                  "text": "Do",
+                  "note_id": "n1",
+                  "week_start": "2025-03-09",
+                  "rolled_over_count": 3
+                }
+              },
+              {
+                "kind": "ai",
+                "key": "ai:n1",
+                "title": "T ai",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "note_id": "n1",
+                  "note_title": "N"
+                }
+              },
+              {
+                "kind": "org_invite",
+                "key": "org_invite:i1",
+                "title": "T org_invite",
+                "subtitle": "Invited by boss@acme.com",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "invite_id": "i1",
+                  "org_id": "o1",
+                  "org_name": "Acme",
+                  "role": "member",
+                  "invited_by": "boss@acme.com",
+                  "expires_at": "q",
+                  "token": "SECRET"
+                }
+              },
+              {
+                "kind": "org_invite",
+                "key": "org_invite:i2",
+                "title": "T org_invite",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "invite_id": "i2",
+                  "org_id": "o1",
+                  "org_name": "Acme",
+                  "role": "admin",
+                  "invited_by": "Pat",
+                  "expires_at": "q"
+                }
+              },
+              {
+                "kind": "brand_new",
+                "key": "brand_new:1",
+                "title": "T brand_new",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "x": 1
+                }
+              }
+            ],
+            "counts": {
+              "total": 11,
+              "rsvp": 2,
+              "7": 1,
+              "bad": "x",
+              "proposal": 2
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [
+            {
+              "kind": "org_invite",
+              "key": "org_invite:i1",
+              "title": "T org_invite",
+              "subtitle": "You're invited to join",
+              "due_at": null,
+              "created_at": "2025-03-10T00:00:00Z",
+              "data": {
+                "invite_id": "i1",
+                "org_id": "o1",
+                "org_name": "Acme",
+                "role": "member",
+                "invited_by": null,
+                "expires_at": "q"
+              }
+            },
+            {
+              "kind": "org_invite",
+              "key": "org_invite:i2",
+              "title": "T org_invite",
+              "subtitle": "S",
+              "due_at": null,
+              "created_at": "2025-03-10T00:00:00Z",
+              "data": {
+                "invite_id": "i2",
+                "org_id": "o1",
+                "org_name": "Acme",
+                "role": "admin",
+                "invited_by": "Pat",
+                "expires_at": "q"
+              }
+            }
+          ],
+          "counts": {
+            "7": 1,
+            "total": 11,
+            "rsvp": 2,
+            "proposal": 2
+          },
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/needs-you/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list kind rsvp drops high risk text",
+      "argv": [
+        "needs-you",
+        "list",
+        "--kind",
+        "rsvp",
+        "--kind",
+        "held"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/needs-you/",
+          "json": {
+            "items": [
+              {
+                "kind": "rsvp",
+                "key": "rsvp:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "title": "T rsvp",
+                "subtitle": "S",
+                "due_at": "2025-03-12T15:00:00Z",
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "event": {
+                    "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example/x"
+                    },
+                    "organizer": "o@x",
+                    "calendar": "c1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "response_status": "needsAction"
+                      }
+                    ],
+                    "sender_trust": null
+                  },
+                  "next_occurrence": "2025-03-12T15:00:00Z",
+                  "conflicts": [
+                    {
+                      "id": "ffffffffffffffffffffffffffffffff",
+                      "uid": "u@x",
+                      "title": "Sync",
+                      "start_time": "2025-03-12T15:00:00Z",
+                      "end_time": "2025-03-12T15:30:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "confirmed",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example/x"
+                      },
+                      "organizer": "o@x",
+                      "calendar": "c1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [
+                        {
+                          "email": "a@x",
+                          "response_status": "needsAction"
+                        }
+                      ],
+                      "sender_trust": null
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "rsvp",
+                "key": "rsvp:bad",
+                "title": "T rsvp",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "event": {
+                    "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example/x"
+                    },
+                    "organizer": "o@x",
+                    "calendar": "c1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "response_status": "needsAction"
+                      }
+                    ],
+                    "sender_trust": {
+                      "level": "high-risk"
+                    }
+                  },
+                  "next_occurrence": "x",
+                  "conflicts": []
+                }
+              },
+              {
+                "kind": "held",
+                "key": "held:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "title": "T held",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "event": {
+                    "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "uid": "u@x",
+                    "title": "Sync",
+                    "start_time": "2025-03-12T15:00:00Z",
+                    "end_time": "2025-03-12T15:30:00Z",
+                    "start_time_zone": "UTC",
+                    "end_time_zone": "UTC",
+                    "is_all_day": false,
+                    "status": "confirmed",
+                    "location": null,
+                    "conferencing_details": {
+                      "join_url": "https://meet.example/x"
+                    },
+                    "organizer": "o@x",
+                    "calendar": "c1",
+                    "series": null,
+                    "recurrence_id": null,
+                    "attendees": [
+                      {
+                        "email": "a@x",
+                        "response_status": "needsAction"
+                      }
+                    ],
+                    "sender_trust": {
+                      "level": "low-risk"
+                    }
+                  },
+                  "next_occurrence": "y"
+                }
+              },
+              {
+                "kind": "conflict",
+                "key": "conflict:a:b",
+                "title": "T conflict",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "events": [
+                    {
+                      "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                      "uid": "u@x",
+                      "title": "Sync",
+                      "start_time": "2025-03-12T15:00:00Z",
+                      "end_time": "2025-03-12T15:30:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "confirmed",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example/x"
+                      },
+                      "organizer": "o@x",
+                      "calendar": "c1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [
+                        {
+                          "email": "a@x",
+                          "response_status": "needsAction"
+                        }
+                      ],
+                      "sender_trust": null
+                    },
+                    {
+                      "id": "ffffffffffffffffffffffffffffffff",
+                      "uid": "u@x",
+                      "title": "Sync",
+                      "start_time": "2025-03-12T15:00:00Z",
+                      "end_time": "2025-03-12T15:30:00Z",
+                      "start_time_zone": "UTC",
+                      "end_time_zone": "UTC",
+                      "is_all_day": false,
+                      "status": "confirmed",
+                      "location": null,
+                      "conferencing_details": {
+                        "join_url": "https://meet.example/x"
+                      },
+                      "organizer": "o@x",
+                      "calendar": "c1",
+                      "series": null,
+                      "recurrence_id": null,
+                      "attendees": [
+                        {
+                          "email": "a@x",
+                          "response_status": "needsAction"
+                        }
+                      ],
+                      "sender_trust": null
+                    }
+                  ],
+                  "overlap_start": "s",
+                  "overlap_end": "e"
+                }
+              },
+              {
+                "kind": "proposal",
+                "key": "proposal:p1",
+                "title": "T proposal",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "proposal_id": "p1",
+                  "item_count": 2,
+                  "source_client": "",
+                  "expires_at": "2025-03-13T00:00:00Z",
+                  "review_url": "https://app.nocal.app/p/p1",
+                  "extra": 1
+                }
+              },
+              {
+                "kind": "proposal",
+                "key": "proposal:p2",
+                "title": "T proposal",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "proposal_id": "p2",
+                  "item_count": 1,
+                  "source_client": "claude",
+                  "expires_at": "z"
+                }
+              },
+              {
+                "kind": "task",
+                "key": "task:l1",
+                "title": "T task",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "lineage_id": "l1",
+                  "task_uuid": "t1",
+                  "text": "Do",
+                  "note_id": "n1",
+                  "week_start": "2025-03-09",
+                  "rolled_over_count": 3
+                }
+              },
+              {
+                "kind": "ai",
+                "key": "ai:n1",
+                "title": "T ai",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "note_id": "n1",
+                  "note_title": "N"
+                }
+              },
+              {
+                "kind": "org_invite",
+                "key": "org_invite:i1",
+                "title": "T org_invite",
+                "subtitle": "Invited by boss@acme.com",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "invite_id": "i1",
+                  "org_id": "o1",
+                  "org_name": "Acme",
+                  "role": "member",
+                  "invited_by": "boss@acme.com",
+                  "expires_at": "q",
+                  "token": "SECRET"
+                }
+              },
+              {
+                "kind": "org_invite",
+                "key": "org_invite:i2",
+                "title": "T org_invite",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "invite_id": "i2",
+                  "org_id": "o1",
+                  "org_name": "Acme",
+                  "role": "admin",
+                  "invited_by": "Pat",
+                  "expires_at": "q"
+                }
+              },
+              {
+                "kind": "brand_new",
+                "key": "brand_new:1",
+                "title": "T brand_new",
+                "subtitle": "S",
+                "due_at": null,
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "x": 1
+                }
+              }
+            ],
+            "counts": {
+              "total": 11,
+              "rsvp": 2,
+              "7": 1,
+              "bad": "x",
+              "proposal": 2
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "[rsvp] T rsvp: S  due 2025-03-12T15:00:00Z  rsvp:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n[held] T held: S  held:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/needs-you/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text strips control",
+      "argv": [
+        "needs-you",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/needs-you/",
+          "json": {
+            "items": [
+              {
+                "kind": "proposal",
+                "key": "proposal:\u001bx",
+                "title": "T\u0007",
+                "subtitle": "S‮",
+                "due_at": "d\u001b",
+                "created_at": "2025-03-10T00:00:00Z",
+                "data": {
+                  "review_url": "https://x/\u001b[2J"
+                }
+              }
+            ],
+            "counts": {}
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "[proposal] T: S  due d  proposal:x\n  Review in nocal: https://x/[2J\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/needs-you/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list no items no counts",
+      "argv": [
+        "needs-you",
+        "list"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/needs-you/",
+          "json": {}
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [],
+          "counts": {
+            "total": 0
+          },
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/needs-you/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list bad kind strips control",
+      "argv": [
+        "needs-you",
+        "list",
+        "--kind",
+        "rsvp",
+        "--kind",
+        "x\u001by"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--kind must be one of: rsvp, held, conflict, proposal, task, ai, org_invite. Got \"xy\"."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "dismiss key 200 chars",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "rsvp:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/needs-you/dismiss/",
+          "json": {
+            "key": "rsvp:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "until": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "key": "rsvp:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "until": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/needs-you/dismiss/",
+            "body": {
+              "key": "rsvp:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "until": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "dismiss key 201 chars",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "rsvp:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"rsvp:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" is not an item key. Use a key from `nocal needs-you list`, such as rsvp:<event-id>."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "dismiss key astral over limit",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "rsvp:😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"rsvp:😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\" is not an item key. Use a key from `nocal needs-you list`, such as rsvp:<event-id>."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "dismiss key nbsp",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "rsvp:a b"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"rsvp:a b\" is not an item key. Use a key from `nocal needs-you list`, such as rsvp:<event-id>."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "dismiss key uppercase kind",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "RSVP:a"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"RSVP:a\" is not an item key. Use a key from `nocal needs-you list`, such as rsvp:<event-id>."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "dismiss key extra colons",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "conflict:a:b"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/needs-you/dismiss/",
+          "json": {
+            "key": "conflict:a:b"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Dismissed conflict:a:b until it changes.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/needs-you/dismiss/",
+            "body": {
+              "key": "conflict:a:b",
+              "until": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "dismiss until text strips control",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "task:l1"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/needs-you/dismiss/",
+          "json": {
+            "key": "task:\u001bl1",
+            "until": "2030-01-01T00:00:00.000Z\u0007"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Dismissed task:l1 until 2030-01-01T00:00:00.000Z.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/needs-you/dismiss/",
+            "body": {
+              "key": "task:l1",
+              "until": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "dismiss until far future",
+      "argv": [
+        "needs-you",
+        "dismiss",
+        "task:l1",
+        "--until",
+        "2999-12-31T23:59:59.9999+05:30"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/needs-you/dismiss/",
+          "json": {
+            "key": "task:l1",
+            "until": "2999-12-31T18:29:59.999Z"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "key": "task:l1",
+          "until": "2999-12-31T18:29:59.999Z"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/needs-you/dismiss/",
+            "body": {
+              "key": "task:l1",
+              "until": "2999-12-31T18:29:59.999Z"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

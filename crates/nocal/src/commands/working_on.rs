@@ -54,14 +54,7 @@ pub(crate) fn truthy(src: &Value, key: &str) -> bool {
     crate::js::truthy(src.get(key))
 }
 
-/// `text.split(/\r\n|\r|\n/)`.
-pub(crate) fn split_lines(text: &str) -> Vec<String> {
-    text.replace("\r\n", "\n")
-        .replace('\r', "\n")
-        .split('\n')
-        .map(str::to_string)
-        .collect()
-}
+pub(crate) use crate::commands::events::split_lines;
 
 // ---- Output shapes -------------------------------------------------------
 

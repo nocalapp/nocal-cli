@@ -7,6 +7,7 @@ pub mod config;
 pub mod conversations;
 pub mod events;
 pub mod folders;
+pub mod needs_you;
 pub mod notes;
 pub mod proposals;
 pub mod tasks;
@@ -30,6 +31,7 @@ pub fn all() -> Vec<Cmd> {
         calendars::command(),
         working_on::command(),
         team::command(),
+        needs_you::command(),
         proposals::command(),
         brief::command(),
         conversations::command(),
