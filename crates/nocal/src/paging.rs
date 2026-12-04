@@ -240,14 +240,15 @@ pub fn to_list_output(
     Ok(json!({"items": items, "next": next_cursor(body.get("next"), query)?}))
 }
 
-/// The query pairs for a `PageQuery`: `page` then `per_page`, as set.
+/// The query pairs for a `PageQuery`: `per_page` then `page`, as set (the
+/// key order of the TS `pageQuery` object).
 pub fn page_pairs(query: &PageQuery) -> Vec<(String, String)> {
     let mut pairs = Vec::new();
-    if let Some(p) = query.page {
-        pairs.push(("page".to_string(), p.to_string()));
-    }
     if let Some(p) = query.per_page {
         pairs.push(("per_page".to_string(), p.to_string()));
+    }
+    if let Some(p) = query.page {
+        pairs.push(("page".to_string(), p.to_string()));
     }
     pairs
 }
