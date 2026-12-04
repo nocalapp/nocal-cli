@@ -6,6 +6,11 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `nocal update` restarts the agent companion only when it runs the nocal
+  being updated. A companion that runs another nocal is left alone.
+
 ## [0.2.5] - 2026-12-03
 
 ### Changed
