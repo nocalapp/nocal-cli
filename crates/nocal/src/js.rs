@@ -75,6 +75,17 @@ pub fn to_js_string(value: &Value) -> String {
     }
 }
 
+/// JavaScript's `\s` (and what `trim()` drops): Unicode white space and
+/// line breaks, plus U+FEFF, but not U+0085.
+pub fn is_space(c: char) -> bool {
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
+}
+
+/// `text.trim()`.
+pub fn trim(text: &str) -> &str {
+    text.trim_matches(is_space)
+}
+
 /// `${value}` in a template string: `undefined` for a missing value.
 pub fn template(value: Option<&Value>) -> String {
     value
