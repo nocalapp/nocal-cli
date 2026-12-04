@@ -1,8 +1,7 @@
 //! Generated commands (port of `src/spec/run.ts`).
 //!
 //! `spec/commands.json` is written by `scripts/generate-commands.mjs` from
-//! the manifest, next to `src/generated/commands.ts`, and its `--check` is
-//! the drift check for both. Each spec becomes a command: path parameters
+//! the schema and the manifest, and its `--check` is the drift check. Each spec becomes a command: path parameters
 //! are arguments, query parameters and top-level body fields are flags, and
 //! the response is printed by the generated-command JSON rules.
 
@@ -133,7 +132,7 @@ pub struct BodySpec {
     pub fields: Vec<FieldSpec>,
 }
 
-/// How the response is read and printed. See `src/spec/types.ts`.
+/// How the response is read and printed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ResponseKind {
@@ -1213,5 +1212,64 @@ mod tests {
             assert_eq!(err.code, "not_available_yet");
             assert!(err.message.contains("is not available yet"));
         }
+    }
+
+    /// One list from scripts/reserved-flags.mjs: `export const <name> = [...];`.
+    fn reserved(name: &str) -> Vec<String> {
+        let source = include_str!("../../../scripts/reserved-flags.mjs");
+        let start = source
+            .find(&format!("export const {name} = ["))
+            .unwrap_or_else(|| panic!("{name} not found"));
+        let rest = &source[start..];
+        let open = rest.find('[').unwrap();
+        let close = rest.find(']').unwrap();
+        let mut list: Vec<String> = serde_json::from_str(&rest[open..=close]).expect("JSON list");
+        list.sort();
+        list
+    }
+
+    fn long_names(cmd: &Cmd) -> Vec<String> {
+        cmd.options
+            .iter()
+            .filter_map(|o| o.long.as_deref())
+            .map(|l| l.trim_start_matches("--").to_string())
+            .collect()
+    }
+
+    /// The generator refuses a schema field whose flag the CLI already
+    /// uses, from the lists in scripts/reserved-flags.mjs. A new global or
+    /// runtime flag fails here until the lists have it.
+    #[test]
+    fn reserved_flags_match_the_program() {
+        let mut global = long_names(&crate::program());
+        // --help is built in, outside the options.
+        global.push("help".into());
+        global.sort();
+        assert_eq!(global, reserved("GLOBAL_FLAGS"));
+
+        // A spec with every runtime feature: a page, a JSON body, a
+        // download and a confirm.
+        let all: CommandSpec = serde_json::from_value(json!({
+            "operationId": "thing_all", "command": ["things", "all"], "method": "POST",
+            "path": "/things/", "summary": "All.", "description": "All.",
+            "scopes": ["notes:write"], "pathParams": [], "query": [],
+            "body": {"contentType": "json", "required": false, "inputOnly": false, "fields": []},
+            "response": {"kind": "page"}, "destructive": true
+        }))
+        .unwrap();
+        let binary: CommandSpec = serde_json::from_value(json!({
+            "operationId": "thing_file", "command": ["things", "file"], "method": "GET",
+            "path": "/things/file/", "summary": "File.", "scopes": ["notes:read"],
+            "pathParams": [], "query": [], "body": null,
+            "response": {"kind": "binary"}, "destructive": false
+        }))
+        .unwrap();
+        let mut runtime: Vec<String> = [spec_command(&all, 0), spec_command(&binary, 1)]
+            .iter()
+            .flat_map(long_names)
+            .collect();
+        runtime.sort();
+        runtime.dedup();
+        assert_eq!(runtime, reserved("RUNTIME_FLAGS"));
     }
 }

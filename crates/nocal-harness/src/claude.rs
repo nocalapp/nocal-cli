@@ -1,8 +1,6 @@
 //! Claude Code: the flags, the files in the run folder, and the stream-json
 //! parser. Flags checked against `claude --help` (v2.1.333). See "Local agent"
 //! in CONTRACT.md for why each one is there.
-//!
-//! Keep in step with nocal-cli src/agent/claude.ts.
 
 use std::path::Path;
 

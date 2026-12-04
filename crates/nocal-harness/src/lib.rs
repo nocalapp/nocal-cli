@@ -7,11 +7,9 @@
 //! runtime: `run` blocks its thread and reports through a callback.
 //!
 //! Two programs use it: the nocal desktop app (through its own Tauri glue)
-//! and the nocal CLI. The TypeScript CLI in `src/agent` is the reference
-//! until the Rust CLI replaces it. `fixtures/harness-golden.json` holds the
-//! flags, env, run files and stream parser cases. `test/harness-golden.test.ts`
-//! writes and checks it for the TypeScript CLI, and `golden_tests.rs` checks
-//! this crate against the same file.
+//! and the nocal CLI. `fixtures/harness-golden.json` holds the flags, env,
+//! run files and stream parser cases, and `golden_tests.rs` checks this
+//! crate against it.
 
 pub mod claude;
 pub mod codex;
@@ -217,8 +215,7 @@ pub const CODE_FAILED: &str = "harness_failed";
 pub const CODE_NOT_LOGGED_IN: &str = "harness_not_logged_in";
 pub const CODE_MISSING: &str = "harness_missing";
 
-/// Error text that means the CLI is not logged in, for every harness. The
-/// same list as `LOGIN_NEEDLES` in nocal-cli src/agent/types.ts.
+/// Error text that means the CLI is not logged in, for every harness.
 const LOGIN_NEEDLES: &[&str] = &[
     "not logged in",
     "/login",

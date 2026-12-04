@@ -31,6 +31,9 @@ pub mod spec;
 pub mod style;
 pub mod update;
 
+#[cfg(test)]
+mod skill_tests;
+
 use args::{Action, Cmd, Opt, Outcome};
 use config::Env;
 use errors::{CliError, EXIT_OK, EXIT_USAGE, usage_error};
@@ -240,13 +243,6 @@ fn run_command(argv: &[String], env: Env) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn version_matches_package_json() {
-        let package = include_str!("../../../package.json");
-        let value: serde_json::Value = serde_json::from_str(package).unwrap();
-        assert_eq!(value["version"], http::VERSION);
-    }
 
     /// The npm package (npm/cli) is this version, and so is each
     /// per-platform package it depends on.

@@ -6,6 +6,13 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The TypeScript source is gone; no change for users. The CLI has been the
+  Rust program since 0.3.0 (GitHub releases and the install script) and
+  0.3.2 (npm), with the same commands, flags, help, `--json` output and
+  exit codes.
+
 ## [0.3.2] - 2026-12-04
 
 ### Fixed

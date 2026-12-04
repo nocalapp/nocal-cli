@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Vendor the nocal API's OpenAPI schema into schema/nocal-api.json.
 //
-// Usage: npm run sync:schema -- <version> [file | url]
+// Usage: node scripts/sync-schema.mjs <version> [file | url]
 //
 // <version> is the API release tag, such as v4.3.0. The schema's
 // info.version must match it, so the vendored copy is always a released
 // API. The source defaults to the live API's schema. After a sync, run
-// `npm run generate` and map any new operation in manifest/.
+// `node scripts/generate-commands.mjs` and map any new operation in manifest/.
 
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -47,4 +47,4 @@ if (schema.info?.version !== version) {
 
 await writeFile(target, `${JSON.stringify(schema, null, 2)}\n`);
 console.log(`sync:schema: wrote ${target} (schema version ${version})`);
-console.log("Next: npm run generate, then map any new operation in manifest/.");
+console.log("Next: node scripts/generate-commands.mjs, then map any new operation in manifest/.");

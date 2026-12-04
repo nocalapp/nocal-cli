@@ -14,10 +14,11 @@ Open an issue with the bug or feature template. For a security problem, see
 3. Run the checks:
 
    ```sh
-   npm run typecheck
-   npm test
-   npm run generate:api -- --check
-   npm run generate:commands -- --check
+   cargo fmt --all --check
+   cargo clippy --all-targets -- -D warnings
+   cargo test
+   cargo build -p nocal && NOCAL_BIN=target/debug/nocal cargo test -p nocal-contract
+   node scripts/generate-commands.mjs --check
    ```
 
 4. Add a line to `CHANGELOG.md` under `[Unreleased]` if users see the change.

@@ -114,7 +114,7 @@ mod tests {
     const P: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
     const I: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
 
-    /// Every way to spell a deciding route (the TS table in test/guard.test.ts).
+    /// Every way to spell a deciding route.
     fn refused() -> Vec<String> {
         let pu = P.to_uppercase();
         [
@@ -244,5 +244,62 @@ mod tests {
         )
         .unwrap();
         assert!(is_approve_route(url.path()));
+    }
+
+    /// The guard refuses exactly the schema operations the manifest marks
+    /// `decides_proposal`, and no generated command calls one.
+    #[test]
+    fn refuses_exactly_the_deciding_operations() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let read = |path: std::path::PathBuf| -> serde_json::Value {
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("json")
+        };
+        let fill = |path: &str| {
+            let mut out = String::new();
+            let mut in_param = false;
+            for c in path.chars() {
+                match c {
+                    '{' => in_param = true,
+                    '}' => {
+                        in_param = false;
+                        out.push_str("x1");
+                    }
+                    _ if !in_param => out.push(c),
+                    _ => {}
+                }
+            }
+            out
+        };
+        let schema = read(root.join("schema/nocal-api.json"));
+        let mut refused = Vec::new();
+        for (path, item) in schema["paths"].as_object().expect("paths") {
+            for method in ["get", "post", "put", "patch", "delete"] {
+                if let Some(id) = item[method]["operationId"].as_str()
+                    && is_approve_route(&fill(path))
+                {
+                    refused.push(id.to_string());
+                }
+            }
+        }
+        let mut deciding = Vec::new();
+        for entry in std::fs::read_dir(root.join("manifest")).expect("manifest") {
+            let path = entry.expect("entry").path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if !name.ends_with(".json") || name.starts_with('_') {
+                continue;
+            }
+            for (id, value) in read(path).as_object().expect("object") {
+                if value["exclude"] == "decides_proposal" {
+                    deciding.push(id.clone());
+                }
+            }
+        }
+        refused.sort();
+        deciding.sort();
+        assert_eq!(refused, deciding);
+        assert!(deciding.len() >= 4, "{deciding:?}");
+        for spec in &crate::spec::specs().commands {
+            assert!(!is_approve_route(&fill(&spec.path)), "{}", spec.path);
+        }
     }
 }

@@ -1,13 +1,10 @@
-//! Checks this crate against `fixtures/harness-golden.json`. The TypeScript
-//! CLI's `test/harness-golden.test.ts` writes that file from `src/agent` and
-//! checks it too, so the two can't drift silently. Its `models` are the model
-//! picker's list: the desktop app's agentEngine.spec checks `HARNESS_MODELS`
-//! against them.
+//! Checks this crate against `fixtures/harness-golden.json`, so a flag, an
+//! env var, a run file or a parser can't change by accident. Its `models`
+//! are the model picker's list: the desktop app's agentEngine.spec checks
+//! `HARNESS_MODELS` against them.
 //!
-//! To change a flag, an env var, a parser or a model: change the TypeScript
-//! CLI first, write the file again
-//! (`UPDATE_GOLDEN=1 npx vitest run test/harness-golden.test.ts`), then make
-//! these tests pass.
+//! To change a flag, an env var, a parser or a model on purpose: edit the
+//! fixture by hand, review the diff, then make these tests pass.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

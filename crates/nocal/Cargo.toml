@@ -1,6 +1,6 @@
 [package]
 name = "nocal"
-# Keep in step with package.json: a unit test checks it.
+# Keep in step with npm/cli/package.json: a unit test checks it.
 version = "0.3.2"
 description = "Command-line client for the nocal REST API, for scripts and coding agents."
 edition.workspace = true

@@ -47,20 +47,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The tag matches crates/nocal/Cargo.toml, package.json and npm/cli/package.json
+      - name: The tag matches crates/nocal/Cargo.toml and npm/cli/package.json
         id: version
         run: |
           cargo_version=$(cargo metadata --no-deps --format-version 1 --locked \
             | jq -r '.packages[] | select(.name == "nocal") | .version')
-          npm_version=$(node -p 'require("./package.json").version')
           launcher_version=$(node -p 'require("./npm/cli/package.json").version')
-          echo "Tag: $GITHUB_REF_NAME  Cargo.toml: $cargo_version  package.json: $npm_version  npm/cli/package.json: $launcher_version"
+          echo "Tag: $GITHUB_REF_NAME  Cargo.toml: $cargo_version  npm/cli/package.json: $launcher_version"
           if [ "$GITHUB_REF_NAME" != "v$cargo_version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match version $cargo_version in crates/nocal/Cargo.toml."
-            exit 1
-          fi
-          if [ "$GITHUB_REF_NAME" != "v$npm_version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match version $npm_version in package.json."
             exit 1
           fi
           if [ "$GITHUB_REF_NAME" != "v$launcher_version" ]; then
@@ -73,17 +68,8 @@ jobs:
             *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
             *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
           esac
-      - name: The Rust CLI has every command (crates/nocal-contract/pending.json is empty)
-        run: |
-          help=$(jq '.help | length' crates/nocal-contract/pending.json)
-          cases=$(jq '.cases | length' crates/nocal-contract/pending.json)
-          if [ "$help" != 0 ] || [ "$cases" != 0 ]; then
-            echo "::error::The Rust CLI does not pass everything yet: crates/nocal-contract/pending.json lists $help commands and $cases cases."
-            jq -c '{help, cases}' crates/nocal-contract/pending.json
-            exit 1
-          fi
 
-  # The tests of both builds: the TypeScript build is still the reference.
+  # The unit tests and the generator's drift check.
   test:
     needs: check-version
     runs-on: ubuntu-latest
@@ -95,10 +81,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
+      - run: node scripts/generate-commands.mjs --check
       - name: Install Rust
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal

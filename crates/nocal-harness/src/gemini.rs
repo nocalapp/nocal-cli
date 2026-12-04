@@ -11,8 +11,6 @@
 //! without symlink rights, or another drive) a 0600 copy. The run's cleanup
 //! deletes the run folder, and the copy with it.
 //! Admin system settings still apply, as they must.
-//!
-//! Keep in step with nocal-cli src/agent/gemini.ts.
 
 use std::path::{Path, PathBuf};
 

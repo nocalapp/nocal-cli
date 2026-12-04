@@ -33,9 +33,8 @@ pub fn engine_flag(h: Harness) -> &'static str {
     }
 }
 
-/// The models each CLI offers, besides its own default (`HARNESS_MODELS`
-/// in `src/agent/types.ts`; a test checks them against the harness golden
-/// file).
+/// The models each CLI offers, besides its own default (a test checks
+/// them against the harness golden file).
 pub fn harness_models(h: Harness) -> &'static [&'static str] {
     match h {
         Harness::ClaudeCode => &[

@@ -2,8 +2,6 @@
 //! parser. Flags checked against `codex exec --help` and `codex features list`
 //! (v0.169.0), and with a probe run against a fake MCP server. See "Local
 //! agent" in CONTRACT.md for why each one is there.
-//!
-//! Keep in step with nocal-cli src/agent/codex.ts.
 
 use std::path::Path;
 
