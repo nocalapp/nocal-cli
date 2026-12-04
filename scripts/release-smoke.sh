@@ -9,9 +9,11 @@
 # Checks, with no saved login and no network:
 #   1. `--version` prints exactly VERSION (install.sh and `nocal update` run it
 #      and compare the output),
-#   2. `--help` exits 0,
-#   3. `completion bash` exits 0 and prints a script, when the program has a
-#      completion command (the Rust CLI does not have it yet: then it is skipped).
+#   2. `--help` exits 0, and `setup`, `update` and `completion` exist (their
+#      own help prints): the installers run `nocal setup`, users run
+#      `nocal update`, and setup installs completion,
+#   3. `setup --json` exits 0 with an empty config folder and no terminal,
+#   4. `completion bash` exits 0 and prints a script.
 set -euo pipefail
 
 program=${1:?usage: scripts/release-smoke.sh PROGRAM VERSION [RUNNER...]}
@@ -31,17 +33,29 @@ if [ "$got" != "$want" ]; then
 fi
 echo "$name --version: $got"
 
-help=$("$@" "$program" --help | tr -d '\r')
+"$@" "$program" --help >/dev/null
 echo "$name --help: ok"
 
-# Commander-style help lists each command at the start of an indented line.
-if printf '%s\n' "$help" | grep -Eq '^ +completion( |$)'; then
-  script=$("$@" "$program" completion bash)
-  if [ -z "$script" ]; then
-    echo "::error::$name completion bash printed nothing."
+# An unknown command with --help may print the top-level help and exit 0, so
+# check that the help is the command's own.
+for cmd in setup update completion; do
+  help=$("$@" "$program" "$cmd" --help 2>&1 | tr -d '\r') || true
+  if ! printf '%s\n' "$help" | grep -q "^Usage: nocal $cmd"; then
+    echo "::error::$name has no $cmd command."
     exit 1
   fi
-  echo "$name completion bash: ok"
-else
-  echo "::notice::$name has no completion command yet, so completion bash was not run."
+  echo "$name $cmd --help: ok"
+done
+
+if ! "$@" "$program" setup --json </dev/null >/dev/null; then
+  echo "::error::$name setup --json failed with an empty config folder."
+  exit 1
 fi
+echo "$name setup --json: ok"
+
+script=$("$@" "$program" completion bash)
+if [ -z "$script" ]; then
+  echo "::error::$name completion bash printed nothing."
+  exit 1
+fi
+echo "$name completion bash: ok"
