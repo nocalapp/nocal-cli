@@ -737,6 +737,376 @@
           }
         ]
       }
+    },
+    {
+      "name": "get text narrative and threads",
+      "argv": [
+        "working-on",
+        "get"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/working-on/",
+          "json": {
+            "narrative": "Line one\nLine \u001b[31mtwo",
+            "updated_by": "Claude Code\u0007",
+            "team_visible": true,
+            "updated_at": "2025-11-01T08:00:00Z",
+            "threads": [
+              {
+                "id": "t1",
+                "title": "Ship ‮it",
+                "status": "active",
+                "summary": "Tests\tpass",
+                "last_activity_at": "2025-11-01T08:00:00Z",
+                "links": [
+                  "https://x.example/1"
+                ],
+                "pinned": true,
+                "hidden_from_team": false,
+                "sources": [
+                  "nocal"
+                ]
+              },
+              {
+                "id": "t2",
+                "title": "Docs",
+                "status": "waiting",
+                "summary": "",
+                "last_activity_at": "2025-11-01T08:00:00Z"
+              }
+            ],
+            "reporters": [
+              {
+                "source_client": "Codex",
+                "occurred_at": "2025-11-01T08:00:00Z",
+                "extra": 1
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Line one\nLine [31mtwo\n\nThreads:\n  [active] Ship it: Tests pass  t1\n  [waiting] Docs  t2\nShared with your team: yes\nUpdated 2025-11-01T08:00:00Z by Claude Code\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/working-on/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get missing optional fields",
+      "argv": [
+        "working-on",
+        "get"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/working-on/",
+          "json": {
+            "narrative": "",
+            "updated_by": "",
+            "threads": [
+              {
+                "id": "t3",
+                "title": "Bare",
+                "status": "done",
+                "summary": "s",
+                "last_activity_at": "2025-10-01T00:00:00Z",
+                "links": null,
+                "pinned": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "narrative": "",
+          "team_visible": false,
+          "updated_at": null,
+          "updated_by": "",
+          "threads": [
+            {
+              "id": "t3",
+              "title": "Bare",
+              "status": "done",
+              "summary": "s",
+              "last_activity_at": "2025-10-01T00:00:00Z",
+              "links": [],
+              "pinned": false,
+              "hidden_from_team": false,
+              "sources": []
+            }
+          ],
+          "reporters": []
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/working-on/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get text no narrative",
+      "argv": [
+        "working-on",
+        "get"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/working-on/",
+          "json": {
+            "narrative": "",
+            "updated_by": "",
+            "threads": [
+              {
+                "id": "t3",
+                "title": "Bare",
+                "status": "done",
+                "summary": "s",
+                "last_activity_at": "2025-10-01T00:00:00Z",
+                "links": null,
+                "pinned": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Threads:\n  [done] Bare: s  t3\nShared with your team: no\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/working-on/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "update every field",
+      "argv": [
+        "working-on",
+        "update",
+        "Ship it",
+        "--summary",
+        "PR open",
+        "--status",
+        "waiting",
+        "--link",
+        "https://github.com/a/b/pull/1",
+        "--link",
+        "https://example.com/x?y=1#z",
+        "--thread",
+        "t1"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/working-on/updates/",
+          "json": {
+            "updated": 1,
+            "created": 0,
+            "thread_ids": [
+              "t1"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "updated": 1,
+          "created": 0,
+          "thread_ids": [
+            "t1"
+          ],
+          "thread_id": "t1"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/working-on/updates/",
+            "body": {
+              "threads": [
+                {
+                  "thread_id": "t1",
+                  "title": "Ship it",
+                  "status": "waiting",
+                  "summary": "PR open",
+                  "links": [
+                    "https://github.com/a/b/pull/1",
+                    "https://example.com/x?y=1#z"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "update text created",
+      "argv": [
+        "working-on",
+        "update",
+        "New one"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/working-on/updates/",
+          "json": {
+            "updated": 0,
+            "created": 1,
+            "thread_ids": [
+              "t\u001b9"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Created thread t9.\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/working-on/updates/",
+            "body": {
+              "threads": [
+                {
+                  "title": "New one"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "update link with user info",
+      "argv": [
+        "working-on",
+        "update",
+        "x",
+        "--link",
+        "https://me:pw@example.com/"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--link \"https://me:pw@example.com/\" has a user name or password. Send an https:// URL with a punycode host and a percent-encoded path."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "update link not ascii",
+      "argv": [
+        "working-on",
+        "update",
+        "x",
+        "--link",
+        "https://bücher.example/"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--link \"https://bücher.example/\" has spaces, control characters or characters that are not ASCII. Send an https:// URL with a punycode host and a percent-encoded path."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "update link without host",
+      "argv": [
+        "working-on",
+        "update",
+        "x",
+        "--link",
+        "https:///path"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--link \"https:///path\" does not start with https:// and a host. Send an https:// URL with a punycode host and a percent-encoded path."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "update blank thread",
+      "argv": [
+        "working-on",
+        "update",
+        "--thread",
+        " "
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--thread needs a thread id."
+          }
+        },
+        "requests": []
+      }
     }
   ]
 }

@@ -3,20 +3,14 @@
   "cases": [
     "brief/",
     "calendars/",
-    "conversations/",
     "events/",
     "folders-tree/",
     "needs-you/",
     "notes/",
-    "proposals/",
     "tasks/",
     "tasks-toggle/",
-    "team/",
     "week/",
-    "working-on/",
-    "global/missing argument is usage",
-    "guard/curated proposals get with an approve path in the id",
-    "guard/curated proposals get with dot-dot to reject"
+    "global/missing argument is usage"
   ],
   "help": [
     "agent",
@@ -35,9 +29,6 @@
     "calendars get",
     "calendars list",
     "completion",
-    "conversations",
-    "conversations get",
-    "conversations list",
     "events get",
     "events list",
     "folders tree",
@@ -54,22 +45,14 @@
     "notes trash empty",
     "notes trash restore",
     "notes unpin",
-    "proposals",
-    "proposals get",
-    "proposals list",
     "setup",
     "tasks",
     "tasks add",
     "tasks done",
     "tasks list",
     "tasks undo",
-    "team",
-    "team list",
     "update",
     "week",
-    "week start",
-    "working-on",
-    "working-on get",
-    "working-on update"
+    "week start"
   ]
 }

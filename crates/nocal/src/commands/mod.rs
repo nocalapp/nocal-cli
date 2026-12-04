@@ -2,12 +2,24 @@
 
 pub mod api;
 pub mod config;
+pub mod conversations;
+pub mod proposals;
+pub mod team;
 pub mod whoami;
+pub mod working_on;
 
 use crate::args::Cmd;
 
 /// Every curated command, in help order. A new command adds its module
 /// above and one line here.
 pub fn all() -> Vec<Cmd> {
-    vec![whoami::command(), api::command(), config::command()]
+    vec![
+        whoami::command(),
+        working_on::command(),
+        team::command(),
+        proposals::command(),
+        conversations::command(),
+        api::command(),
+        config::command(),
+    ]
 }

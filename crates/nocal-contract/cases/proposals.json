@@ -2359,6 +2359,325 @@
           }
         ]
       }
+    },
+    {
+      "name": "list text expired, resolved and no link",
+      "argv": [
+        "proposals",
+        "list",
+        "--status",
+        "all"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/",
+          "json": {
+            "proposals": [
+              {
+                "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+                "title": "Old \u001bone",
+                "status": "pending",
+                "created_at": "2025-01-01T00:00:00Z",
+                "expires_at": "2025-01-02T00:00:00Z",
+                "review_url": null,
+                "items": [
+                  {
+                    "id": "i1",
+                    "kind": "focus_block",
+                    "status": "pending",
+                    "preview": null
+                  }
+                ]
+              },
+              {
+                "id": "1a1b2c3d4e5f60718293a4b5c6d7e8f9",
+                "title": "Done",
+                "status": "resolved",
+                "created_at": "2025-01-01T00:00:00Z",
+                "expires_at": "2025-01-02T00:00:00Z",
+                "review_url": "https://app.nocal.app/p/1",
+                "items": []
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "0a1b2c3d4e5f60718293a4b5c6d7e8f9  expired  Old one (1 change)\n  Review in nocal: open it in the nocal app.\n1a1b2c3d4e5f60718293a4b5c6d7e8f9  resolved  Done (0 changes)\n  Review in nocal: https://app.nocal.app/p/1\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/",
+            "query": {
+              "status": "all",
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get missing optional fields",
+      "argv": [
+        "proposals",
+        "get",
+        "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/",
+          "json": {
+            "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+            "title": "T",
+            "status": "pending",
+            "created_at": "2025-01-01T00:00:00Z",
+            "expires_at": "2025-01-02T00:00:00Z",
+            "items": [
+              {
+                "id": "i1",
+                "kind": "event_move",
+                "status": "pending",
+                "preview": {
+                  "title": 7,
+                  "attendee_count": "2",
+                  "notifies_attendees": "yes"
+                }
+              },
+              {
+                "id": "i2",
+                "kind": "decline",
+                "status": "pending",
+                "preview": {
+                  "organizer": {
+                    "name": "No email"
+                  }
+                }
+              },
+              {
+                "id": "i3",
+                "kind": "decline",
+                "status": "pending",
+                "preview": {
+                  "organizer": "bob"
+                }
+              },
+              {
+                "id": "i4",
+                "kind": "focus_block",
+                "status": "pending",
+                "preview": [
+                  1,
+                  2
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+          "title": "T",
+          "rationale": "",
+          "status": "pending",
+          "source_client": "",
+          "run_id": null,
+          "created_at": "2025-01-01T00:00:00Z",
+          "expires_at": "2025-01-02T00:00:00Z",
+          "review_url": null,
+          "items": [
+            {
+              "id": "i1",
+              "kind": "event_move",
+              "status": "pending",
+              "reason": "",
+              "preview": {
+                "event_id": null,
+                "title": null,
+                "old_start": null,
+                "old_end": null,
+                "new_start": null,
+                "new_end": null,
+                "attendee_count": null,
+                "notifies_attendees": false
+              },
+              "error_code": "",
+              "applied_ref": "",
+              "decided_at": null
+            },
+            {
+              "id": "i2",
+              "kind": "decline",
+              "status": "pending",
+              "reason": "",
+              "preview": {
+                "event_id": null,
+                "title": null,
+                "start": null,
+                "end": null,
+                "comment": null,
+                "organizer": null
+              },
+              "error_code": "",
+              "applied_ref": "",
+              "decided_at": null
+            },
+            {
+              "id": "i3",
+              "kind": "decline",
+              "status": "pending",
+              "reason": "",
+              "preview": {
+                "event_id": null,
+                "title": null,
+                "start": null,
+                "end": null,
+                "comment": null,
+                "organizer": null
+              },
+              "error_code": "",
+              "applied_ref": "",
+              "decided_at": null
+            },
+            {
+              "id": "i4",
+              "kind": "focus_block",
+              "status": "pending",
+              "reason": "",
+              "preview": null,
+              "error_code": "",
+              "applied_ref": "",
+              "decided_at": null
+            }
+          ]
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get text resolved without previews",
+      "argv": [
+        "proposals",
+        "get",
+        "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/",
+          "json": {
+            "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+            "title": "T",
+            "status": "resolved",
+            "rationale": "",
+            "source_client": "",
+            "created_at": "2025-01-01T00:00:00Z",
+            "expires_at": "2025-01-02T00:00:00Z",
+            "review_url": "https://app.nocal.app/p/\u001b1",
+            "items": [
+              {
+                "id": "i1",
+                "kind": "event_move",
+                "status": "approved",
+                "reason": "Because\nyes",
+                "preview": {}
+              },
+              {
+                "id": "i2",
+                "kind": "weekly_note_section",
+                "status": "pending",
+                "preview": {
+                  "heading": null
+                }
+              },
+              {
+                "id": "i3",
+                "kind": "odd\u0007kind",
+                "status": "pending",
+                "preview": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "T\nStatus: resolved\nExpires: 2025-01-02T00:00:00Z\nId: 0a1b2c3d4e5f60718293a4b5c6d7e8f9\nChanges:\n  [approved] Move \"(no title)\" from ? to ?  (Because yes)\n  [pending] Add \"\" to the weekly note for ?\n  [pending] oddkind\n\nApprove or reject it in nocal: https://app.nocal.app/p/1\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get dot-dot id",
+      "argv": [
+        "proposals",
+        "get",
+        ".."
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"..\" is not a proposal id. Use an id from `nocal proposals list`."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "get uppercase id",
+      "argv": [
+        "proposals",
+        "get",
+        "0A1B2C3D4E5F60718293A4B5C6D7E8F9"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "\"0A1B2C3D4E5F60718293A4B5C6D7E8F9\" is not a proposal id. Use an id from `nocal proposals list`."
+          }
+        },
+        "requests": []
+      }
     }
   ]
 }
