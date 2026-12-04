@@ -31,6 +31,8 @@ use serde::{Deserialize, Serialize};
 
 /// How long one detection command (`--version`, `auth status`) may take.
 const CHECK_LIMIT: Duration = Duration::from_secs(15);
+/// How long a run that ended waits for the last stdout lines.
+const DRAIN_WAIT: Duration = Duration::from_secs(1);
 /// Stdout lines read ahead of the run loop.
 const STDOUT_QUEUE_LINES: usize = 256;
 /// How long a stopped group gets between SIGTERM and SIGKILL.
@@ -869,8 +871,15 @@ fn run_in(
     #[cfg(unix)]
     signal_group(pgid, Signal::Term);
 
-    // Lines still queued from stdout count, up to the result.
-    while let Ok(line) = rx.try_recv() {
+    // Lines still queued from stdout count, up to the result. The queue is
+    // bounded, so the reader may still hold lines it has not sent: wait for
+    // its end (the group is gone, so the pipe ends soon), at most DRAIN_WAIT.
+    let drain_until = Instant::now() + DRAIN_WAIT;
+    loop {
+        let left = drain_until.saturating_duration_since(Instant::now());
+        let Ok(line) = rx.recv_timeout(left) else {
+            break;
+        };
         for event in parser.line(&line) {
             if matches!(event, LocalAgentEvent::Done { .. }) {
                 done = Some(event);
