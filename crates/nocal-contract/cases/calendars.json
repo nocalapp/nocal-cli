@@ -581,6 +581,164 @@
           }
         ]
       }
+    },
+    {
+      "name": "list text messy names",
+      "argv": [
+        "calendars",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/",
+          "json": {
+            "count": 2,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "c1",
+                "name": null,
+                "remote_id": "me@x\u001b[1m",
+                "time_zone": "UTC",
+                "calendar_account": "a1",
+                "is_primary": true
+              },
+              {
+                "id": "c2",
+                "name": "Team‮",
+                "remote_id": "t@x",
+                "time_zone": "UTC",
+                "calendar_account": "a1"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "c1  me@x[1m  (primary)\nc2  Team\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get text minimal",
+      "argv": [
+        "calendars",
+        "get",
+        "c2"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/c2/",
+          "json": {
+            "id": "c2",
+            "remote_id": "t@x",
+            "time_zone": "Europe/\u001bBerlin",
+            "calendar_account": "a1",
+            "writeable": true
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "t@x\nId: c2\nProvider id: t@x\nTime zone: Europe/Berlin\nWriteable: yes\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/c2/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get json minimal",
+      "argv": [
+        "calendars",
+        "get",
+        "c2"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/c2/",
+          "json": {
+            "id": "c2",
+            "remote_id": "t@x",
+            "time_zone": "UTC",
+            "calendar_account": "a1",
+            "name": null,
+            "color": "#fff"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "c2",
+          "name": null,
+          "is_primary": false,
+          "time_zone": "UTC",
+          "color": "#fff",
+          "writeable": false,
+          "is_owned": false,
+          "calendar_account": "a1",
+          "remote_id": "t@x"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/c2/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get empty id is usage",
+      "argv": [
+        "calendars",
+        "get",
+        ""
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Pass a calendar id, or leave it out for your primary calendar."
+          }
+        },
+        "requests": []
+      }
     }
   ]
 }
