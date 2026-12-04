@@ -1,12 +1,16 @@
 //! Curated commands ported so far. See `src/commands/` in the TS CLI.
 
+pub mod agent;
 pub mod api;
+pub mod ask;
 pub mod brief;
 pub mod calendars;
 pub mod config;
 pub mod conversations;
 pub mod events;
 pub mod folders;
+pub mod login;
+pub mod logout;
 pub mod needs_you;
 pub mod notes;
 pub mod proposals;
@@ -22,6 +26,8 @@ use crate::args::Cmd;
 /// above and one line here.
 pub fn all() -> Vec<Cmd> {
     vec![
+        login::command(),
+        logout::command(),
         whoami::command(),
         notes::command(),
         folders::command(),
@@ -34,7 +40,9 @@ pub fn all() -> Vec<Cmd> {
         needs_you::command(),
         proposals::command(),
         brief::command(),
+        ask::command(),
         conversations::command(),
+        agent::command(),
         api::command(),
         config::command(),
     ]

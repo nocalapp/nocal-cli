@@ -6,6 +6,7 @@
 //! saved value.
 
 use crate::args::{OptMap, OptMapExt};
+use crate::auth::oauth::TokenClient;
 use crate::auth::session::{Session, StoredSession};
 use crate::auth::store::{FileTokenStore, credentials_path};
 use crate::config::{
@@ -107,13 +108,57 @@ impl Ctx {
         })
     }
 
-    fn env_token_ignored(&self) -> Result<bool> {
+    /// True when NOCAL_TOKEN must not be sent (`--api-url`, or a profile
+    /// `api_url` for another API).
+    fn env_token_ignored_for(&self) -> Result<bool> {
         let (flag, config) = self.url_flags()?;
         Ok(env_token_ignored_for(&UrlOptions {
             api_url_flag: flag.as_deref(),
             env: &self.env,
             api_url_config: config.as_deref(),
         }))
+    }
+
+    /// NOCAL_TOKEN, if it applies. It belongs to the API in NOCAL_API_URL
+    /// (or the default API), so `--api-url` turns it off.
+    pub fn env_token(&self) -> Result<Option<String>> {
+        if self.env_token_ignored_for()? {
+            return Ok(None);
+        }
+        Ok(env_value(&self.env, "NOCAL_TOKEN").map(str::to_string))
+    }
+
+    /// True when NOCAL_TOKEN is set but `--api-url` turns it off.
+    pub fn env_token_ignored(&self) -> Result<bool> {
+        Ok(self.env_token_ignored_for()? && env_value(&self.env, "NOCAL_TOKEN").is_some())
+    }
+
+    /// The profile's saved logins.
+    pub fn store(&self) -> Result<FileTokenStore> {
+        Ok(FileTokenStore::new(
+            credentials_path(&config_dir(&self.env)),
+            &self.profile()?,
+        ))
+    }
+
+    /// The token client for an auth server, such as the one a saved login came from.
+    pub fn token_client_for(&self, auth_url: &str) -> Result<TokenClient> {
+        Ok(TokenClient::for_auth_url(
+            auth_url,
+            &user_agent(),
+            self.timeout_ms()?,
+        ))
+    }
+
+    /// An API client for a token we already hold (a login in progress, or
+    /// a run token). It never refreshes and never reads the saved login.
+    pub fn fixed_token_api(&self, session: Session, api_url: &str) -> Result<ApiClient> {
+        Ok(ApiClient {
+            base_url: api_url.to_string(),
+            session,
+            user_agent: user_agent(),
+            timeout_ms: self.timeout_ms()?,
+        })
     }
 
     /// NOCAL_TIMEOUT wins, so the file is read only without it.
@@ -128,12 +173,8 @@ impl Ctx {
 
     pub fn api(&self) -> Result<ApiClient> {
         let endpoints = self.endpoints()?;
-        let ignored = self.env_token_ignored()?;
-        let env_token = if ignored {
-            None
-        } else {
-            env_value(&self.env, "NOCAL_TOKEN").map(str::to_string)
-        };
+        let ignored = self.env_token_ignored_for()?;
+        let env_token = self.env_token()?;
         // As the TS CLI: a bad --profile or NOCAL_PROFILE is a usage error
         // even when NOCAL_TOKEN means no profile is read.
         let profile = self.profile()?;

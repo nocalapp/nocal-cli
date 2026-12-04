@@ -41,6 +41,8 @@ pub struct Opt {
     pub choices: Option<Vec<String>>,
     /// The root's `--version`.
     pub version: bool,
+    /// Left out of help (Commander's `hideHelp()`).
+    pub hidden: bool,
     /// `requiredOption()`: the command fails without it.
     pub mandatory: bool,
 }
@@ -70,8 +72,14 @@ impl Opt {
             collect: false,
             choices: None,
             version: false,
+            hidden: false,
             mandatory: false,
         }
+    }
+
+    pub fn hide_help(mut self) -> Opt {
+        self.hidden = true;
+        self
     }
 
     /// Commander's `requiredOption()`.
@@ -723,7 +731,7 @@ fn help_option() -> Opt {
 }
 
 fn visible_options(cmd: &Cmd) -> Vec<Opt> {
-    let mut list = cmd.options.clone();
+    let mut list: Vec<Opt> = cmd.options.iter().filter(|o| !o.hidden).cloned().collect();
     list.push(help_option());
     list
 }

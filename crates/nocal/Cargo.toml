@@ -20,6 +20,11 @@ url = "2"
 # Blocking HTTP client. rustls with ring and the Mozilla roots (no OpenSSL);
 # gzip, because fetch() also asks for and decodes gzip.
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+# Random bytes, SHA-256 and HMAC for login (PKCE), the companion's pairing
+# and update. Already linked through rustls.
+ring = "0.17"
+# Finds and runs Claude Code, Codex and Gemini CLI headless; shared with the desktop app.
+nocal-harness = { path = "../nocal-harness" }
 
 [target.'cfg(unix)'.dependencies]
 # getuid, to refuse a config folder another user owns.

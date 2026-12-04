@@ -2,12 +2,11 @@
 //! `src/auth/oauth.ts`): gives the API client a bearer token, and refreshes
 //! a saved login when it is about to expire or the API answers 401.
 
+use super::oauth::{TokenClient, TokenError, refresh_tokens};
 use super::store::{FileTokenStore, StoredTokens, TokenUpdate};
 use crate::config::{legacy_auth_url, normalize_base_url, token_url};
-use crate::errors::{CliError, Result, api_error, auth_error};
-use crate::http::{SendError, network_error, read_error, send_raw};
+use crate::errors::{Result, auth_error};
 use serde_json::Value;
-use std::io::Read;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Refresh this long before the access token expires.
@@ -16,7 +15,6 @@ const EXPIRY_MARGIN_MS: f64 = 60_000.0;
 /// many times, this far apart: another process may be saving a new one.
 const ROTATION_RETRIES: usize = 5;
 const ROTATION_RETRY_DELAY: Duration = Duration::from_millis(200);
-const CLIENT_ID: &str = "nocal-cli";
 
 pub const ENV_TOKEN_IGNORED: &str = "NOCAL_TOKEN is ignored with --api-url or a profile api_url. Set NOCAL_API_URL instead, or run `nocal login`.";
 
@@ -33,6 +31,9 @@ pub enum Session {
     Env(String),
     /// A saved login in `credentials.json`.
     Stored(StoredSession),
+    /// A token we already hold, from a login in progress: never refreshed,
+    /// and its errors speak of the login, not NOCAL_TOKEN.
+    Login(String),
 }
 
 pub struct StoredSession {
@@ -51,7 +52,7 @@ impl Session {
 
     pub fn get_access_token(&self) -> Result<String> {
         match self {
-            Session::Env(token) => Ok(token.clone()),
+            Session::Env(token) | Session::Login(token) => Ok(token.clone()),
             Session::Stored(s) => s.get_access_token(),
         }
     }
@@ -59,7 +60,7 @@ impl Session {
     /// A new access token after a 401, or `None` if refresh is not possible.
     pub fn refresh_after_unauthorized(&self, rejected: &str) -> Result<Option<String>> {
         match self {
-            Session::Env(_) => Ok(None),
+            Session::Env(_) | Session::Login(_) => Ok(None),
             Session::Stored(s) => s.refresh_after_unauthorized(rejected),
         }
     }
@@ -67,7 +68,7 @@ impl Session {
     /// The scopes the saved login was granted, when known.
     pub fn granted_scopes(&self) -> Option<Vec<String>> {
         match self {
-            Session::Env(_) => None,
+            Session::Env(_) | Session::Login(_) => None,
             Session::Stored(s) => {
                 let tokens = s.store.get(&s.api_url).ok()??;
                 let scope = tokens.get("scope")?.as_str()?.trim().to_string();
@@ -152,12 +153,13 @@ impl StoredSession {
         // A refresh rotates the refresh token on the server. If we cannot
         // save the new one, the login would be dead, so check first.
         self.store.assert_writable()?;
-        match refresh_tokens(
-            &token_url(&auth_url),
-            &refresh_token,
-            &self.user_agent,
-            self.timeout_ms,
-        ) {
+        let client = TokenClient {
+            token_url: token_url(&auth_url),
+            revoke_url: String::new(),
+            user_agent: self.user_agent.clone(),
+            timeout_ms: self.timeout_ms,
+        };
+        match refresh_tokens(&client, &refresh_token) {
             Ok(response) => {
                 let mut next = to_stored_tokens(&response, now_ms(), Some(&refresh_token));
                 let access = next
@@ -171,7 +173,7 @@ impl StoredSession {
                 self.store.set(&self.api_url, &next)?;
                 Ok(access)
             }
-            Err(RefreshError::OAuth) => {
+            Err(TokenError::OAuth { .. }) => {
                 if let Some(latest) = self.wait_for_rotation(&refresh_token)? {
                     return Ok(access_token(&latest));
                 }
@@ -180,7 +182,7 @@ impl StoredSession {
                     "auth_expired",
                 ))
             }
-            Err(RefreshError::Other(err)) => Err(err),
+            Err(TokenError::Other(err)) => Err(err),
         }
     }
 
@@ -246,109 +248,12 @@ pub fn to_stored_tokens(
     ]
 }
 
-enum RefreshError {
-    /// The server refused these credentials (RFC 6749 section 5.2).
-    OAuth,
-    Other(CliError),
-}
-
-/// `application/x-www-form-urlencoded`, as URLSearchParams writes it.
-fn form_encode(pairs: &[(&str, &str)]) -> String {
-    let mut out = url::form_urlencoded::Serializer::new(String::new());
-    for (k, v) in pairs {
-        out.append_pair(k, v);
-    }
-    out.finish()
-}
-
-fn refresh_tokens(
-    token_url: &str,
-    refresh_token: &str,
-    user_agent: &str,
-    timeout_ms: u64,
-) -> std::result::Result<serde_json::Map<String, Value>, RefreshError> {
-    let body = form_encode(&[
-        ("grant_type", "refresh_token"),
-        ("client_id", CLIENT_ID),
-        ("refresh_token", refresh_token),
-    ]);
-    let headers = vec![
-        (
-            "Content-Type".to_string(),
-            "application/x-www-form-urlencoded".to_string(),
-        ),
-        ("Accept".to_string(), "application/json".to_string()),
-        ("User-Agent".to_string(), user_agent.to_string()),
-    ];
-    let other = RefreshError::Other;
-    let mut raw = send_raw(
-        "POST",
-        token_url,
-        &headers,
-        Some(body.into_bytes()),
-        timeout_ms,
-    )
-    .map_err(|e| other(network_error(token_url, e)))?;
-    if matches!(raw.status, 301 | 302 | 303 | 307 | 308) {
-        return Err(other(network_error_redirect()));
-    }
-    let mut bytes = Vec::new();
-    raw.body
-        .read_to_end(&mut bytes)
-        .map_err(|e| other(read_error(token_url, &e)))?;
-    let text = String::from_utf8_lossy(&bytes);
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    let body: Option<Value> = if text.is_empty() {
-        None
-    } else {
-        crate::js::parse(text)
-    };
-    let ok = (200..300).contains(&raw.status);
-    if !ok {
-        if matches!(raw.status, 400 | 401)
-            && body
-                .as_ref()
-                .and_then(|b| b.get("error"))
-                .is_some_and(Value::is_string)
-        {
-            return Err(RefreshError::OAuth);
-        }
-        let message = if raw.status >= 500 {
-            format!(
-                "The nocal auth server is unavailable (HTTP {} from {token_url}). Try again later.",
-                raw.status
-            )
-        } else {
-            format!(
-                "The nocal auth server returned an unexpected response (HTTP {} from {token_url}).",
-                raw.status
-            )
-        };
-        return Err(other(api_error(message, Some(raw.status))));
-    }
-    match body {
-        Some(Value::Object(map)) if map.get("access_token").is_some_and(Value::is_string) => {
-            Ok(map)
-        }
-        _ => Err(other(auth_error(
-            "The nocal auth server returned a token response without an access token.",
-            "auth_failed",
-        ))),
-    }
-}
-
-fn network_error_redirect() -> CliError {
-    let mut err = network_error("", SendError::Other(String::new()));
-    err.message = "The auth server answered with a redirect, which nocal does not follow.".into();
-    err
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::auth::store::credentials_path;
     use serde_json::json;
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     use std::path::PathBuf;
 

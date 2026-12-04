@@ -1,0 +1,395 @@
+{
+  "cases": [
+    {
+      "name": "install refused for an agent",
+      "argv": [
+        "agent",
+        "install"
+      ],
+      "env": {
+        "CLAUDECODE": "1"
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "agent_not_allowed",
+            "message": "An AI agent may not run `nocal agent install` (CLAUDECODE is set). The user runs it in a terminal."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "install refused for a nocal run",
+      "argv": [
+        "agent",
+        "install",
+        "--no-open"
+      ],
+      "env": {
+        "NOCAL_AGENT_RUN": "1"
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "agent_not_allowed",
+            "message": "An AI agent may not run `nocal agent install` (NOCAL_AGENT_RUN is set). The user runs it in a terminal."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "uninstall refused for an agent",
+      "argv": [
+        "agent",
+        "uninstall"
+      ],
+      "env": {
+        "GEMINI_CLI": "1"
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "agent_not_allowed",
+            "message": "An AI agent may not run `nocal agent uninstall` (GEMINI_CLI is set). The user runs it in a terminal."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "status bad port",
+      "argv": [
+        "agent",
+        "status",
+        "--port",
+        "80"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--port must be a number from 1024 to 65535: 80"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "serve bad port",
+      "argv": [
+        "agent",
+        "serve",
+        "--port",
+        "4x"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--port must be a number from 1024 to 65535: 4x"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "serve bad app url",
+      "argv": [
+        "agent",
+        "serve",
+        "--app-url",
+        "ftp://example.com"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--app-url must be an http or https URL: ftp://example.com"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "serve bad allowed origin",
+      "argv": [
+        "agent",
+        "serve",
+        "--allow-origin",
+        "ftp://example.com"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--allow-origin must be an http or https URL: ftp://example.com"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "pair bad port",
+      "argv": [
+        "agent",
+        "pair",
+        "--port",
+        "70000"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--port must be a number from 1024 to 65535: 70000"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "pair bad app url",
+      "argv": [
+        "agent",
+        "pair",
+        "--app-url",
+        "not a url"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--app-url is not a valid URL: not a url"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "unpair with nothing paired",
+      "argv": [
+        "agent",
+        "unpair"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "pairings_removed": 0
+        },
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "unpair removes every pairing",
+      "argv": [
+        "agent",
+        "unpair"
+      ],
+      "config": {
+        "agent-companion.json": {
+          "version": 1,
+          "tokens": [
+            {
+              "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "origin": "https://go.nocal.app",
+              "created_at": "2025-01-01T00:00:00.000Z"
+            },
+            {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "origin": "http://localhost:5173",
+              "created_at": "2025-01-02T00:00:00.000Z"
+            }
+          ],
+          "pending": {
+            "a_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "b_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "expires_at": 1,
+            "attempts": 0
+          }
+        }
+      },
+      "check_files": [
+        "{{CONFIG_DIR}}/agent-companion.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "pairings_removed": 2
+        },
+        "stderr": null,
+        "requests": [],
+        "files": {
+          "{{CONFIG_DIR}}/agent-companion.json": {
+            "json": {
+              "version": 1,
+              "tokens": [],
+              "pending": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "unpair text",
+      "argv": [
+        "agent",
+        "unpair"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        },
+        "agent-companion.json": {
+          "version": 1,
+          "tokens": [
+            {
+              "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "origin": "https://go.nocal.app",
+              "created_at": "2025-01-01T00:00:00.000Z"
+            },
+            {
+              "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "origin": "http://localhost:5173",
+              "created_at": "2025-01-02T00:00:00.000Z"
+            }
+          ],
+          "pending": {
+            "a_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "b_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "expires_at": 1,
+            "attempts": 0
+          }
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Removed 2 paired browser(s). Run `nocal agent pair` to pair again.\n",
+        "stderr": null,
+        "requests": []
+      }
+    },
+    {
+      "name": "engines bad engine",
+      "argv": [
+        "agent",
+        "engines",
+        "--engine",
+        "gpt"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--engine must be claude, codex or gemini: gpt"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "test refused inside a run",
+      "argv": [
+        "agent",
+        "test"
+      ],
+      "env": {
+        "NOCAL_RUN_TOKEN": "nocal_run_x"
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "agent_not_allowed",
+            "message": "`nocal agent test` can't run inside a nocal agent run (NOCAL_RUN_TOKEN is set): it would start a run inside a run."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "test bad model",
+      "argv": [
+        "agent",
+        "test",
+        "--model",
+        "a b"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--model must be a plain model name, such as sonnet: a b"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "test bad engine",
+      "argv": [
+        "agent",
+        "test",
+        "--engine",
+        "gpt"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--engine must be claude, codex or gemini: gpt"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "unknown subcommand",
+      "argv": [
+        "agent",
+        "start"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Unknown command 'start' (Did you mean status?)"
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}

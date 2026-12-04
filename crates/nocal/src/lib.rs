@@ -5,9 +5,11 @@
 //! `whoami`, `config` and the generated commands. Output, errors and exit
 //! codes match the TS CLI; `crates/nocal-contract` checks that.
 
+pub mod agent;
 pub mod args;
 pub mod auth;
 pub mod body;
+pub mod browser;
 pub mod commands;
 pub mod config;
 pub mod config_file;
@@ -24,6 +26,7 @@ pub mod output;
 pub mod paging;
 pub mod private_file;
 pub mod request;
+pub mod signals;
 pub mod spec;
 
 use args::{Action, Cmd, Opt, Outcome};

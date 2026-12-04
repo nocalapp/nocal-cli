@@ -43,7 +43,7 @@ fn page_of(body: &Value) -> RunPage {
 }
 
 /// A run or conversation id the CLI passes to the API.
-fn parse_run_id<'a>(value: &'a str, flag: &str) -> Result<&'a str> {
+pub(crate) fn parse_run_id<'a>(value: &'a str, flag: &str) -> Result<&'a str> {
     let ok = (1..=64).contains(&value.len())
         && value
             .bytes()
@@ -58,7 +58,7 @@ fn parse_run_id<'a>(value: &'a str, flag: &str) -> Result<&'a str> {
 }
 
 /// The error for a conversation id that matches no ask.
-fn conversation_not_found(id: &str) -> CliError {
+pub(crate) fn conversation_not_found(id: &str) -> CliError {
     CliError::new(
         format!("No conversation has id {id}. List them with `nocal conversations list`."),
         "conversation_not_found",
@@ -120,7 +120,10 @@ fn conversation_page(
 /// One conversation's runs, newest first, up to `MAX_RUN_PAGES` pages.
 /// `None` when this API can't list a conversation (an older API ignores
 /// `conversation_id` and sends no `conversation_id` on its runs).
-fn conversation_runs(api: &ApiClient, conversation_id: &str) -> Result<Option<Vec<Value>>> {
+pub(crate) fn conversation_runs(
+    api: &ApiClient,
+    conversation_id: &str,
+) -> Result<Option<Vec<Value>>> {
     let mut runs: Vec<Value> = Vec::new();
     let mut before: Option<String> = None;
     for i in 0..MAX_RUN_PAGES {
@@ -145,6 +148,23 @@ fn conversation_runs(api: &ApiClient, conversation_id: &str) -> Result<Option<Ve
             .filter(|r| is_ask(r) && conversation_of(r) == wanted)
             .collect(),
     ))
+}
+
+/// The newest ask run, for `nocal ask --continue`. `None` when there is
+/// none in the recent runs.
+pub(crate) fn latest_ask(api: &ApiClient) -> Result<Option<Value>> {
+    let mut before: Option<String> = None;
+    for _ in 0..MAX_RUN_PAGES {
+        let page = list_runs(api, before.as_deref())?;
+        if let Some(ask) = page.runs.iter().find(|r| is_ask(r)) {
+            return Ok(Some(ask.clone()));
+        }
+        if !page.has_more || page.runs.is_empty() {
+            return Ok(None);
+        }
+        before = page.runs.last().map(|r| text(r, "id"));
+    }
+    Ok(None)
 }
 
 /// The id of a conversation's newest turn, or `None` when there is none.

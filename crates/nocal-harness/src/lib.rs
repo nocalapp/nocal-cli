@@ -31,6 +31,10 @@ use serde::{Deserialize, Serialize};
 
 /// How long one detection command (`--version`, `auth status`) may take.
 const CHECK_LIMIT: Duration = Duration::from_secs(15);
+/// How long a run that ended waits for the last stdout lines.
+const DRAIN_WAIT: Duration = Duration::from_secs(1);
+/// Stdout lines read ahead of the run loop.
+const STDOUT_QUEUE_LINES: usize = 256;
 /// How long a stopped group gets between SIGTERM and SIGKILL.
 const KILL_GRACE: Duration = Duration::from_secs(3);
 /// How many stderr lines become the error when the CLI fails without a result.
@@ -65,7 +69,8 @@ impl Harness {
         }
     }
 
-    fn install_fix(self) -> &'static str {
+    /// How to install this CLI.
+    pub fn install_fix(self) -> &'static str {
         match self {
             Harness::ClaudeCode => claude::INSTALL_FIX,
             Harness::Codex => codex::INSTALL_FIX,
@@ -73,7 +78,8 @@ impl Harness {
         }
     }
 
-    fn login_fix(self) -> &'static str {
+    /// How to log in to this CLI.
+    pub fn login_fix(self) -> &'static str {
         match self {
             Harness::ClaudeCode => claude::LOGIN_FIX,
             Harness::Codex => codex::LOGIN_FIX,
@@ -476,6 +482,11 @@ fn check(harness: Harness) -> LocalHarness {
     found
 }
 
+/// Checks one CLI: installed, its version, logged in. It may take a few seconds.
+pub fn check_harness(harness: Harness) -> LocalHarness {
+    check(harness)
+}
+
 /// Checks every CLI, in parallel: each check may take a few seconds.
 pub fn detect() -> Vec<LocalHarness> {
     let checks: Vec<_> = Harness::ALL
@@ -742,7 +753,13 @@ fn run_in(
     let pgid = child.id();
     write_private(
         &dir.join(PID_FILE),
-        &format!("{pgid}\n{}\n", setup.program.program.display()),
+        // The third line is the process that owns the run, so a sweep with
+        // `keep_live_owner` keeps another live process's run.
+        &format!(
+            "{pgid}\n{}\n{}\n",
+            setup.program.program.display(),
+            std::process::id()
+        ),
     )?;
 
     // The first message, then EOF, so the CLI answers once and exits.
@@ -770,7 +787,9 @@ fn run_in(
         });
     }
     let stdout = child.stdout.take().expect("stdout is piped");
-    let (tx, rx) = mpsc::channel::<String>();
+    // Bounded: a CLI that writes faster than the run reads waits on its
+    // pipe, so its output never piles up in memory.
+    let (tx, rx) = mpsc::sync_channel::<String>(STDOUT_QUEUE_LINES);
     std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if tx.send(line).is_err() {
@@ -852,8 +871,15 @@ fn run_in(
     #[cfg(unix)]
     signal_group(pgid, Signal::Term);
 
-    // Lines still queued from stdout count, up to the result.
-    while let Ok(line) = rx.try_recv() {
+    // Lines still queued from stdout count, up to the result. The queue is
+    // bounded, so the reader may still hold lines it has not sent: wait for
+    // its end (the group is gone, so the pipe ends soon), at most DRAIN_WAIT.
+    let drain_until = Instant::now() + DRAIN_WAIT;
+    loop {
+        let left = drain_until.saturating_duration_since(Instant::now());
+        let Ok(line) = rx.recv_timeout(left) else {
+            break;
+        };
         for event in parser.line(&line) {
             if matches!(event, LocalAgentEvent::Done { .. }) {
                 done = Some(event);
@@ -904,15 +930,41 @@ fn run_in(
 /// the run's folder in its command line or as its working folder, since pids
 /// get reused.
 pub fn stop_leftover_runs(base_dir: &Path) -> usize {
+    sweep_runs(base_dir, false)
+}
+
+/// Like `stop_leftover_runs`, for a folder that many processes share (the
+/// CLI's `nocal ask` runs): it keeps a run whose owning process still runs,
+/// and a new folder whose run has not written its pid file yet.
+pub fn stop_dead_owner_runs(base_dir: &Path) -> usize {
+    sweep_runs(base_dir, true)
+}
+
+fn sweep_runs(base_dir: &Path, keep_live_owner: bool) -> usize {
     let Ok(entries) = std::fs::read_dir(base_dir) else {
         return 0;
     };
     let mut stopped = 0;
     for entry in entries.flatten() {
         let dir = entry.path();
-        let pid = std::fs::read_to_string(dir.join(PID_FILE))
-            .ok()
-            .and_then(|text| text.lines().next()?.trim().parse::<u32>().ok());
+        let text = std::fs::read_to_string(dir.join(PID_FILE)).ok();
+        let line = |n: usize| -> Option<u32> {
+            let l = text.as_deref()?.split('\n').nth(n)?.trim();
+            if l.is_empty() || !l.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            l.parse().ok()
+        };
+        let pid = line(0).filter(|p| *p != 0);
+        if keep_live_owner {
+            let keep = match line(2) {
+                None => pid.is_none() && folder_is_new(&dir),
+                Some(owner) => process_alive(owner),
+            };
+            if keep {
+                continue;
+            }
+        }
         // Windows: pids are reused and there is no cheap check that the
         // process is still the run's, so only the folder goes.
         #[cfg(windows)]
@@ -936,6 +988,33 @@ pub fn stop_leftover_runs(base_dir: &Path) -> usize {
         let _ = std::fs::remove_dir_all(&dir);
     }
     stopped
+}
+
+/// A run folder made in the last minute: its run may still be starting.
+fn folder_is_new(dir: &Path) -> bool {
+    std::fs::symlink_metadata(dir)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|age| age < std::time::Duration::from_secs(60))
+}
+
+/// True while a process with this pid runs (EPERM: it runs as another user).
+#[cfg(unix)]
+fn process_alive(pid: u32) -> bool {
+    if pid == std::process::id() {
+        return true;
+    }
+    // SAFETY: signal 0 only checks that the process exists.
+    let rc = unsafe { libc::kill(pid as libc::pid_t, 0) };
+    rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+/// Windows: no cheap check; treat another owner as alive, so a sweep never
+/// removes another terminal's run.
+#[cfg(not(unix))]
+fn process_alive(_pid: u32) -> bool {
+    true
 }
 
 /// How long a leftover run's group gets to die before the sweep goes on.
