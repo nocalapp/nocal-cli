@@ -1,0 +1,590 @@
+use super::*;
+use std::io::Write;
+use std::net::TcpListener;
+
+/// A folder under the system temp folder, removed on drop.
+pub struct TempDir(pub PathBuf);
+
+impl TempDir {
+    pub fn new(name: &str) -> TempDir {
+        let dir = std::env::temp_dir().join(format!(
+            "nocal-{name}-{}-{}",
+            std::process::id(),
+            crate::private_file::random_hex(6)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        TempDir(dir)
+    }
+
+    pub fn path(&self, name: &str) -> String {
+        self.0.join(name).display().to_string()
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn env(pairs: &[(&str, &str)]) -> Env {
+    pairs
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect()
+}
+
+const HASH: &str = "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
+
+#[test]
+fn checksums() {
+    let sums = format!(
+        "{HASH}  nocal-macos-arm64\r\n{}  nocal-linux-x64.gz\n{} *nocal-windows-x64.exe\nnot a line\n",
+        HASH.to_uppercase(),
+        HASH.replace('a', "c")
+    );
+    assert_eq!(sum_for(&sums, "nocal-macos-arm64").as_deref(), Some(HASH));
+    // Upper case comes back lower case.
+    assert_eq!(sum_for(&sums, "nocal-linux-x64.gz").as_deref(), Some(HASH));
+    // The binary-mode star.
+    assert_eq!(
+        sum_for(&sums, "nocal-windows-x64.exe"),
+        Some(HASH.replace('a', "c"))
+    );
+    assert_eq!(sum_for(&sums, "nocal-linux-arm64"), None);
+    assert_eq!(sum_for(&sums, "nocal-macos"), None);
+    // A hash with no space before the name does not count.
+    assert_eq!(sum_for(&format!("{HASH}nocal"), "nocal"), None);
+    assert_eq!(sum_for("", "nocal"), None);
+    // A 65-hex-digit run is not a hash and a name.
+    assert_eq!(sum_for(&format!("{HASH}a nocal"), "nocal"), None);
+}
+
+#[test]
+fn sha256() {
+    assert_eq!(
+        sha256_hex(b"abc"),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+}
+
+#[test]
+fn versions() {
+    assert!(newer("0.10.0", "0.9.0"));
+    assert!(!newer("0.9.0", "0.10.0"));
+    assert!(newer("v1.0.0", "0.9.9"));
+    assert!(!newer("1.0.0", "1.0.0"));
+    assert!(newer("1.0.0", "1.0.0-beta.1"));
+    assert!(!newer("1.0.0-beta.1", "1.0.0"));
+    assert!(newer("1.0.0-beta.10", "1.0.0-beta.9"));
+    assert!(newer("1.0.0-rc.1", "1.0.0-beta.2"));
+    assert!(!newer("1.0.0+build", "1.0.0"));
+    assert!(newer("1.0.1", "1.0"));
+    assert!(newer(" 0.3.0 ", "0.2.5"));
+
+    assert!(plausible("0.2.5"));
+    assert!(plausible("v1.2.3-beta.1+x"));
+    assert!(!plausible("1.2"));
+    assert!(!plausible("<html>"));
+    assert!(!plausible("1.2.3 "));
+    assert!(!plausible(&format!("1.2.3-{}", "a".repeat(40))));
+
+    assert_eq!(parse_version_output("0.2.5\n").as_deref(), Some("0.2.5"));
+    assert_eq!(
+        parse_version_output("nocal 0.3.0").as_deref(),
+        Some("0.3.0")
+    );
+    assert_eq!(parse_version_output("v0.3.0").as_deref(), Some("0.3.0"));
+    assert_eq!(parse_version_output("nocal0.3.0"), None);
+    assert_eq!(parse_version_output("Usage: nocal"), None);
+}
+
+#[test]
+fn build_names() {
+    // The release asset names: the Bun and the Rust builds share them.
+    assert_eq!(
+        build_name("darwin", "arm64").as_deref(),
+        Some("nocal-macos-arm64")
+    );
+    assert_eq!(
+        build_name("darwin", "x64").as_deref(),
+        Some("nocal-macos-x64")
+    );
+    assert_eq!(
+        build_name("linux", "x64").as_deref(),
+        Some("nocal-linux-x64")
+    );
+    assert_eq!(
+        build_name("linux", "arm64").as_deref(),
+        Some("nocal-linux-arm64")
+    );
+    assert_eq!(
+        build_name("win32", "x64").as_deref(),
+        Some("nocal-windows-x64.exe")
+    );
+    assert_eq!(build_name("win32", "arm64"), None);
+    assert_eq!(build_name("freebsd", "x64"), None);
+    assert_eq!(build_name("linux", "ia32"), None);
+}
+
+#[test]
+fn programs() {
+    let mut elf = vec![0x7f, 0x45, 0x4c, 0x46];
+    elf.resize(2000, 0);
+    assert!(is_program(&elf));
+    assert!(!is_program(&elf[..900]));
+    let mut html = b"<html>".to_vec();
+    html.resize(2000, b' ');
+    assert!(!is_program(&html));
+    let mut mz = vec![0x4d, 0x5a];
+    mz.resize(1001, 0);
+    assert!(is_program(&mz));
+}
+
+#[test]
+fn gzip() {
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    encoder.write_all(b"hello build").unwrap();
+    let packed = encoder.finish().unwrap();
+    assert_eq!(gunzip_build(&packed).unwrap(), b"hello build");
+    assert_eq!(gunzip_build(b"not gzip"), None);
+}
+
+#[test]
+fn install_methods() {
+    assert_eq!(
+        install_method("/usr/local/bin/nocal"),
+        InstallMethod::Binary
+    );
+    assert_eq!(
+        install_method("C:\\Users\\me\\.nocal\\bin\\nocal.exe"),
+        InstallMethod::Binary
+    );
+    assert_eq!(
+        install_method("/repo/target/debug/nocal"),
+        InstallMethod::Source
+    );
+    assert_eq!(
+        install_method("/repo/target/aarch64-apple-darwin/release/nocal"),
+        InstallMethod::Source
+    );
+    assert_eq!(install_method("/usr/bin/other"), InstallMethod::Source);
+    assert_eq!(
+        install_method("/usr/lib/node_modules/@nocal/cli/bin/nocal"),
+        InstallMethod::Npm
+    );
+    assert_eq!(
+        install_method("/Users/me/.npm/_npx/0a1b2c/node_modules/@nocal/cli/bin/nocal"),
+        InstallMethod::Npx
+    );
+    assert!(npx_run(
+        "C:\\Users\\me\\AppData\\Local\\npm-cache\\_NPX\\ABC123\\node_modules\\@nocal\\cli\\nocal.exe"
+    ));
+    assert!(npx_run(
+        "/cache/pnpm/dlx/abc/1234/node_modules/@nocal/cli/x"
+    ));
+    assert!(npx_run("/tmp/xfs-1/dlx-4242/node_modules/@nocal/cli/x"));
+    assert!(npx_run(
+        "/tmp/bunx-501-@nocal/cli/node_modules/@nocal/cli/x"
+    ));
+    assert!(npx_run("/tmp/bunx-501-nocal/node_modules/@nocal/cli/x"));
+    assert!(!npx_run("/usr/lib/node_modules/@nocal/cli/x"));
+    assert!(!npx_run("/tmp/_npx/xyz/node_modules/@nocal/cli/x"));
+}
+
+#[test]
+fn path_entries() {
+    assert!(dir_on_path(
+        "/usr/local/bin",
+        Some("/bin:/usr/local/bin/"),
+        "linux"
+    ));
+    assert!(!dir_on_path(
+        "/usr/local/bin",
+        Some("/bin:/usr/bin"),
+        "linux"
+    ));
+    assert!(dir_on_path("/Opt/Bin", Some("/opt/bin"), "darwin"));
+    assert!(!dir_on_path("/Opt/Bin", Some("/opt/bin"), "linux"));
+    assert!(dir_on_path(
+        "C:\\Users\\me\\AppData\\Roaming\\npm",
+        Some("C:\\Windows;\"c:/users/me/appdata/roaming/npm\\\""),
+        "win32"
+    ));
+    assert_eq!(npm_global_bin("/usr/local", "linux"), "/usr/local/bin");
+    assert_eq!(npm_global_bin("C:\\npm", "win32"), "C:\\npm");
+}
+
+#[test]
+fn invoked_and_ran() {
+    let dir = TempDir::new("update-ran");
+    std::fs::write(dir.0.join("nocal"), b"x").unwrap();
+    let path = dir.0.display().to_string();
+    assert_eq!(
+        invoked_file("nocal", Some(&format!("/nowhere:{path}")), "linux"),
+        Some(dir.path("nocal"))
+    );
+    assert_eq!(invoked_file("nocal", Some("/nowhere"), "linux"), None);
+    assert_eq!(
+        invoked_file("./nocal", None, "linux").as_deref(),
+        Some("./nocal")
+    );
+    let host = Host {
+        exec_path: "/bin/self".into(),
+        argv0: "bun".into(),
+        platform: "linux".into(),
+        arch: "x64".into(),
+    };
+    assert_eq!(ran_file(&host, None).as_deref(), Some("/bin/self"));
+}
+
+#[test]
+fn refusals() {
+    let dir = TempDir::new("update-refuse");
+    let file = dir.path("nocal");
+    assert!(
+        refusal(&file)
+            .unwrap()
+            .starts_with("Can't find this nocal's own file")
+    );
+    std::fs::write(&file, b"x").unwrap();
+    assert_eq!(refusal(&file), None);
+    #[cfg(unix)]
+    {
+        let link = dir.path("link");
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        assert!(is_link(&link));
+        assert!(refusal(&link).unwrap().contains(" is a link to "));
+    }
+}
+
+#[test]
+fn replace_file_swaps_after_the_check() {
+    let dir = TempDir::new("update-replace");
+    let file = dir.path("nocal");
+    std::fs::write(&file, b"old").unwrap();
+    let seen = std::cell::RefCell::new(String::new());
+    let check = |new: &str| -> Result<()> {
+        *seen.borrow_mut() = std::fs::read_to_string(new).unwrap();
+        Ok(())
+    };
+    let swapped = std::cell::Cell::new(false);
+    let before = || swapped.set(true);
+    replace_file(&file, b"new", "linux", &check, Some(&before)).unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), b"new");
+    assert_eq!(*seen.borrow(), "new");
+    assert!(swapped.get());
+    assert!(!dir.0.join("nocal.new").exists());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o755);
+    }
+}
+
+#[test]
+fn replace_file_keeps_the_old_file_when_the_check_fails() {
+    let dir = TempDir::new("update-keep");
+    let file = dir.path("nocal");
+    std::fs::write(&file, b"old").unwrap();
+    // A stale file from a failed run is replaced, not written through.
+    std::fs::write(dir.0.join("nocal.new"), b"stale").unwrap();
+    let check = |_: &str| -> Result<()> { Err(update_failed("bad build")) };
+    let err = replace_file(&file, b"new", "linux", &check, None).unwrap_err();
+    assert_eq!(err.message, "bad build");
+    assert_eq!(std::fs::read(&file).unwrap(), b"old");
+    assert!(!dir.0.join("nocal.new").exists());
+}
+
+#[test]
+fn replace_file_windows_names() {
+    assert_eq!(
+        beside_file("C:\\x\\nocal.exe", "win32"),
+        "C:\\x\\nocal.new.exe"
+    );
+    assert_eq!(
+        beside_file("C:\\x\\nocal.EXE", "win32"),
+        "C:\\x\\nocal.new.exe"
+    );
+    assert_eq!(beside_file("C:\\x\\nocal", "win32"), "C:\\x\\nocal.new.exe");
+    assert_eq!(beside_file("/x/nocal", "linux"), "/x/nocal.new");
+    // The rename dance, run here with Windows names: the old file moves aside.
+    let dir = TempDir::new("update-win");
+    let file = dir.path("nocal.exe");
+    std::fs::write(&file, b"old").unwrap();
+    std::fs::write(dir.0.join("nocal.exe.old"), b"older").unwrap();
+    replace_file(&file, b"new", "win32", &|_| Ok(()), None).unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), b"new");
+    assert_eq!(std::fs::read(dir.0.join("nocal.exe.old")).unwrap(), b"old");
+}
+
+#[test]
+fn download_hosts() {
+    let site = "https://nocal.app";
+    assert!(allowed_download("https://nocal.app/cli/version", site));
+    assert!(allowed_download(
+        "https://release-assets.githubusercontent.com/x",
+        site
+    ));
+    assert!(allowed_download(
+        "https://mirror.example/x",
+        "https://mirror.example"
+    ));
+    assert!(!allowed_download("https://evil.example/x", site));
+    assert!(!allowed_download("http://nocal.app/x", site));
+    assert!(allowed_download("http://127.0.0.1:9/x", site));
+    assert!(allowed_download("http://[::1]:9/x", site));
+    assert!(!allowed_download("ftp://nocal.app/x", site));
+    assert!(!allowed_download("not a url", site));
+}
+
+#[test]
+fn update_site_env() {
+    assert_eq!(update_site(&env(&[])).unwrap(), "https://nocal.app");
+    assert_eq!(
+        update_site(&env(&[("NOCAL_UPDATE_SITE", "http://127.0.0.1:9/")])).unwrap(),
+        "http://127.0.0.1:9"
+    );
+    let err = update_site(&env(&[("NOCAL_UPDATE_SITE", "http://example.com")])).unwrap_err();
+    assert_eq!(err.code, "usage");
+}
+
+#[test]
+fn check_file() {
+    let dir = TempDir::new("update-check");
+    let file = dir.0.join("sub").join("update-check.json");
+    assert_eq!(load_check(&file).checked, 0.0);
+    save_check(
+        &file,
+        &Check {
+            checked: 1_700_000_000.0,
+            newest: "0.3.0".into(),
+        },
+    );
+    // The same shape as the TS CLI writes, so both builds share the file.
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "{\"checked\":1700000000,\"newest\":\"0.3.0\"}\n"
+    );
+    assert_eq!(load_check(&file).newest, "0.3.0");
+    std::fs::write(&file, "{\"checked\":\"x\",\"newest\":\"<b>\"}").unwrap();
+    assert_eq!(
+        load_check(&file),
+        Check {
+            checked: 0.0,
+            newest: String::new()
+        }
+    );
+    std::fs::write(&file, "null").unwrap();
+    assert_eq!(load_check(&file).checked, 0.0);
+}
+
+#[test]
+fn due_every_four_hours() {
+    let at = |checked: f64| Check {
+        checked,
+        newest: String::new(),
+    };
+    assert!(due(&at(0.0), 1000.0));
+    assert!(!due(&at(1000.0), 1000.0 + CHECK_EVERY - 1.0));
+    assert!(due(&at(1000.0), 1000.0 + CHECK_EVERY));
+    // The clock went back.
+    assert!(due(&at(5000.0), 1000.0));
+}
+
+#[test]
+fn notice_rules() {
+    let quiet = env(&[]);
+    let run =
+        |env: &'static Env, command: Option<&'static str>, json: bool, out: bool, err: bool| {
+            notice_skip(&NoticeRun {
+                env,
+                command,
+                json,
+                stdout_tty: out,
+                stderr_tty: err,
+            })
+        };
+    let leak = |e: Env| -> &'static Env { Box::leak(Box::new(e)) };
+    let none = leak(quiet);
+    assert_eq!(run(none, Some("notes"), false, true, true), None);
+    assert_eq!(
+        run(
+            leak(env(&[("NOCAL_NO_UPDATE_CHECK", "1")])),
+            None,
+            false,
+            true,
+            true
+        ),
+        Some("NOCAL_NO_UPDATE_CHECK")
+    );
+    assert_eq!(
+        run(
+            leak(env(&[("NOCAL_NO_UPDATE_CHECK", "0")])),
+            None,
+            false,
+            true,
+            true
+        ),
+        None
+    );
+    assert_eq!(
+        run(leak(env(&[("CI", "true")])), None, false, true, true),
+        Some("CI")
+    );
+    assert_eq!(
+        run(leak(env(&[("CLAUDECODE", "1")])), None, false, true, true),
+        Some("an AI agent's run")
+    );
+    assert_eq!(
+        run(
+            leak(env(&[("NOCAL_AGENT", "0"), ("CLAUDECODE", "1")])),
+            None,
+            false,
+            true,
+            true
+        ),
+        None
+    );
+    assert_eq!(
+        run(none, Some("update"), false, true, true),
+        Some("nocal update")
+    );
+    assert_eq!(run(none, None, true, true, true), Some("JSON output"));
+    assert_eq!(run(none, None, false, false, true), Some("JSON output"));
+    assert_eq!(
+        run(none, None, false, true, false),
+        Some("not at a terminal")
+    );
+
+    assert_eq!(
+        notice_text("0.3.0", "0.2.5", InstallMethod::Binary).as_deref(),
+        Some("nocal 0.3.0 is out (you have 0.2.5). Run: nocal update")
+    );
+    assert_eq!(
+        notice_text("v0.3.0", "0.2.5", InstallMethod::Npm).as_deref(),
+        Some("nocal 0.3.0 is out (you have 0.2.5). Run: npm install -g @nocal/cli@latest")
+    );
+    assert_eq!(
+        notice_text("0.3.0", "0.2.5", InstallMethod::Npx).as_deref(),
+        Some("nocal 0.3.0 is out (you have 0.2.5). Run: npx @nocal/cli@latest")
+    );
+    assert_eq!(notice_text("0.2.5", "0.2.5", InstallMethod::Binary), None);
+    assert_eq!(notice_text("", "0.2.5", InstallMethod::Binary), None);
+
+    assert_eq!(
+        notice_line(
+            "nocal 0.3.0 is out (you have 0.2.5). Run: nocal update",
+            &Pen::PLAIN
+        ),
+        "\nnocal 0.3.0 is out (you have 0.2.5). Run: nocal update\n"
+    );
+    assert_eq!(
+        notice_line("said. Run: nocal update", &Pen::RICH),
+        "\n\x1b[33m!\x1b[0m \x1b[2msaid. \x1b[0m\x1b[2mRun:\x1b[0m \x1b[1mnocal update\x1b[0m\n"
+    );
+}
+
+#[test]
+fn command_words() {
+    let argv = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        command_word(&argv(&["--json", "notes", "list"])),
+        Some("notes")
+    );
+    assert_eq!(
+        command_word(&argv(&["--profile", "work", "--api-url", "x", "update"])),
+        Some("update")
+    );
+    assert_eq!(command_word(&argv(&["--version"])), None);
+}
+
+/// A tiny HTTP server on 127.0.0.1 that answers each request from `answer`.
+/// A fake reply: status, headers and body.
+pub type Reply = (u16, Vec<(String, String)>, Vec<u8>);
+
+pub fn fake_site(answer: fn(&str) -> Reply) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut head = Vec::new();
+            let mut byte = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") {
+                if stream.read(&mut byte).unwrap_or(0) == 0 {
+                    break;
+                }
+                head.push(byte[0]);
+            }
+            let head = String::from_utf8_lossy(&head).into_owned();
+            let path = head.split(' ').nth(1).unwrap_or("").to_string();
+            let (status, headers, body) = answer(&path);
+            let mut reply = format!(
+                "HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n",
+                body.len()
+            );
+            for (k, v) in headers {
+                reply.push_str(&format!("{k}: {v}\r\n"));
+            }
+            reply.push_str("\r\n");
+            let _ = stream.write_all(reply.as_bytes());
+            let _ = stream.write_all(&body);
+        }
+    });
+    format!("http://127.0.0.1:{port}")
+}
+
+#[test]
+fn site_requests() {
+    let site = fake_site(|path| match path {
+        "/cli/version" => (200, vec![], b"v9.8.7\n".to_vec()),
+        "/moved" => (
+            302,
+            vec![("location".into(), "/cli/version".into())],
+            vec![],
+        ),
+        "/away" => (302, vec![], vec![]),
+        _ => (404, vec![], b"no".to_vec()),
+    });
+    assert_eq!(
+        fetch_newest(&site, 5_000).unwrap().as_deref(),
+        Some("9.8.7")
+    );
+    let moved = get_from_site(&format!("{site}/moved"), 5_000).unwrap();
+    assert_eq!(moved.text(), "v9.8.7\n");
+    let missing = get_from_site(&format!("{site}/nothing"), 5_000).unwrap();
+    assert_eq!(missing.status, 404);
+    assert!(!missing.ok());
+    // A reply from a host that is not a download host is refused. The
+    // IPv4-mapped form reaches the same loopback server under another name.
+    let mapped = site.replace("127.0.0.1", "[::ffff:127.0.0.1]");
+    let err = get_from_site(&format!("{mapped}/cli/version"), 2_000);
+    let err = err
+        .err()
+        .expect("a reply from another host must be refused");
+    assert_eq!(err.code, "update_failed", "{}", err.message);
+    assert!(err.message.contains("which is not a nocal download host"));
+    let err = fetch_newest("http://127.0.0.1:1", 2_000).unwrap_err();
+    assert_eq!(err.code, "network_error");
+}
+
+#[test]
+fn background_check_saves_the_answer() {
+    let site = fake_site(|_| (200, vec![], b"1.2.3".to_vec()));
+    let dir = TempDir::new("update-bg");
+    let file = dir.0.join("update-check.json");
+    let rx = ask_in_background(site, file.clone(), 42.0);
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(5)).unwrap().as_deref(),
+        Some("1.2.3")
+    );
+    assert_eq!(
+        load_check(&file),
+        Check {
+            checked: 42.0,
+            newest: "1.2.3".into()
+        }
+    );
+}

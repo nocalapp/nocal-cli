@@ -1,0 +1,168 @@
+{
+  "cases": [
+    {
+      "name": "refused in an agent run",
+      "argv": [
+        "update"
+      ],
+      "env": {
+        "NOCAL_AGENT": "1"
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "agent_not_allowed",
+            "message": "An AI agent may not run `nocal update` (NOCAL_AGENT is set). The user runs it in a terminal."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refused under Claude Code",
+      "argv": [
+        "update",
+        "--json"
+      ],
+      "env": {
+        "CLAUDECODE": "1"
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "agent_not_allowed",
+            "message": "An AI agent may not run `nocal update` (CLAUDECODE is set). The user runs it in a terminal."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "refused under Codex, text",
+      "argv": [
+        "update"
+      ],
+      "env": {
+        "CODEX_SANDBOX": "seatbelt"
+      },
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr_text": "error: An AI agent may not run `nocal update` (CODEX_SANDBOX is set). The user runs it in a terminal.\n",
+        "requests": []
+      }
+    },
+    {
+      "name": "refused in a nocal agent run",
+      "argv": [
+        "update"
+      ],
+      "env": {
+        "NOCAL_RUN_TOKEN": "t",
+        "NOCAL_AGENT_RUN": "1"
+      },
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "agent_not_allowed",
+            "message": "An AI agent may not run `nocal update` (NOCAL_RUN_TOKEN is set). The user runs it in a terminal."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "NOCAL_AGENT=0 wins: a source checkout is not replaced",
+      "argv": [
+        "update"
+      ],
+      "env": {
+        "NOCAL_AGENT": "0",
+        "CLAUDECODE": "1",
+        "NOCAL_UPDATE_SITE": "{{API}}"
+      },
+      "expect": {
+        "exit": 1,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "update_failed",
+            "message": "This nocal runs from a source checkout ({{ANY}}"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "a source checkout is not replaced",
+      "argv": [
+        "update"
+      ],
+      "env": {
+        "NOCAL_UPDATE_SITE": "{{API}}"
+      },
+      "expect": {
+        "exit": 1,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "update_failed",
+            "message": "This nocal runs from a source checkout ({{ANY}}"
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "too many arguments",
+      "argv": [
+        "update",
+        "now"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Too many arguments for 'update'. Expected 0 arguments but got 1."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "unknown flag",
+      "argv": [
+        "update",
+        "--check"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Unknown option '--check'"
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}

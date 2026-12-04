@@ -28,6 +28,8 @@ pub mod private_file;
 pub mod request;
 pub mod signals;
 pub mod spec;
+pub mod style;
+pub mod update;
 
 use args::{Action, Cmd, Opt, Outcome};
 use config::Env;
@@ -168,7 +170,18 @@ fn run_action(
     }
 }
 
+/// Run the CLI with user arguments. Returns the exit code. The update
+/// notice checks in the background and prints after the command.
 pub fn run(argv: &[String], env: Env) -> i32 {
+    let notice = update::start_notice(argv, &env);
+    let code = run_command(argv, env);
+    if let Some(notice) = notice {
+        notice.finish();
+    }
+    code
+}
+
+fn run_command(argv: &[String], env: Env) -> i32 {
     let root = program();
     let error_output = || {
         let json = argv.iter().any(|a| a == "--json");

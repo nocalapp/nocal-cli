@@ -23,6 +23,9 @@ ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] 
 # Random bytes, SHA-256 and HMAC for login (PKCE), the companion's pairing
 # and update. Already linked through rustls.
 ring = "0.17"
+# Unpacks the gzip-compressed build for `nocal update`. ureq links it
+# already for gzip replies, with the same pure-Rust miniz_oxide backend.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 # Finds and runs Claude Code, Codex and Gemini CLI headless; shared with the desktop app.
 nocal-harness = { path = "../nocal-harness" }
 

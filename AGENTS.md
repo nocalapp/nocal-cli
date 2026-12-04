@@ -156,8 +156,12 @@ codes and exit codes. It ports the core so far: global flags, profiles and
 `api`, `whoami` and the generated commands. It also ports the curated
 commands `notes`, `folders tree`, `tasks`, `week start`, `events`,
 `calendars`, `working-on`, `team`, `needs-you`, `proposals`, `brief today`
-and `conversations`. `login`, `logout`, `setup`, `ask`, `agent`,
-`completion` and `update` are not ported yet. `src/args.rs` copies Commander's
+and `conversations`, plus `login`, `logout`, `ask`, `agent` and `update`
+(with the update notice, `src/update.rs`). `setup` and `completion` are
+not ported yet. A Rust `nocal update` downloads the same release assets
+and `SHA256SUMS` as the Bun build, so each build can update to the other;
+a Rust build in cargo's `target/` folder counts as a source checkout and
+never replaces itself. `src/args.rs` copies Commander's
 parsing, errors and help layout, so do not swap it for clap. The generated
 commands come from `spec/commands.json`, which `npm run generate` writes
 next to `src/generated/commands.ts`; the drift check covers both. A new

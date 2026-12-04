@@ -16,6 +16,7 @@ pub mod notes;
 pub mod proposals;
 pub mod tasks;
 pub mod team;
+pub mod update;
 pub mod week;
 pub mod whoami;
 pub mod working_on;
@@ -45,5 +46,6 @@ pub fn all() -> Vec<Cmd> {
         agent::command(),
         api::command(),
         config::command(),
+        update::command(),
     ]
 }
