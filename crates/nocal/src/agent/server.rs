@@ -104,7 +104,7 @@ struct Inner {
 pub struct Companion {
     pub port: u16,
     /// The address the listener is bound to (always 127.0.0.1).
-    pub(crate) addr: std::net::SocketAddr,
+    pub addr: std::net::SocketAddr,
     inner: Arc<Inner>,
     accept: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
