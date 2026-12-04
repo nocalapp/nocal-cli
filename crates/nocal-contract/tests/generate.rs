@@ -8,7 +8,7 @@
 //!   must fail with `not_available_yet` and send nothing.
 //!
 //! The method, path, enum values and response kind come from
-//! `src/generated/commands.ts`, the specs the TypeScript build runs. The
+//! `spec/commands.json`, the specs the CLI runs. The
 //! cases carry no `expect`: record them after with `RECORD=1`. Cases that
 //! are already recorded keep their `expect` when their input is unchanged.
 
@@ -26,10 +26,14 @@ fn generate_sweep() {
         &fs::read_to_string(root.join("manifest/_surface.json")).expect("surface"),
     )
     .expect("json");
-    let source = fs::read_to_string(root.join("src/generated/commands.ts")).expect("commands.ts");
-    let specs = ts_array(&source, "COMMAND_SPECS");
-    let blocked = ts_array(&source, "BLOCKED_COMMANDS");
-    let removed = ts_array(&source, "REMOVED_COMMANDS");
+    let spec_file: Value = serde_json::from_str(
+        &fs::read_to_string(root.join("spec/commands.json")).expect("spec/commands.json"),
+    )
+    .expect("json");
+    let list = |key: &str| spec_file[key].as_array().expect(key).clone();
+    let specs = list("commands");
+    let blocked = list("blocked");
+    let removed = list("removed");
 
     let mut sweep = Vec::new();
     for (name, locked) in surface.as_object().expect("surface object") {
@@ -42,7 +46,7 @@ fn generate_sweep() {
         let spec = specs
             .iter()
             .find(|s| words(&s["command"]) == *name)
-            .unwrap_or_else(|| panic!("{name} is in _surface.json but not in COMMAND_SPECS"));
+            .unwrap_or_else(|| panic!("{name} is in _surface.json but not in spec/commands.json"));
         sweep.extend(command_cases(name, locked, spec));
     }
     write_cases("generated-sweep.json", sweep);
@@ -64,21 +68,6 @@ fn generate_sweep() {
         );
     }
     write_cases("blocked-stubs.json", stubs);
-}
-
-/// The JSON array literal of `export const <name> ... = [ ... ];`.
-fn ts_array(source: &str, name: &str) -> Vec<Value> {
-    let start = source
-        .find(&format!("export const {name}"))
-        .unwrap_or_else(|| panic!("{name} not found"));
-    let rest = &source[start..];
-    let open = rest.find("= [").expect("array start") + 2;
-    let close = rest.find("];").expect("array end") + 1;
-    serde_json::from_str::<Value>(&rest[open..close])
-        .unwrap_or_else(|e| panic!("{name} is not JSON: {e}"))
-        .as_array()
-        .expect("array")
-        .clone()
 }
 
 fn words(command: &Value) -> String {

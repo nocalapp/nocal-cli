@@ -1,5 +1,4 @@
-//! `nocal events list` and `nocal events get` (port of `src/commands/events.ts`).
-//! Read only.
+//! `nocal events list` and `nocal events get`. Read only.
 
 use crate::args::{Action, Arg, Cmd, Opt, OptMap, OptMapExt, OptValue};
 use crate::context::Ctx;

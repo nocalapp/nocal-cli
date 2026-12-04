@@ -1519,29 +1519,37 @@ Markdown support (no `status`), and a next-page link the CLI cannot read.
 
 ## Development
 
-```sh
-npm install
-npm run typecheck
-npm test
-npm run build
-node dist/index.js --help
-```
-
-The REST types in `src/generated/api.ts` and the generated commands in
-`src/generated/commands.ts` come from the vendored nocal API schema in
-`schema/nocal-api.json`. The vendored schema is pinned to an API release:
+The CLI is Rust: the `nocal` binary is `crates/nocal`. You need Rust 1.88
+or later, and Node.js 22 or later for the scripts in `scripts/`.
 
 ```sh
-npm run sync:schema -- v4.3.0     # vendor the released schema
-npm run generate                  # rebuild both generated files
+cargo build -p nocal
+target/debug/nocal --help
+cargo fmt --all --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+NOCAL_BIN=target/debug/nocal cargo test -p nocal-contract
 ```
 
-`npm run generate` fails when the API added an operation that
-`manifest/` does not map yet. See `manifest/README.md`. Commit the
-schema, the manifest and the generated files together.
+The last command runs the contract suite: it runs the binary against a
+fake API on 127.0.0.1 and checks commands, flags, help, `--json` output
+and exit codes. See `crates/nocal-contract/README.md`.
 
-`npm run generate:api -- <file or URL>` still builds the types from another
-schema, or from the path or URL in `NOCAL_API_SCHEMA`.
+The generated commands come from the vendored nocal API schema in
+`schema/nocal-api.json` and the mapping in `manifest/`. The vendored
+schema is pinned to an API release:
+
+```sh
+node scripts/sync-schema.mjs v4.3.0       # vendor the released schema
+node scripts/generate-commands.mjs        # rebuild the generated files
+node scripts/generate-commands.mjs --check
+node --test scripts/generate-commands.test.mjs
+```
+
+The generator fails when the API added an operation that `manifest/` does
+not map yet. See `manifest/README.md`. Commit the schema, the manifest and
+the generated files (`spec/commands.json`, `skills/nocal/generated.md` and
+`manifest/_surface.json`) together.
 
 ## License
 

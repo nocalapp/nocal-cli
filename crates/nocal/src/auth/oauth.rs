@@ -1,6 +1,6 @@
-//! The OAuth client (port of `src/auth/oauth.ts`): the authorize URL, the
-//! code exchange, refresh and revoke. The CLI is a public client with no
-//! secret; PKCE protects the code exchange.
+//! The OAuth client: the authorize URL, the code exchange, refresh and
+//! revoke. The CLI is a public client with no secret; PKCE protects the
+//! code exchange.
 //!
 //! The CLI does not send `scope` in the authorize request. The auth server
 //! then grants the default scopes it sets for the `nocal-cli` client, which

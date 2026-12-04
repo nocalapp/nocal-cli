@@ -1,5 +1,5 @@
 {
-  "$about": "The locked surface of each generated command. npm run generate adds to it; see manifest/README.md.",
+  "$about": "The locked surface of each generated command. node scripts/generate-commands.mjs adds to it; see manifest/README.md.",
   "agent-context get": {"args":[],"flags":{},"response":"json"},
   "calendar-groups calendars get": {"args":["group_id","remote_address"],"flags":{},"response":"json"},
   "calendar-groups get": {"args":["group_id"],"flags":{},"response":"json"},

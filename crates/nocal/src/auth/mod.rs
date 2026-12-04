@@ -1,5 +1,5 @@
 //! Logins: PKCE, the loopback callback server, the OAuth client, the token
-//! store and the session (port of `src/auth/`).
+//! store and the session.
 
 pub mod callback_page;
 pub mod loopback;

@@ -1,9 +1,11 @@
-//! The `nocal` CLI: the Rust port of the TypeScript CLI in `src/`.
+//! The `nocal` CLI.
 //!
-//! This milestone ports the core: global flags, profiles and config.json,
-//! the token store and refresh, the HTTP client and its guards, `nocal api`,
-//! `whoami`, `config` and the generated commands. Output, errors and exit
-//! codes match the TS CLI; `crates/nocal-contract` checks that.
+//! Output, errors and exit codes are a public contract;
+//! `crates/nocal-contract` checks them.
+//!
+//! nocal 0.3.2 and earlier also shipped a TypeScript CLI. It was removed
+//! after 0.3.2; git history keeps it. Some comments here still say what
+//! that build did, where this one must stay compatible with its files.
 
 pub mod agent;
 pub mod args;
@@ -30,6 +32,9 @@ pub mod signals;
 pub mod spec;
 pub mod style;
 pub mod update;
+
+#[cfg(test)]
+mod skill_tests;
 
 use args::{Action, Cmd, Opt, Outcome};
 use config::Env;
@@ -67,7 +72,7 @@ https://nocal.app whether a newer nocal is out, and says so after a command.
 It sends only the nocal version. Turn it off with NOCAL_NO_UPDATE_CHECK=1.
 Update with `nocal update`.";
 
-/// The command tree, in the TS CLI's help order (curated, then generated).
+/// The command tree, in help order (curated, then generated).
 pub fn program() -> Cmd {
     let mut root = Cmd::new("nocal", ROOT_DESCRIPTION);
     root.help_command = true;
@@ -191,7 +196,7 @@ fn run_command(argv: &[String], env: Env) -> i32 {
             saved_output(argv, &env).as_deref(),
         ))
     };
-    // `nocal help help`: show the help, as the TS CLI does.
+    // `nocal help help`: show the help.
     if argv.is_empty() || (argv[0] == "help" && argv[1..].iter().all(|a| a == "help")) {
         write_stdout(args::format_help(&root, &[], args::terminal_width(1)).as_bytes());
         return EXIT_OK;
@@ -240,13 +245,6 @@ fn run_command(argv: &[String], env: Env) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn version_matches_package_json() {
-        let package = include_str!("../../../package.json");
-        let value: serde_json::Value = serde_json::from_str(package).unwrap();
-        assert_eq!(value["version"], http::VERSION);
-    }
 
     /// The npm package (npm/cli) is this version, and so is each
     /// per-platform package it depends on.

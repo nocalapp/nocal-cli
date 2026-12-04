@@ -5,14 +5,16 @@ Black-box contract tests for the `nocal` CLI. Dev only, never shipped.
 The suite runs any `nocal` binary against a fake API server on 127.0.0.1 and
 checks what scripts and coding agents rely on: commands, flags, `--json`
 output, error codes, exit codes and the HTTP requests the CLI sends. The
-TypeScript build is the reference. The Rust CLI must pass the same cases.
+cases were first recorded from the TypeScript build, which the Rust CLI
+(`crates/nocal`) replaced. They pin the behaviour scripts already rely on.
 
 ## Run it
 
-Build the TypeScript CLI first (`npm run build`), then:
+Build the CLI first, then:
 
 ```sh
-NOCAL_BIN="node dist/index.js" cargo test -p nocal-contract
+cargo build -p nocal
+NOCAL_BIN=target/debug/nocal cargo test -p nocal-contract
 ```
 
 - `NOCAL_BIN` is a path or a command. A relative path in it is resolved
@@ -20,8 +22,9 @@ NOCAL_BIN="node dist/index.js" cargo test -p nocal-contract
 - `CASE=<text>` runs only the cases whose id (`<file>/<name>`) contains the
   text.
 - `RECORD=1` runs the cases and writes the binary's output into each case's
-  `expect`. Record only from the TypeScript build. Read the diff before you
-  commit it.
+  `expect`. It records from the binary in `NOCAL_BIN`. Record only after a
+  change you made on purpose, and read the diff before you commit it: a
+  change to a shipped command's output breaks the public contract.
 - `GENERATE_SWEEP=1` rewrites `cases/generated-sweep.json` and
   `cases/blocked-stubs.json` from `manifest/`. Record them after.
 
@@ -133,29 +136,6 @@ all the way down. It checks that every generated command in
 every command and flag in `help-tree.json` still exists. A binary may add
 commands and flags, never drop one. It also compares each command's help
 text, byte for byte, with `help-text.json`. `RECORD=1` writes both files.
-The Rust build skips the help text of a pending command, and of a command
-whose subcommand is pending (its command list differs until then).
-
-## Pending cases
-
-The Rust CLI (`crates/nocal`) does not have every command yet.
-`pending.json` lists what it does not pass:
-
-- `cases`: case ids, or a file prefix such as `notes/`.
-- `help`: command paths for the help walk, such as `notes list`.
-
-Every binary except the TypeScript build (`node ...`) skips these. CI runs
-the suite on both builds. A pending case that passes, a pending command
-that exists, or an entry that matches no case fails the run, so the list
-only gets shorter. A skipped case must also run a command listed in
-`help` (its first argv words, flags left out). So a prefix such as
-`notes/` cannot hide a new case for a ported command such as
-`notes trash list`. When you port a command, remove its entries.
-
-```sh
-cargo build -p nocal
-NOCAL_BIN=target/debug/nocal cargo test -p nocal-contract
-```
 
 ## Not covered yet
 

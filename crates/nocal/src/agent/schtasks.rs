@@ -2,7 +2,7 @@
 //! (no admin): it starts at logon and runs a small VBScript with wscript.exe,
 //! so no console window shows. The script runs the companion hidden and
 //! starts it again 10 seconds after it fails. Its log is
-//! %LOCALAPPDATA%\nocal\nocal-agent.log. Port of `src/agent/schtasks.ts`.
+//! %LOCALAPPDATA%\nocal\nocal-agent.log.
 
 use super::systemd::is_env_name;
 use super::xml::xml_escape as xml;

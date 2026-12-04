@@ -1,4 +1,4 @@
-//! `nocal team list` (port of `src/commands/team.ts`). Read only.
+//! `nocal team list`. Read only.
 
 use super::working_on::{
     clean, copy, map_list, or, split_lines, text, thread_line, to_reporter_output, truthy,

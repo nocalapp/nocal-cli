@@ -1,4 +1,4 @@
-//! The request helper curated commands use (port of `src/request.ts`).
+//! The request helper curated commands use.
 //!
 //! `request(api, "GET", "/notes/{id}/", &[("id", id)], query, body)` fills
 //! the path (each value URL-encoded, "." and ".." refused), sends the

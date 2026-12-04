@@ -1,6 +1,6 @@
-//! PKCE (port of `src/auth/pkce.ts`): the code verifier, its S256
-//! challenge and the `state` value. Random bytes and SHA-256 come from
-//! `ring`, never from `private_file::random_hex`.
+//! PKCE: the code verifier, its S256 challenge and the `state` value.
+//! Random bytes and SHA-256 come from `ring`, never from
+//! `private_file::random_hex`.
 
 use crate::js::base64url_encode;
 use ring::rand::{SecureRandom, SystemRandom};

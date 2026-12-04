@@ -1,4 +1,4 @@
-//! `nocal config list|get|set|unset` (port of `src/commands/config.ts`).
+//! `nocal config list|get|set|unset`.
 
 use crate::args::{Action, Arg, Cmd, arg};
 use crate::config_file::{

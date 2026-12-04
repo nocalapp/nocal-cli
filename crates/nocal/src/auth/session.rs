@@ -1,6 +1,5 @@
-//! The session (port of `src/auth/session.ts` and the refresh half of
-//! `src/auth/oauth.ts`): gives the API client a bearer token, and refreshes
-//! a saved login when it is about to expire or the API answers 401.
+//! The session: gives the API client a bearer token, and refreshes a saved
+//! login when it is about to expire or the API answers 401.
 
 use super::oauth::{TokenClient, TokenError, refresh_tokens};
 use super::store::{FileTokenStore, StoredTokens, TokenUpdate};
@@ -462,6 +461,51 @@ mod tests {
         assert_eq!(
             err.message,
             "Could not reach http://127.0.0.1:9/oauth/token/: fetch failed (ECONNREFUSED)"
+        );
+    }
+
+    /// A login saved with a plain-http auth server on another host must
+    /// not send its refresh token there: the refresh fails as a usage
+    /// error before any request.
+    #[test]
+    fn plain_http_auth_url_is_refused_before_refresh() {
+        // 0.0.0.0 is not a loopback name, but on macOS and Linux a
+        // connection to it reaches this listener on 127.0.0.1, so it would
+        // see a request that leaked. Binding 127.0.0.1 opens no port to the
+        // network.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let api = format!("http://127.0.0.1:{port}");
+        // The local one first: a broken check then fails on it, before
+        // the second would try a real lookup of auth.example.
+        for auth_url in [&format!("http://0.0.0.0:{port}"), "http://auth.example"] {
+            let (path, store) = temp_store("default");
+            std::fs::write(
+                &path,
+                json!({"version": 1, "hosts": {&api: {
+                    "access_token": "old", "refresh_token": "r1", "expires_at": 1,
+                    "auth_url": auth_url,
+                }}})
+                .to_string(),
+            )
+            .unwrap();
+            let err = session(&api, store).get_access_token().unwrap_err();
+            assert_eq!((err.code, err.exit_code), ("usage", 2), "{auth_url}");
+            assert_eq!(
+                err.message,
+                format!(
+                    "The auth_url saved with this login must use https. Plain http is allowed only for localhost and 127.0.0.1: {auth_url}"
+                )
+            );
+            // The saved login is unchanged.
+            let saved: Value =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            assert_eq!(saved["hosts"][&api]["refresh_token"], "r1");
+        }
+        listener.set_nonblocking(true).unwrap();
+        assert!(
+            matches!(listener.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
+            "the fake server got a request"
         );
     }
 }

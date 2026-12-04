@@ -1,4 +1,4 @@
-//! Exit codes, error codes and `CliError` (port of `src/errors.ts`).
+//! Exit codes, error codes and `CliError`.
 //!
 //! Exit codes and error codes are a public contract: add new ones, never
 //! change the meaning of an existing one.

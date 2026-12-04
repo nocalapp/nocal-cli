@@ -1,4 +1,4 @@
-//! JSON or text output, and errors on stderr (port of `src/output.ts`).
+//! JSON or text output, and errors on stderr.
 
 use crate::errors::{CliError, strip_control};
 use serde_json::Value;
@@ -26,7 +26,7 @@ pub fn stdout_is_tty() -> bool {
 }
 
 /// Write to stdout. When the reader went away (`nocal ... | head -1`),
-/// exit quietly, as the TS CLI does.
+/// exit quietly.
 pub fn write_stdout(bytes: &[u8]) {
     let mut out = std::io::stdout().lock();
     if let Err(e) = out.write_all(bytes).and_then(|_| out.flush())

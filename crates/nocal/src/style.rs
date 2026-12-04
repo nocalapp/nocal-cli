@@ -1,6 +1,5 @@
-//! `Pen` (port of `src/style.ts`): how words look on one stream, with the
-//! marks and colours that `nocal setup`, `nocal update` and the update
-//! notice use.
+//! `Pen`: how words look on one stream, with the marks and colours that
+//! `nocal setup`, `nocal update` and the update notice use.
 //!
 //! At a terminal a pen is rich: a mark opens a result (`✓`, `!`, `✗`), a
 //! question starts with `›`, and a command to run shows as `  $ command`.

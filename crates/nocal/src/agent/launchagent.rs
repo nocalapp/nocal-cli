@@ -1,7 +1,7 @@
 //! Keeps the companion always on, on macOS, as a per-user LaunchAgent: it
 //! starts at login (RunAtLoad), launchd starts it again when it fails
 //! (KeepAlive with SuccessfulExit false), and it logs to
-//! ~/Library/Logs/nocal-agent.log. Port of `src/agent/launchagent.ts`.
+//! ~/Library/Logs/nocal-agent.log.
 
 use super::service::{ExecResult, why};
 use super::xml::xml_escape as xml;

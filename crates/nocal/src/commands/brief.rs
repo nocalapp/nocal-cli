@@ -1,4 +1,4 @@
-//! `nocal brief today` (port of `src/commands/brief.ts`). Read only.
+//! `nocal brief today`. Read only.
 
 use crate::args::{Action, Cmd, OptMap};
 use crate::commands::events::split_lines;

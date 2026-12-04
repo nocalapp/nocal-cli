@@ -1,5 +1,5 @@
-//! Pairing: how a web page earns the right to start runs on the companion
-//! (port of `src/agent/pairing.ts`; the steps are described there).
+//! Pairing: how a web page earns the right to start runs on the
+//! companion.
 //!
 //! 1. A one-time pair code `<A>.<B>`: two halves of 16 random bytes each,
 //!    base64url. Only the sha256 (hex) of each half is saved, in
@@ -39,7 +39,7 @@ pub struct PendingCode {
 }
 
 /// The state file. `tokens` keep the saved objects as they are
-/// (`{hash, origin, created_at}`), like the TS CLI.
+/// (`{hash, origin, created_at}`), like the 0.3.x npm build.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CompanionState {
     pub tokens: Vec<Map<String, Value>>,
@@ -120,7 +120,7 @@ pub fn read_state(config_dir: &Path) -> Result<CompanionState> {
     Ok(CompanionState { tokens, pending })
 }
 
-/// The file as the TS CLI writes it: `{version, tokens, pending}`.
+/// The file as the 0.3.x npm build writes it too: `{version, tokens, pending}`.
 pub fn write_state(config_dir: &Path, state: &CompanionState) -> Result<()> {
     let pending = match &state.pending {
         None => Value::Null,
@@ -213,7 +213,7 @@ pub enum PairResult {
 }
 
 impl PairResult {
-    /// The TS `reason`.
+    /// The reason, as a short code.
     pub fn reason(&self) -> &'static str {
         match self {
             PairResult::Ok(_) => "ok",
@@ -452,7 +452,7 @@ mod tests {
                 .is_empty()
         );
 
-        // The file, as the TS CLI writes it.
+        // The file, as the 0.3.x npm build writes it.
         let text = std::fs::read_to_string(state_path(&dir.0)).unwrap();
         let expected = format!(
             "{{\n  \"version\": 1,\n  \"tokens\": [\n    {{\n      \"hash\": \"{}\",\n      \"origin\": \"https://go.nocal.app\",\n      \"created_at\": \"2023-11-14T22:13:20.000Z\"\n    }}\n  ],\n  \"pending\": null\n}}\n",

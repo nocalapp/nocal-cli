@@ -1,7 +1,6 @@
-//! The one-shot HTTP server on 127.0.0.1 that receives the OAuth redirect
-//! (port of `src/auth/loopback.ts`, RFC 8252 section 7.3). The OS picks a
-//! free port; the auth server accepts any port on
-//! `http://127.0.0.1/callback`.
+//! The one-shot HTTP server on 127.0.0.1 that receives the OAuth
+//! redirect. The OS picks a free port; the auth server accepts any port
+//! on `http://127.0.0.1/callback`.
 //!
 //! The server is small and strict: each connection gets one request, with
 //! a bounded head and a read timeout, and is closed after the answer.

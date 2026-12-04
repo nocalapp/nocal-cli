@@ -1,6 +1,6 @@
-//! The local agent companion (port of `src/agent/server.ts`): a small HTTP
-//! server on 127.0.0.1 that lets the nocal web app run nocal's agent
-//! through Claude Code, Codex or Gemini CLI on this computer.
+//! The local agent companion: a small HTTP server on 127.0.0.1 that lets
+//! the nocal web app run nocal's agent through Claude Code, Codex or
+//! Gemini CLI on this computer.
 //!
 //! Every request must come from an allowed web origin, name this server in
 //! its Host header, and (except status and pair) carry a paired token. A run

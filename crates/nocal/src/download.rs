@@ -1,5 +1,5 @@
-//! `--output` for `nocal api` and generated downloads (port of
-//! `src/download.ts`): stream to a temp file next to the target, then rename.
+//! `--output` for `nocal api` and generated downloads: stream to a temp file
+//! next to the target, then rename.
 
 use crate::errors::{CliError, Result, strip_control, usage_error};
 use crate::http::{ApiResponse, read_error};

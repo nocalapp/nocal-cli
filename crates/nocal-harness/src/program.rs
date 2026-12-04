@@ -1,5 +1,4 @@
-//! How to start a coding-agent CLI without a shell. Keep in step with
-//! nocal-cli src/agent/program.ts.
+//! How to start a coding-agent CLI without a shell.
 //!
 //! On macOS and Linux the CLI is one executable file on PATH. On Windows it
 //! is either a real `.exe` (the native Claude Code installer, say) or an npm

@@ -1,5 +1,5 @@
-//! `-F key=value` and `-f key=value` fields (port of `src/body.ts`), shared
-//! by `nocal api` and the generated commands.
+//! `-F key=value` and `-f key=value` fields, shared by `nocal api` and the
+//! generated commands.
 //!
 //! - `-F` (typed) turns `true`, `false`, `null` and integers into JSON
 //!   values. `-f` (raw) always sends a string.

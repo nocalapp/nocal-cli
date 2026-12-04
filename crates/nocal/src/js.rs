@@ -1,5 +1,5 @@
-//! Small helpers that give JavaScript's answers, so output matches the
-//! TypeScript CLI: `Number()`, `String(number)`, `encodeURIComponent` and
+//! Small helpers that give JavaScript's answers, so output stays the same
+//! as earlier releases: `Number()`, `String(number)`, `encodeURIComponent` and
 //! UTF-16 lengths.
 
 use serde_json::{Number, Value};
@@ -187,8 +187,8 @@ pub fn stringify_pretty(value: &Value) -> String {
 }
 
 /// The deepest nesting `parse` takes. `JSON.stringify` in Node runs out of
-/// stack between 5,000 and 10,000 levels, so this is past what the TS CLI
-/// can print. Deeper bodies count as not JSON.
+/// stack between 5,000 and 10,000 levels, so this is past what earlier
+/// releases could print. Deeper bodies count as not JSON.
 pub const MAX_JSON_DEPTH: usize = 10_000;
 
 /// `JSON.parse(text)`, as far as a `Value` can hold it. No 128-level

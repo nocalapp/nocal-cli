@@ -9,13 +9,8 @@
 //!
 //! 3. The help text of every command in `help-text.json` is the same,
 //!    byte for byte. `RECORD=1` writes the file from the binary.
-//!
-//! A binary other than the TypeScript build skips the commands in
-//! `pending.json` ("help"), and fails when one of them exists. It also
-//! skips the help text of a command whose subcommand is pending, since
-//! that command's list differs until the subcommand is ported.
 
-use nocal_contract::{nocal_bin, pending, recording, repo_root};
+use nocal_contract::{nocal_bin, recording, repo_root};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::{Command, Stdio};
@@ -229,7 +224,6 @@ fn help_walk() {
         }
     }
     // 3. The recorded help text.
-    let pending = pending(&bin);
     let text_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("help-text.json");
     if recording() {
         let mut doc = Map::new();
@@ -247,13 +241,6 @@ fn help_walk() {
         let recorded: Value =
             serde_json::from_str(&std::fs::read_to_string(&text_path).expect("help-text.json"))
                 .expect("json");
-        // A command whose own subcommand is pending lists it in its help.
-        let parent_of_pending = |name: &str| {
-            pending.help.iter().any(|p| {
-                let parent = p.rsplit_once(' ').map_or("", |(head, _)| head);
-                parent == name
-            })
-        };
         for (name, want) in recorded.as_object().expect("object") {
             if name.starts_with('$') {
                 continue;
@@ -263,9 +250,6 @@ fn help_walk() {
                 .unwrap_or(name)
                 .trim_start()
                 .to_string();
-            if parent_of_pending(&key) {
-                continue;
-            }
             if let Some(have) = texts.get(&key)
                 && Some(have.as_str()) != want.as_str()
             {
@@ -277,22 +261,6 @@ fn help_walk() {
         }
     }
 
-    // A problem names its command as "nocal <path>": skip the pending ones.
-    let is_pending = |problem: &str| {
-        pending.help.iter().any(|p| {
-            let name = format!("nocal {p}");
-            problem == format!("missing command: {name}")
-                || problem.starts_with(&format!("{name}: "))
-        })
-    };
-    problems.retain(|p| !is_pending(p));
-    for p in &pending.help {
-        if tree.contains_key(p) {
-            problems.push(format!(
-                "nocal {p} exists, but pending.json lists it. Remove it from \"help\"."
-            ));
-        }
-    }
     assert!(problems.is_empty(), "\n{}\n", problems.join("\n"));
 }
 

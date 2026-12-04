@@ -1,6 +1,5 @@
-//! `nocal update` (port of `src/commands/update.ts`): replace the one-file
-//! binary (checksum, then a `--version` run, then a rename), or update an
-//! npm install with npm.
+//! `nocal update`: replace the one-file binary (checksum, then a
+//! `--version` run, then a rename), or update an npm install with npm.
 
 use crate::agent::service::Service;
 use crate::args::{Action, Cmd, OptMap};
@@ -290,7 +289,7 @@ fn companion(ctx: &Ctx, file: &str) -> Option<Service> {
 
 /// `service` when it runs `file` and is registered. For an npm install it
 /// also counts a service that runs the package's `dist/index.js` (one
-/// that the TypeScript build set up: `node .../dist/index.js agent serve`),
+/// that the 0.3.x npm build set up: `node .../dist/index.js agent serve`),
 /// which now starts this program.
 pub fn own_companion(service: Service, file: &Path) -> Option<Service> {
     let runs = service.runs(file) || npm_forwarders(file).iter().any(|f| service.runs(f));

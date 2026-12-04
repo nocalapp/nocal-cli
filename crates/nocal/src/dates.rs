@@ -1,7 +1,7 @@
 //! `--from`, `--to` and `--until` (dates are local days) and one-day flags
-//! such as `--week` (port of `src/dates.ts`), plus the bits of JavaScript's
-//! `Date` the curated commands use: `toISOString()`, `Date.parse()` of an
-//! ISO string and the local date and time of an instant.
+//! such as `--week`, plus the bits of JavaScript's `Date` the curated
+//! commands use: `toISOString()`, `Date.parse()` of an ISO string and the
+//! local date and time of an instant.
 //!
 //! Times are milliseconds since the Unix epoch, as in JavaScript. The local
 //! time zone comes from the C library (`localtime_r` on Unix, the CRT's
@@ -269,7 +269,7 @@ fn date_part(value: &str) -> Option<(i64, u32, u32)> {
 }
 
 /// `Date.UTC` rolls an impossible day over, and maps years 0 to 99 to
-/// 1900 to 1999, so the TS check refuses those years too.
+/// 1900 to 1999, so the check refuses those years too.
 fn real_day(year: i64, month: u32, day: u32) -> bool {
     if year < 100 || !(1..=12).contains(&month) || day == 0 {
         return false;
@@ -295,7 +295,7 @@ fn quote(value: &str) -> String {
 
 /// A date and time after the `YYYY-MM-DD`: `Thh:mm[:ss[.f{1,9}]][Z|±hh[:]mm]`,
 /// case blind. Returns (hour, minute, second, fraction digits, offset in
-/// minutes). `None` when it does not match the TS pattern.
+/// minutes). `None` when it does not match.
 struct TimePart<'a> {
     hour: u32,
     minute: u32,
@@ -369,7 +369,7 @@ fn time_part(rest: &str) -> Option<TimePart<'_>> {
     })
 }
 
-/// `new Date(value)` for a string that matched the TS date-time pattern and
+/// `new Date(value)` for a string that matched the date-time pattern and
 /// passed the day check. `None` is an Invalid Date.
 fn date_time_ms(year: i64, month: u32, day: u32, t: &TimePart) -> Option<i64> {
     let second = t.second.unwrap_or(0);

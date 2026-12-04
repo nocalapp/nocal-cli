@@ -1,5 +1,5 @@
-//! The page the browser shows when the login callback lands (port of
-//! `src/auth/callback-page.ts`). Every piece of text on it is escaped.
+//! The page the browser shows when the login callback lands. Every
+//! piece of text on it is escaped.
 
 use crate::js::base64url_encode;
 
@@ -120,7 +120,7 @@ pub fn render_callback_page(view: &CallbackPageView) -> String {
 mod tests {
     use super::*;
 
-    /// The TS CLI renders the same page, byte for byte, and the same CSP.
+    /// The page and its CSP, byte for byte.
     #[test]
     fn matches_the_ts_page() {
         let page = render_callback_page(&CallbackPageView {

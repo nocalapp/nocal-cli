@@ -1,5 +1,4 @@
-//! `nocal calendars list` and `nocal calendars get` (port of
-//! `src/commands/calendars.ts`). Read only.
+//! `nocal calendars list` and `nocal calendars get`. Read only.
 
 use crate::args::{Action, Arg, Cmd, OptMap, OptMapExt};
 use crate::context::Ctx;

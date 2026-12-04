@@ -1,6 +1,6 @@
-//! What `nocal ask`, `nocal agent engines` and `nocal agent test` share
-//! (port of `src/agent/ask.ts`): engine and model flags, picking a ready
-//! CLI, how to start it, and the headless test run.
+//! What `nocal ask`, `nocal agent engines` and `nocal agent test` share:
+//! engine and model flags, picking a ready CLI, how to start it, and the
+//! headless test run.
 
 use crate::errors::{CliError, EXIT_ERROR, Result, usage_error};
 use nocal_harness::program::{Launch, Located};
@@ -33,9 +33,8 @@ pub fn engine_flag(h: Harness) -> &'static str {
     }
 }
 
-/// The models each CLI offers, besides its own default (`HARNESS_MODELS`
-/// in `src/agent/types.ts`; a test checks them against the harness golden
-/// file).
+/// The models each CLI offers, besides its own default (a test checks
+/// them against the harness golden file).
 pub fn harness_models(h: Harness) -> &'static [&'static str] {
     match h {
         Harness::ClaudeCode => &[

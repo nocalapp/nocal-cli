@@ -1,6 +1,6 @@
-//! `nocal setup` (port of `src/commands/setup.ts`): sign in, tab
-//! completion, the Claude Code skill and the agent companion, as questions
-//! at a terminal; the commands to run without one.
+//! `nocal setup`: sign in, tab completion, the Claude Code skill and the
+//! agent companion, as questions at a terminal; the commands to run
+//! without one.
 
 use crate::agent::service::{Service, installed_port};
 use crate::args::{Action, Cmd, Opt, OptMap, OptMapExt, OptValue};
@@ -401,7 +401,7 @@ pub fn harness_names(ids: &[Harness], joiner: &str) -> String {
     }
 }
 
-/// Folders CLIs usually install into (`extraDirs` in `src/agent/detect.ts`).
+/// Folders CLIs usually install into.
 fn extra_dirs(home: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = [
         ".local/bin",
@@ -673,7 +673,7 @@ pub fn question_count(count: usize, maybe: bool) -> String {
     } else if count < NUMBERS.len() {
         word.to_string()
     } else {
-        // `NUMBERS[count]` is undefined in TS.
+        // Past the list of number words.
         "undefined".into()
     }
 }
@@ -969,7 +969,7 @@ impl TerminalAsk {
 impl Ask for TerminalAsk {
     fn ask(&mut self, label: &str, hint: &str) -> Option<String> {
         write_stdout(ask_prompt(&self.pen, label, hint).as_bytes());
-        // Like TS readline: a newline only when input had ended before this question.
+        // A newline only when input had ended before this question.
         if self.ended {
             write_stdout(b"\n");
             return None;

@@ -1,6 +1,5 @@
-//! `nocal agent` (port of `src/commands/agent.ts`, and `listEngines` and
-//! `testEngine` from `src/commands/ask.ts`): the local agent companion for
-//! the nocal web app, its always-on service, pairing, and the engines.
+//! `nocal agent`: the local agent companion for the nocal web app, its
+//! always-on service, pairing, and the engines.
 
 use crate::agent::ask::{
     HARNESS_IDS, engine_flag, harness_error, harness_id, harness_models, is_ready, launch_of,
@@ -42,7 +41,7 @@ const ANSWER_WAIT: Duration = Duration::from_secs(10);
 
 // --------------------------------------------------------------- markers
 
-/// Env vars that mark a run by an AI agent (`src/agent-run.ts`).
+/// Env vars that mark a run by an AI agent.
 const AGENT_MARKERS: [&str; 6] = [
     "NOCAL_AGENT",
     "CLAUDECODE",
@@ -118,7 +117,7 @@ fn parse_port(value: Option<&str>) -> Result<u16> {
         return Ok(DEFAULT_COMPANION_PORT);
     };
     let digits = !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit());
-    // Number("0001024") is 1024, like the TS check.
+    // "0001024" is 1024, as JavaScript's Number() reads it.
     let n = digits.then(|| value.trim_start_matches('0').parse::<u64>().unwrap_or(0));
     match n {
         Some(n) if (1024..=65535).contains(&n) => Ok(n as u16),

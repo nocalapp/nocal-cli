@@ -2,8 +2,8 @@
 //!
 //! Each test copies the built `nocal` into a temp folder and updates that
 //! copy, so the real binary, home and config are never touched. The
-//! contract suite can't run these: the TS build runs from a source
-//! checkout there, so it never reaches the site.
+//! contract suite can't run these: its binary runs from cargo's target
+//! folder, a source checkout, so it never reaches the site.
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -143,7 +143,7 @@ fn already_newest() {
         json(&stdout),
         serde_json::json!({"version": VERSION, "was": VERSION, "updated": false, "method": "binary"})
     );
-    // The check is saved in the same file and shape as the TS CLI.
+    // The check is saved in update-check.json.
     let saved = json(&std::fs::read_to_string(world.dir.join("config/update-check.json")).unwrap());
     assert_eq!(saved["newest"], VERSION);
     assert!(saved["checked"].as_u64().unwrap() > 1_700_000_000);
@@ -268,4 +268,64 @@ fn source_build_is_not_replaced() {
             .unwrap()
             .starts_with("This nocal runs from a source checkout (")
     );
+}
+
+/// A site that offers 99.0.0, with the build (and no `.gz`) and the given
+/// SHA256SUMS answer.
+fn site_with(build: Vec<u8>, sums: (u16, String)) -> String {
+    let name = this_build();
+    fake_site(Arc::new(move |path| {
+        if path == "/cli/version" {
+            (200, b"99.0.0".to_vec())
+        } else if path == "/cli/SHA256SUMS?version=99.0.0" {
+            (sums.0, sums.1.clone().into_bytes())
+        } else if path == format!("/cli/{name}?version=99.0.0") {
+            (200, build.clone())
+        } else {
+            (404, vec![])
+        }
+    }))
+}
+
+#[test]
+fn build_without_a_checksum_is_refused() {
+    let name = this_build();
+    let other = "nocal-other-os";
+    for (label, sums) in [
+        // SHA256SUMS lists other builds only.
+        ("unlisted", (200, format!("{}  {other}\n", "2".repeat(64)))),
+        // No SHA256SUMS at all.
+        ("nosums", (404, String::new())),
+    ] {
+        let world = World::new(label);
+        let program = std::fs::read(&world.bin).unwrap();
+        let site = site_with(program, sums);
+        let (code, stdout, stderr) = world.run(&site, &["update", "--json"]);
+        assert_eq!(code, 1, "{label}: {stderr}");
+        assert_eq!(stdout, "", "{label}");
+        assert_eq!(
+            json(&stderr),
+            serde_json::json!({"error": {"code": "update_failed", "message": format!("{site} has no checksum for {name}. Nothing was changed. Try again later.")}}),
+            "{label}"
+        );
+        world.untouched();
+    }
+}
+
+#[test]
+fn html_instead_of_a_build_is_refused() {
+    // A login page or an error page, even one SHA256SUMS lists.
+    let world = World::new("html");
+    let name = this_build();
+    let page = b"<!DOCTYPE html><html><body>Sign in</body></html>".to_vec();
+    let sums = format!("{}  {name}\n", sha256(&page));
+    let site = site_with(page, (200, sums));
+    let (code, stdout, stderr) = world.run(&site, &["update", "--json"]);
+    assert_eq!(code, 1, "{stderr}");
+    assert_eq!(stdout, "");
+    assert_eq!(
+        json(&stderr),
+        serde_json::json!({"error": {"code": "update_failed", "message": format!("{site} did not send a nocal program. Nothing was changed.")}})
+    );
+    world.untouched();
 }

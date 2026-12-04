@@ -2,12 +2,13 @@
 
 The manifest maps every operation in `schema/nocal-api.json` to one CLI
 outcome. `scripts/generate-commands.mjs` reads it and writes
-`src/generated/commands.ts`, `skills/nocal/generated.md` and
-`_surface.json` (see "Surface lock").
+`spec/commands.json` (the specs the CLI embeds), `skills/nocal/generated.md`
+and `_surface.json` (see "Surface lock").
 
 Each `<tag>.json` file holds the operations of one schema tag, keyed by
 `operationId`. Every operation appears in exactly one entry, so a new API
-operation fails `npm test` until someone maps it.
+operation fails `node scripts/generate-commands.mjs --check` (and CI) until
+someone maps it.
 
 ## Entry keys
 
@@ -16,7 +17,7 @@ Each entry has exactly one of these:
 | Key | Meaning |
 | --- | --- |
 | `command` | Generate this command, such as `"notes trash list"`. The name is pinned here: never rename a shipped command, even when the `operationId` changes. See "Naming rules". |
-| `curated` | A hand-written command in `src/commands/` covers it. The value names that command. No generated command. |
+| `curated` | A hand-written command in `crates/nocal/src/commands/` covers it. The value names that command. No generated command. |
 | `exclude` | The CLI does not expose it. The value is the reason (below). |
 
 Optional keys:
@@ -82,7 +83,7 @@ text still leaks internals (model names, settings, view names), add a
 
 `exclude`: `internal`, `auth_plumbing`, `payment`, `device`,
 `desktop_only`, `app_only`, `alias`, `growth`, `decides_proposal` (the CLI
-must never approve, reject or undo a proposal; `src/guard.ts` refuses these
+must never approve, reject or undo a proposal; `crates/nocal/src/guard.rs` refuses these
 routes too), `credential_mint`, `put_twin` (a PUT whose path has a PATCH;
 see "Naming rules").
 
@@ -111,11 +112,12 @@ ask for. The generator reads each operation's `x-oauth-scopes`:
 `_surface.json` records each generated command's public surface: its
 arguments, its flags with their types (`switch` for an optional boolean),
 whether a flag is required or takes `null`, its enum values, its response
-kind and the keys of its empty output. `npm run generate` writes it; commit
+kind and the keys of its empty output. The generator writes it; commit
 it with the manifest.
 
 Once a command is in `_surface.json`, a schema or manifest change may only
-add to it. `npm run generate`, its `--check` and `test/drift.test.ts` fail
+add to it. The generator, its `--check` and
+`scripts/generate-commands.test.mjs` fail
 when a command:
 
 - disappears, or loses a flag;
@@ -131,9 +133,11 @@ that message. A removed name may not come back as a new command.
 
 ## Workflow
 
-1. `npm run sync:schema -- vX.Y.Z` to vendor a released API schema.
-2. `npm run generate`. It fails and names each unmapped operation.
-3. Map each one here. `npm run generate:commands -- --init` adds default
-   entries you then edit.
-4. `npm run generate` again, then `npm test`.
+1. `node scripts/sync-schema.mjs vX.Y.Z` to vendor a released API schema.
+2. `node scripts/generate-commands.mjs`. It fails and names each unmapped
+   operation.
+3. Map each one here. `node scripts/generate-commands.mjs --init` adds
+   default entries you then edit.
+4. `node scripts/generate-commands.mjs` again, then `cargo test` and the
+   contract suite (`crates/nocal-contract/README.md`).
 5. Commit the manifest, the generated files and `_surface.json` together.

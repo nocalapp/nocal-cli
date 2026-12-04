@@ -1,6 +1,6 @@
-//! Private files (port of `src/private-file.ts`): mode 0600 in a 0700
-//! folder, written to a temp file and renamed, and a cross-process lock
-//! file with the same protocol as the TS CLI, so both can run side by side.
+//! Private files: mode 0600 in a 0700 folder, written to a temp file and
+//! renamed, and a cross-process lock file with the same protocol as the
+//! 0.3.x npm build, so both can run side by side.
 
 use crate::errors::{CliError, Result, plain_error};
 use std::fs::{self, OpenOptions};

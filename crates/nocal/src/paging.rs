@@ -1,5 +1,5 @@
-//! `--limit`, `--cursor`, the versioned cursor token and `{items, next}`
-//! (port of `src/paging.ts`).
+//! `--limit`, `--cursor`, the versioned cursor token and `{items,
+//! next}`.
 //!
 //! A page cursor is base64url JSON `{"v":1,"page":N,"per_page":M|null}`. A
 //! before cursor is `{"v":1,"before":"<id>","limit":N|null}`. Scripts must
@@ -240,8 +240,7 @@ pub fn to_list_output(
     Ok(json!({"items": items, "next": next_cursor(body.get("next"), query)?}))
 }
 
-/// The query pairs for a `PageQuery`: `per_page` then `page`, as set (the
-/// key order of the TS `pageQuery` object).
+/// The query pairs for a `PageQuery`: `per_page` then `page`, as set.
 pub fn page_pairs(query: &PageQuery) -> Vec<(String, String)> {
     let mut pairs = Vec::new();
     if let Some(p) = query.per_page {

@@ -1,7 +1,7 @@
 //! `nocal notes list`, `get`, `create`, `edit` (Markdown, `--create` for
 //! `d:`, `w:` and `e:` ids), `pin`, `unpin`, `trash restore` and `trash
-//! empty`, and the `d:`, `w:` and `e:` note ids (port of
-//! `src/commands/notes.ts`). The other note commands are generated.
+//! empty`, and the `d:`, `w:` and `e:` note ids. The other note commands
+//! are generated.
 
 use crate::args::{Action, Arg, Cmd, Opt, OptMap, OptMapExt};
 use crate::commands::folders::{notes_in_tree, read_folder_tree};
@@ -181,7 +181,7 @@ pub fn resolve_note_ref(api: &ApiClient, text: &str, create: bool) -> Result<Res
 }
 
 impl Resolved {
-    /// The id for a `/notes/{id}/` path, as the TS `fillPath` makes it: a
+    /// The id for a `/notes/{id}/` path: a
     /// missing or null id fails (exit 1), any other value is `String(id)`.
     pub fn path_id(&self) -> Result<String> {
         match &self.id {

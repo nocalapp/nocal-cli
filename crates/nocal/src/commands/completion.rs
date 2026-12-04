@@ -1,11 +1,10 @@
-//! `nocal completion bash|zsh|fish` (port of `src/commands/completion.ts`):
-//! print a shell completion script.
+//! `nocal completion bash|zsh|fish`: print a shell completion script.
 //!
 //! The script is built from the command tree at run time, so it covers the
 //! curated and the generated commands, their flags, and the fixed values of
 //! a flag or argument (choices, such as enums from the schema). It completes
-//! no ids (no API calls while you type). The output must match the TS CLI
-//! byte for byte.
+//! no ids (no API calls while you type). The output is part of the public
+//! contract: keep it byte for byte.
 
 use crate::args::{Action, Arg, Cmd, Opt, OptMap};
 use crate::context::Ctx;

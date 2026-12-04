@@ -1,4 +1,4 @@
-//! `nocal logout` (port of `src/commands/logout.ts`).
+//! `nocal logout`.
 
 use super::login::WITH_TOKEN_METHOD;
 use crate::args::{Action, Cmd, OptMap};
