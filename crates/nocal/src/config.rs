@@ -1,5 +1,5 @@
-//! API and auth URLs, the https rule, the config folder and `NOCAL_TIMEOUT`
-//! (port of `src/config.ts`).
+//! API and auth URLs, the https rule, the config folder and
+//! `NOCAL_TIMEOUT`.
 
 use crate::errors::{Result, usage_error};
 use std::collections::HashMap;

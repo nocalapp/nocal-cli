@@ -1,6 +1,5 @@
-//! The API client (port of `src/http.ts`): User-Agent, bearer token,
-//! timeout, the host guard, the approve guard, and refresh on 401 then one
-//! retry. Blocking, on ureq.
+//! The API client: User-Agent, bearer token, timeout, the host guard, the
+//! approve guard, and refresh on 401 then one retry. Blocking, on ureq.
 
 use crate::auth::session::Session;
 use crate::config::LONG_TIMEOUT_SECONDS;

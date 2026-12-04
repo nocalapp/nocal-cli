@@ -1,6 +1,6 @@
-//! `credentials.json` (port of `src/auth/store.ts`): saved logins, one per
-//! API base URL within a profile. Unknown top-level keys and entry fields
-//! survive a write. Writes take `credentials.json.lock`.
+//! `credentials.json`: saved logins, one per API base URL within a
+//! profile. Unknown top-level keys and entry fields survive a write.
+//! Writes take `credentials.json.lock`.
 
 use crate::config_file::DEFAULT_PROFILE;
 use crate::errors::{Result, plain_error};
@@ -171,7 +171,7 @@ impl FileTokenStore {
         if !data.get("version").is_some_and(Value::is_number) {
             data.insert("version".into(), Value::from(CREDENTIALS_FILE_VERSION));
         }
-        // TS keeps any object (arrays too) here; an array has no hosts to find.
+        // Any object (arrays too) is kept here; an array has no hosts to find.
         if !data
             .get("hosts")
             .is_some_and(|h| h.is_object() || h.is_array())

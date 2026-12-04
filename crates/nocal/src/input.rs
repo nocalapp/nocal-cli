@@ -1,4 +1,4 @@
-//! Read a file or stdin (`-`) for `--file` and `--input` (port of `src/input.ts`).
+//! Read a file or stdin (`-`) for `--file` and `--input`.
 
 use crate::errors::{Result, usage_error};
 use std::io::Read;

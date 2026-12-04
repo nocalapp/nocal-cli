@@ -1,6 +1,5 @@
 //! Which web pages may talk to the companion, and which MCP servers a run
-//! may use (port of `src/agent/origins.ts`). The origins match the nocal web
-//! app's allow-list.
+//! may use. The origins match the nocal web app's allow-list.
 
 use crate::config::{DEFAULT_API_URL, is_loopback_host};
 use crate::errors::{Result, usage_error};

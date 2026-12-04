@@ -1,4 +1,4 @@
-//! Generated commands (port of `src/spec/run.ts`).
+//! Generated commands.
 //!
 //! `spec/commands.json` is written by `scripts/generate-commands.mjs` from
 //! the schema and the manifest, and its `--check` is the drift check. Each spec becomes a command: path parameters

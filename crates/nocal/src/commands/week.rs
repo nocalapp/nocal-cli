@@ -1,6 +1,5 @@
 //! `nocal week start`: create the week's note, blank or copied from the
-//! last weekly note (port of `src/commands/week.ts`). Never overwrites
-//! text (`weekly_note_exists`).
+//! last weekly note. Never overwrites text (`weekly_note_exists`).
 
 use crate::args::{Action, Cmd, Opt, OptMap, OptMapExt};
 use crate::commands::notes::to_note_summary;

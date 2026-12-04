@@ -1,4 +1,4 @@
-//! Curated commands ported so far. See `src/commands/` in the TS CLI.
+//! Curated commands.
 
 pub mod agent;
 pub mod api;

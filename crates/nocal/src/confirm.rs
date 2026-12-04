@@ -1,4 +1,4 @@
-//! Ask before a destructive action (port of `src/confirm.ts`).
+//! Ask before a destructive action.
 
 use crate::errors::{CliError, EXIT_ERROR, EXIT_USAGE, Result, strip_control};
 use std::io::{BufRead, IsTerminal};
@@ -25,7 +25,7 @@ pub fn confirm_action(yes: bool, question: &str, command: &str) -> Result<()> {
     crate::output::write_stderr(&format!("{} [y/N] ", strip_control(question)));
     let mut line = String::new();
     let _ = std::io::stdin().lock().read_line(&mut line);
-    // `/^(y|yes)$/i.test(answer.trim())`, as in TS.
+    // y or yes, any case, after a trim.
     let answer = crate::js::trim(&line);
     if answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
         return Ok(());

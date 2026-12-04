@@ -1,5 +1,5 @@
-//! `nocal tasks list`, `add`, `done` and `undo` (port of
-//! `src/commands/tasks.ts`). `add` is not idempotent: never retry it.
+//! `nocal tasks list`, `add`, `done` and `undo`. `add` is not
+//! idempotent: never retry it.
 
 use crate::args::{Action, Arg, Cmd, Opt, OptMap, OptMapExt};
 use crate::commands::notes::{NOTE_REF_HELP, resolve_note_ref};
@@ -374,7 +374,7 @@ fn add(ctx: &Ctx, args: &[Vec<String>], opts: &OptMap) -> Result<()> {
         let id = resolve_note_ref(&api, note, false)
             .map_err(|e| note_ref_error(e, note))?
             .id;
-        // The id as the API sent it: left out when missing, as TS does.
+        // The id as the API sent it: left out when missing.
         if let Some(id) = id {
             body.insert("note_id".into(), id);
         }

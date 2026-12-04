@@ -1,5 +1,5 @@
 //! Escapes text for an XML element or attribute (the plist and the Windows
-//! task). Port of `src/agent/xml.ts`.
+//! task).
 
 pub fn xml_escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());

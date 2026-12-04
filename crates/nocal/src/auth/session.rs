@@ -1,6 +1,5 @@
-//! The session (port of `src/auth/session.ts` and the refresh half of
-//! `src/auth/oauth.ts`): gives the API client a bearer token, and refreshes
-//! a saved login when it is about to expire or the API answers 401.
+//! The session: gives the API client a bearer token, and refreshes a saved
+//! login when it is about to expire or the API answers 401.
 
 use super::oauth::{TokenClient, TokenError, refresh_tokens};
 use super::store::{FileTokenStore, StoredTokens, TokenUpdate};

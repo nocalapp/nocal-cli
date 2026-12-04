@@ -1,5 +1,5 @@
 //! A small command-line parser and help formatter that behave like
-//! Commander 14, which the TS CLI uses. Scripts and the contract tests
+//! Commander 14, as earlier releases did. Scripts and the contract tests
 //! depend on its exact errors ("Unknown option '--x'", "Missing required
 //! argument 'key'"), its option rules (a value may start with `-`, the first
 //! unknown option passes the rest down to the subcommand, global options
@@ -35,8 +35,8 @@ pub struct Opt {
     pub value: bool,
     /// `--no-x`: sets the attribute to false.
     pub negate: bool,
-    /// Repeatable: each use adds its value to a list (`collect()` in the
-    /// TS CLI). Like Commander's argParser, it skips the choices check.
+    /// Repeatable: each use adds its value to a list (Commander's
+    /// `collect()`). Like Commander's argParser, it skips the choices check.
     pub collect: bool,
     pub choices: Option<Vec<String>>,
     /// The root's `--version`.

@@ -1,7 +1,6 @@
-//! Reports one local run to the API for `nocal ask` (port of
-//! `src/agent/report.ts`): each model text, a heartbeat every 15 s, and the
-//! end, to `POST /agent/runs/<id>/report/` with the run token. The user's
-//! nocal login is never used here.
+//! Reports one local run to the API for `nocal ask`: each model text, a
+//! heartbeat every 15 s, and the end, to `POST /agent/runs/<id>/report/`
+//! with the run token. The user's nocal login is never used here.
 
 use crate::http::{ApiClient, ApiRequest, RequestBody};
 use nocal_harness::{CODE_STOPPED, LocalAgentEvent};

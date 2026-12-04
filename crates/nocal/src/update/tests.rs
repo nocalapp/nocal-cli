@@ -436,7 +436,7 @@ fn check_file() {
             tried: 0.0,
         },
     );
-    // The same shape as the TS CLI writes, so both builds share the file.
+    // The same shape as the 0.3.x npm build writes, so both share the file.
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
         "{\"checked\":1700000000,\"newest\":\"0.3.0\"}\n"

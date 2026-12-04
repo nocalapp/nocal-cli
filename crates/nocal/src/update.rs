@@ -1,11 +1,11 @@
-//! `nocal update` helpers and the update notice (port of `src/update.ts`).
+//! `nocal update` helpers and the update notice.
 //!
 //! The nocal site serves the builds at `/cli/nocal-<os>-<arch>`
 //! (`nocal-windows-x64.exe` for Windows), the newest version at
 //! `/cli/version` (plain text), and the checksums at `/cli/SHA256SUMS`. The
 //! site redirects each file to the newest GitHub release. From 0.2.3 each
 //! build also comes gzip-compressed, at the same name plus `.gz`, and
-//! SHA256SUMS lists both. The Rust and the Bun builds use the same names,
+//! SHA256SUMS lists both. Earlier builds used the same names,
 //! so each can update to the other.
 
 use crate::commands::agent::agent_run;
@@ -434,7 +434,7 @@ pub fn install_method(exec_path: &str) -> InstallMethod {
 /// (`.../@nocal/cli-<os>-<cpu>/bin/nocal`), the `dist/index.js` files of
 /// `@nocal/cli` that may start it: inside the package's own
 /// `node_modules` (`npm install -g`), or next to it (a project or npx).
-/// The TypeScript build's agent companion ran `node <that file>`; the file
+/// The 0.3.x npm build's agent companion ran `node <that file>`; the file
 /// now starts this program. Empty for any other path.
 pub fn npm_forwarders(exe: &Path) -> Vec<PathBuf> {
     let name = |p: Option<&Path>, want: &str| {

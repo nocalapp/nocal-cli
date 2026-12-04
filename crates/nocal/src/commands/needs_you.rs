@@ -1,4 +1,4 @@
-//! `nocal needs-you list` and `dismiss` (port of `src/commands/needs-you.ts`).
+//! `nocal needs-you list` and `dismiss`.
 
 use crate::args::{Action, Arg, Cmd, Opt, OptMap, OptMapExt};
 use crate::commands::events::to_event_summary;

@@ -1,5 +1,5 @@
-//! `nocal folders tree`, and the tree reader `notes pin` uses (port of
-//! `src/commands/folders.ts`). The other folder commands are generated.
+//! `nocal folders tree`, and the tree reader `notes pin` uses. The
+//! other folder commands are generated.
 
 use crate::args::{Action, Cmd, Opt, OptMap, OptMapExt};
 use crate::commands::notes::to_note_summary;

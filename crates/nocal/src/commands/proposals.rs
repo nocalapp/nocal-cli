@@ -1,4 +1,4 @@
-//! `nocal proposals list` and `get` (port of `src/commands/proposals.ts`).
+//! `nocal proposals list` and `get`.
 //!
 //! Read only. The CLI never approves or rejects a proposal: the person does
 //! that in nocal, and the HTTP client refuses those routes.

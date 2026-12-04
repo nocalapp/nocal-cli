@@ -1,8 +1,7 @@
 //! Keeps the companion always on, on Linux, as a systemd user service: it
 //! starts when the user logs in (WantedBy=default.target), systemd restarts
 //! it when it fails (Restart=on-failure, at most 5 times in 5 minutes), and
-//! it logs to ~/.local/state/nocal/nocal-agent.log. Port of
-//! `src/agent/systemd.ts`.
+//! it logs to ~/.local/state/nocal/nocal-agent.log.
 
 use crate::config::{Env, env_value};
 use serde_json::Value;

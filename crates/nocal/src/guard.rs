@@ -1,6 +1,6 @@
 //! The CLI never approves or rejects agent proposals (AGENTS.md rule 5).
-//! Port of `src/guard.ts`. The API client refuses, for every command and
-//! every method, each path that can decide a proposal:
+//! The API client refuses, for every command and every method, each path
+//! that can decide a proposal:
 //!
 //! - `/agent/proposals/{id}/approve-all/`
 //! - `/agent/proposals/{id}/items/{item_id}/approve|reject|undo/`

@@ -1,4 +1,4 @@
-//! What a command gets (port of `createContext` in `src/context.ts`).
+//! What a command gets.
 //!
 //! Settings resolve in this order: a global flag, then its environment
 //! variable, then the profile's value in config.json, then the default.
@@ -175,7 +175,7 @@ impl Ctx {
         let endpoints = self.endpoints()?;
         let ignored = self.env_token_ignored_for()?;
         let env_token = self.env_token()?;
-        // As the TS CLI: a bad --profile or NOCAL_PROFILE is a usage error
+        // A bad --profile or NOCAL_PROFILE is a usage error
         // even when NOCAL_TOKEN means no profile is read.
         let profile = self.profile()?;
         let timeout_ms = self.timeout_ms()?;

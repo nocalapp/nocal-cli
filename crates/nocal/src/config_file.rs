@@ -1,4 +1,4 @@
-//! Profiles and `config.json` (port of `src/config-file.ts`).
+//! Profiles and `config.json`.
 //!
 //! ```json
 //! {"version": 1, "profiles": {"default": {"output": "json"}, "work": {"api_url": "https://..."}}}

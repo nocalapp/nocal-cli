@@ -1,8 +1,7 @@
 //! The always-on companion, one way per OS: a LaunchAgent on macOS, a systemd
 //! user service on Linux and a Scheduled Task on Windows. Every call this
 //! file makes to launchctl, systemctl, schtasks, netstat or taskkill goes
-//! through `exec`, so tests pass a fake and never touch the real ones. Port
-//! of `src/agent/service.ts`.
+//! through `exec`, so tests pass a fake and never touch the real ones.
 
 use super::launchagent::{
     LAUNCH_AGENT_LABEL, build_plist, gui_domain, load_launch_agent, log_path, plist_path,
@@ -35,9 +34,9 @@ pub type ExecFn = dyn Fn(&str, &[String]) -> ExecResult + Send + Sync;
 /// How long [`real_exec`] lets a program run.
 const EXEC_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The real [`ExecFn`], as the TS `execFile` with a 30 s timeout and no
+/// The real [`ExecFn`], with a 30 s timeout and no
 /// window on Windows. A program that does not start, ends on a signal or
-/// runs past the timeout (it is killed) gives code 1, like the TS CLI.
+/// runs past the timeout (it is killed) gives code 1.
 pub fn real_exec(command: &str, args: &[String]) -> ExecResult {
     let mut cmd = Command::new(command);
     cmd.args(args)
@@ -132,7 +131,7 @@ impl ServiceKind {
         }
     }
 
-    /// The name for people (`SERVICE_NAMES` in the TS CLI).
+    /// The name for people.
     pub fn display_name(self) -> &'static str {
         match self {
             ServiceKind::LaunchAgent => "LaunchAgent",
@@ -483,7 +482,7 @@ impl Service {
         }
         let port = installed_port(&self.file);
         self.exec("schtasks", &["/End", "/TN", TASK_NAME]);
-        // A port above 65535 cannot answer, as in the TS CLI.
+        // A port above 65535 cannot answer.
         let Some(port) = port.and_then(|p| u16::try_from(p).ok()) else {
             return Ok(());
         };
@@ -498,8 +497,8 @@ impl Service {
     }
 }
 
-/// The `--port` the service file passes to `agent serve`, or `None`. The TS
-/// regex: `/--port(?:<\/string>\s*<string>|"*\s+"*)(\d{4,5})\b/`.
+/// The `--port` the service file passes to `agent serve`, or `None`. The
+/// pattern: `/--port(?:<\/string>\s*<string>|"*\s+"*)(\d{4,5})\b/`.
 pub fn installed_port(file: &Path) -> Option<u32> {
     port_in(&service_text(file)?)
 }
@@ -736,7 +735,7 @@ fn port_digits(text: &str) -> Option<u32> {
 /// runs a Node from one of these breaks when the person switches or removes
 /// that Node version.
 pub fn node_version_manager(path: &str) -> Option<&'static str> {
-    // The TS regexes are ASCII and case-insensitive.
+    // ASCII and case-insensitive.
     let p = path.replace('\\', "/").to_ascii_lowercase();
     let nvm_v = p
         .match_indices("/nvm/v")
@@ -1423,7 +1422,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
-    /// A companion from the npm TypeScript build runs
+    /// A companion from the 0.3.x npm build runs
     /// `node .../@nocal/cli/dist/index.js`, which now starts the program in
     /// the platform package: it counts as this nocal's companion.
     #[test]

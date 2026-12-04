@@ -1,4 +1,4 @@
-//! The local agent companion (port of `src/agent/` in the TS CLI).
+//! The local agent companion.
 
 pub mod ask;
 pub mod launchagent;

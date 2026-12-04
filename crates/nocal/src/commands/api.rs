@@ -1,5 +1,5 @@
-//! `nocal api` (port of `src/commands/api.ts`): a raw request to the REST
-//! API, with the response body on stdout.
+//! `nocal api`: a raw request to the REST API, with the response body on
+//! stdout.
 
 use crate::args::{Action, Arg, Cmd, Opt, OptMap, OptMapExt};
 use crate::body::{build_body, parse_field};

@@ -1,4 +1,4 @@
-//! `nocal working-on get` and `update` (port of `src/commands/working-on.ts`).
+//! `nocal working-on get` and `update`.
 //!
 //! The CLI reports one thread per update. It never sets the card's
 //! narrative or `team_visible`: the person does that in the nocal app.

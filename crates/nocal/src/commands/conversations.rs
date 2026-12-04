@@ -1,14 +1,11 @@
-//! `nocal conversations list` and `get` (port of
-//! `src/commands/conversations.ts` and the conversation lookups in
-//! `src/agent/ask.ts`).
+//! `nocal conversations list` and `get`.
 //!
 //! Conversations with nocal's agent: ask runs grouped by `conversation_id`.
 //! They hold the asks from `nocal ask` and the asks made in the nocal app
 //! (executor `cloud`).
 //!
-//! The TS CLI reads the runs of a conversation 4 at a time. This port reads
-//! them one after another: the output is the same, and each command sends
-//! a handful of requests at most.
+//! The runs of a conversation are read one after another: each command
+//! sends a handful of requests at most.
 
 use super::working_on::{or, text};
 use crate::args::{Action, Arg, Cmd, OptMap, OptMapExt, arg};
@@ -19,7 +16,7 @@ use crate::paging::{add_page_options, before_query, encode_before_cursor, list_t
 use crate::request::request;
 use serde_json::{Map, Value, json};
 
-// ---- Conversation lookups (from src/agent/ask.ts) -------------------------
+// ---- Conversation lookups -------------------------------------------------
 
 /// How many pages of runs `nocal conversations` reads at most.
 const MAX_RUN_PAGES: usize = 4;

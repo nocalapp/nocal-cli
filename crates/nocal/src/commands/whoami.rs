@@ -1,4 +1,4 @@
-//! `nocal whoami` (port of `src/commands/whoami.ts` and `user.ts`).
+//! `nocal whoami`.
 
 use crate::args::{Action, Cmd, OptMap};
 use crate::context::Ctx;

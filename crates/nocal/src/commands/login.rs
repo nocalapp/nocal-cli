@@ -1,4 +1,4 @@
-//! `nocal login` (port of `src/commands/login.ts`).
+//! `nocal login`.
 
 use super::whoami::{describe_user, to_user_output};
 use crate::args::{Action, Cmd, Opt, OptMap, OptMapExt};

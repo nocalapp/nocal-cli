@@ -1,5 +1,4 @@
-//! `nocal ask` (port of `src/commands/ask.ts` and the run in
-//! `src/agent/ask.ts`): start a run on the API, run it through a local
+//! `nocal ask`: start a run on the API, run it through a local
 //! coding-agent CLI, and report it with the run token. The nocal CLI never
 //! runs nocal's cloud AI.
 

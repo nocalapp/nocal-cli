@@ -1,5 +1,5 @@
-//! Open a URL in the user's browser (port of `openBrowser` in
-//! `src/context.ts`). Never through a shell: the URL is one argument.
+//! Open a URL in the user's browser. Never through a shell: the URL is
+//! one argument.
 
 use std::process::{Command, Stdio};
 
