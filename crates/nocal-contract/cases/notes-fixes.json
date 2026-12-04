@@ -680,6 +680,66 @@
           }
         ]
       }
+    },
+    {
+      "name": "list query of only U+FEFF is usage",
+      "argv": [
+        "notes",
+        "list",
+        "--query",
+        "﻿ ﻿"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--query needs some text to search for."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list query of U+0085 searches",
+      "argv": [
+        "notes",
+        "list",
+        "--query",
+        ""
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notes/search/",
+          "json": {
+            "count": 0,
+            "next": null,
+            "previous": null,
+            "results": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/notes/search/",
+            "query": {
+              "q": "",
+              "hide_marks": "true"
+            }
+          }
+        ]
+      }
     }
   ]
 }

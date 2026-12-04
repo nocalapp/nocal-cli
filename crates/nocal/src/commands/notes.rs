@@ -410,7 +410,7 @@ fn list_notes(ctx: &Ctx, _: &[Vec<String>], opts: &OptMap) -> Result<()> {
             "--query does not combine with --folder, --unfiled or --include-trash.",
         ));
     }
-    if query.is_some_and(|q| q.trim().is_empty()) {
+    if query.is_some_and(|q| crate::js::trim(q).is_empty()) {
         return Err(usage_error("--query needs some text to search for."));
     }
     let page = page_query(opts.str("limit"), opts.str("cursor"), MAX_LIMIT)?;
