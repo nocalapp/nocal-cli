@@ -1,7 +1,10 @@
 //! Curated commands ported so far. See `src/commands/` in the TS CLI.
 
 pub mod api;
+pub mod brief;
+pub mod calendars;
 pub mod config;
+pub mod events;
 pub mod folders;
 pub mod notes;
 pub mod tasks;
@@ -19,6 +22,9 @@ pub fn all() -> Vec<Cmd> {
         folders::command(),
         tasks::command(),
         week::command(),
+        events::command(),
+        calendars::command(),
+        brief::command(),
         api::command(),
         config::command(),
     ]

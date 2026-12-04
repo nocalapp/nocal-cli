@@ -300,6 +300,149 @@
           }
         ]
       }
+    },
+    {
+      "name": "brief today messy sections text",
+      "argv": [
+        "brief",
+        "today"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/briefs/today/",
+          "json": {
+            "date": "2025-03-12",
+            "brief": {
+              "id": "b1",
+              "date": "2025-03-12",
+              "kind": "brief",
+              "summary": "Line one\r\nLine\u001b[31m two\rthree",
+              "sections": [
+                {
+                  "heading": "Today",
+                  "items": [
+                    "a\nb",
+                    3,
+                    "c"
+                  ]
+                },
+                null,
+                "x",
+                [],
+                {
+                  "heading": "",
+                  "items": "no"
+                },
+                {
+                  "items": [
+                    "only"
+                  ]
+                }
+              ],
+              "run_id": null,
+              "updated_at": "2025-03-12T07:00:00Z"
+            },
+            "close": {
+              "id": "c1",
+              "date": "2025-03-12",
+              "kind": "close",
+              "summary": "",
+              "sections": null,
+              "updated_at": "2025-03-12T19:00:00Z"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Today: 2025-03-12\n\nBrief:\n  Line one\n  Line[31m twothree\n\n  Today\n    - a b\n    - c\n\n  (no heading)\n\n  (no heading)\n\n  (no heading)\n    - only\n\nClose:\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/briefs/today/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "brief today messy sections json",
+      "argv": [
+        "brief",
+        "today"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/briefs/today/",
+          "json": {
+            "date": "2025-03-12",
+            "brief": {
+              "id": "b1",
+              "date": "2025-03-12",
+              "kind": "brief",
+              "summary": "s",
+              "sections": [
+                {
+                  "heading": "H",
+                  "items": [
+                    "a",
+                    1
+                  ]
+                },
+                [],
+                null
+              ],
+              "updated_at": "2025-03-12T07:00:00Z"
+            },
+            "close": null
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "date": "2025-03-12",
+          "brief": {
+            "id": "b1",
+            "date": "2025-03-12",
+            "kind": "brief",
+            "summary": "s",
+            "sections": [
+              {
+                "heading": "H",
+                "items": [
+                  "a"
+                ]
+              },
+              {
+                "heading": "",
+                "items": []
+              }
+            ],
+            "run_id": null,
+            "updated_at": "2025-03-12T07:00:00Z"
+          },
+          "close": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/briefs/today/"
+          }
+        ]
+      }
     }
   ]
 }
