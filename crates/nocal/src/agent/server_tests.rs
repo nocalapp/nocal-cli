@@ -779,3 +779,102 @@ fn validate_start_messages() {
     assert_eq!(check(json!({"model": null})).unwrap().model, None);
     assert!(check(json!({"mcpUrl": "https://api.nocal.app/mcp/"})).is_ok());
 }
+
+fn bare_companion(dir: &TempDir, deadline: Duration, cap: usize) -> Companion {
+    start_companion_with(
+        CompanionOptions {
+            port: 0,
+            config_dir: dir.0.join("config"),
+            allowed_origins: vec![ORIGIN.into()],
+            api_urls: vec![],
+            runs_dir: dir.0.join("runs"),
+            version: "0.0.0-test".into(),
+            detect: Arc::new(Vec::new),
+            locate: Arc::new(|_| None),
+            now: crate::auth::session::now_ms,
+            max_runs: 1,
+            log: Arc::new(|_| {}),
+        },
+        deadline,
+        cap,
+    )
+    .unwrap()
+}
+
+/// Sends `bytes` one byte every 50 ms until the server drops the
+/// connection. Returns how long that took, or None if it never did.
+fn trickle(port: u16, bytes: &[u8]) -> Option<Duration> {
+    use std::io::Write;
+    let mut slow = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let started = Instant::now();
+    for b in bytes.iter().cycle() {
+        if started.elapsed() > Duration::from_secs(3) {
+            return None;
+        }
+        if slow.write_all(&[*b]).is_err() {
+            return Some(started.elapsed());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    None
+}
+
+#[test]
+fn a_slow_head_is_dropped_and_a_real_request_is_served() {
+    let dir = TempDir::new();
+    // One connection at a time: the slow client blocks everyone until its
+    // deadline drops it.
+    let companion = bare_companion(&dir, Duration::from_millis(300), 1);
+    let took = trickle(companion.port, b"GET /v1/status").expect("never dropped");
+    assert!(took < Duration::from_secs(2), "{took:?}");
+    let reply = call(companion.port, "GET", "/v1/status", &[], None);
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    companion.close();
+}
+
+#[test]
+fn a_slow_body_is_dropped_and_a_real_request_is_served() {
+    let dir = TempDir::new();
+    let companion = bare_companion(&dir, Duration::from_millis(300), 1);
+    let port = companion.port;
+    let mut head = format!(
+        "POST /v1/pair HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: {ORIGIN}\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n"
+    )
+    .into_bytes();
+    head.extend(std::iter::repeat_n(b' ', 1000));
+    let started = Instant::now();
+    {
+        use std::io::Write;
+        let mut slow = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        // The head at once, then the body a byte at a time.
+        let split = head.len() - 1000;
+        slow.write_all(&head[..split]).unwrap();
+        let mut dropped = false;
+        for b in &head[split..] {
+            if started.elapsed() > Duration::from_secs(3) {
+                break;
+            }
+            if slow.write_all(&[*b]).is_err() {
+                dropped = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(dropped, "the slow body was never dropped");
+    }
+    assert!(started.elapsed() < Duration::from_secs(2));
+    let reply = call(port, "GET", "/v1/status", &[], None);
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    companion.close();
+}
+
+#[test]
+fn binds_only_to_loopback() {
+    let dir = TempDir::new();
+    let companion = bare_companion(&dir, Duration::from_secs(5), 4);
+    assert_eq!(
+        companion.addr.ip(),
+        std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)
+    );
+    companion.close();
+}
