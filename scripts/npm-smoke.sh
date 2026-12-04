@@ -24,7 +24,7 @@
 #      bytes, and fails when the bytes differ,
 #   8. a program that can't run (no x bit, or not a program at all) is a
 #      clear error (exit 1), not a Node.js crash (process.execve aborts with
-#      134 when it fails, and spawn throws ENOEXEC).
+#      134 when it fails, and on Linux execvp runs it with /bin/sh).
 set -euo pipefail
 
 out=${1:?usage: scripts/npm-smoke.sh OUT VERSION}
@@ -136,7 +136,7 @@ cp "$tmp/program.saved" "$program"
 chmod 755 "$program"
 [ "$code" -eq 1 ] || fail "The launcher exited $code for a file that is not a program, not 1: $got"
 case "$got" in
-  *"Could not start"*) echo "file that is not a program: ok" ;;
+  *"is not a nocal program. Install @nocal/cli again."*) echo "file that is not a program: ok" ;;
   *) fail "The launcher said, for a file that is not a program: $got" ;;
 esac
 

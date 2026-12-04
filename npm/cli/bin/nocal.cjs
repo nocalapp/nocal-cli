@@ -52,19 +52,30 @@ try {
 
 const args = process.argv.slice(2);
 
+// Check that the file is a program for this kind of computer before
+// starting it. On Linux a file that is not a program would otherwise run
+// through /bin/sh (execvp does that on ENOEXEC), and a failed execve aborts
+// Node.js (exit 134) instead of throwing.
+const kind = programKind(file);
+if (kind === "other") {
+  fail(file + " is not a nocal program. Install @nocal/cli again.");
+}
+
 // Where Node.js can (macOS and Linux, Node.js 22.15 or later), become the
 // program: no Node.js stays in memory, and signals and the exit code are
-// the program's own. A failed execve does not throw: Node.js aborts (exit
-// 134). So use it only when the file can run and is a program (ELF or
-// Mach-O); otherwise start it as a child below, which reports why it can't.
-if (!windows && typeof process.execve === "function" && canRun(file)) {
+// the program's own.
+if (!windows && kind === "program" && typeof process.execve === "function") {
   process.execve(file, [file].concat(args), process.env);
 }
 
-function canRun(path) {
+// "program" when the file starts like a program (Windows: MZ; macOS and
+// Linux: ELF or Mach-O) and can run, "other" when it can run but is not a
+// program, and "unknown" when it can't run or can't be read: then the
+// child below reports why.
+function programKind(path) {
   const fs = require("fs");
   try {
-    fs.accessSync(path, fs.constants.X_OK);
+    if (!windows) fs.accessSync(path, fs.constants.X_OK);
     const head = Buffer.alloc(4);
     const fd = fs.openSync(path, "r");
     let read;
@@ -73,12 +84,13 @@ function canRun(path) {
     } finally {
       fs.closeSync(fd);
     }
-    if (read < 4) return false;
-    const magic = head.toString("hex");
-    // ELF, then Mach-O 64-bit (both byte orders) and a universal binary.
-    return ["7f454c46", "cffaedfe", "feedfacf", "cafebabe"].indexOf(magic) !== -1;
+    const magic = head.toString("hex", 0, read);
+    if (windows) return magic.indexOf("4d5a") === 0 ? "program" : "other";
+    // ELF, Mach-O 64-bit (both byte orders) and universal (fat) binaries.
+    const programs = ["7f454c46", "cffaedfe", "feedfacf", "cafebabe", "cafebabf"];
+    return programs.indexOf(magic) !== -1 ? "program" : "other";
   } catch (error) {
-    return false;
+    return "unknown";
   }
 }
 
@@ -86,7 +98,7 @@ let child;
 try {
   child = require("child_process").spawn(file, args, { stdio: "inherit" });
 } catch (error) {
-  // Some failures (like ENOEXEC, a file that is not a program) throw here.
+  // Some failures (like ENOEXEC) throw here instead of an "error" event.
   fail("Could not start " + file + ": " + error.message);
 }
 child.on("error", function (error) {
