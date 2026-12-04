@@ -75,6 +75,13 @@ pub fn to_js_string(value: &Value) -> String {
     }
 }
 
+/// `${value}` in a template string: `undefined` for a missing value.
+pub fn template(value: Option<&Value>) -> String {
+    value
+        .map(to_js_string)
+        .unwrap_or_else(|| "undefined".into())
+}
+
 /// `String(n)` for a JSON number. JS holds every number as a double, so
 /// integers above 2^53 print rounded, as JS prints them.
 pub fn number_string(n: &Number) -> String {
