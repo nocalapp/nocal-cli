@@ -6,6 +6,8 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-04
+
 ### Changed
 
 - The npm package `@nocal/cli` now installs the same one-file `nocal`
