@@ -58,10 +58,17 @@ pub fn sha256(text: &str) -> String {
         .collect()
 }
 
-/// Constant-time compare of two hashes.
+/// Constant-time compare of two hashes. Both go through HMAC under a fresh
+/// random key, and `ring::hmac::verify` compares the tags in constant time
+/// (ring's own `constant_time` module is deprecated). The tags have a fixed
+/// length, so the compare does not leak the inputs' lengths either.
 fn same_hash(a: &str, b: &str) -> bool {
-    let (x, y) = (a.as_bytes(), b.as_bytes());
-    x.len() == y.len() && x.iter().zip(y).fold(0u8, |acc, (p, q)| acc | (p ^ q)) == 0
+    let rng = ring::rand::SystemRandom::new();
+    let Ok(key) = ring::hmac::Key::generate(ring::hmac::HMAC_SHA256, &rng) else {
+        return false;
+    };
+    let tag = ring::hmac::sign(&key, b.as_bytes());
+    ring::hmac::verify(&key, a.as_bytes(), tag.as_ref()).is_ok()
 }
 
 pub fn state_path(config_dir: &Path) -> PathBuf {
@@ -344,6 +351,16 @@ pub fn iso_string(ms: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_hash_compares_exactly() {
+        let h = sha256("a");
+        assert!(same_hash(&h, &h.clone()));
+        assert!(!same_hash(&h, &sha256("b")));
+        assert!(!same_hash(&h, &h[..63]));
+        assert!(!same_hash("", &h));
+        assert!(same_hash("", ""));
+    }
 
     pub struct TempDir(pub PathBuf);
     impl TempDir {

@@ -48,7 +48,11 @@ pub const DEFAULT_MAX_RUNS: usize = 1;
 const MAX_HEAD_BYTES: usize = 16 * 1024;
 /// Open connections at once; more are dropped (Node's `maxConnections`).
 const MAX_CONNECTIONS: usize = 64;
-/// How long a client may take to send its request.
+/// How long a client may take to send its whole request, head and body
+/// (Node's `headersTimeout` is 60 s too). One deadline for the whole
+/// request, so a client that sends a byte now and then can't hold a thread.
+const REQUEST_DEADLINE: Duration = Duration::from_secs(60);
+/// How long one write to the client may take.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long `close` waits for runs to report and clean up.
 const CLOSE_WAIT: Duration = Duration::from_secs(4);
@@ -90,6 +94,8 @@ struct Inner {
     detect_cache: Mutex<DetectCache>,
     detecting: Mutex<()>,
     connections: AtomicUsize,
+    request_deadline: Duration,
+    max_connections: usize,
     stop: AtomicBool,
     closed: (Mutex<bool>, Condvar),
 }
@@ -97,6 +103,8 @@ struct Inner {
 /// A running companion.
 pub struct Companion {
     pub port: u16,
+    /// The address the listener is bound to (always 127.0.0.1).
+    pub(crate) addr: std::net::SocketAddr,
     inner: Arc<Inner>,
     accept: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
@@ -134,9 +142,18 @@ impl Companion {
 
 /// Start listening on 127.0.0.1. A taken port is `io::ErrorKind::AddrInUse`.
 pub fn start_companion(opts: CompanionOptions) -> std::io::Result<Companion> {
+    start_companion_with(opts, REQUEST_DEADLINE, MAX_CONNECTIONS)
+}
+
+pub(crate) fn start_companion_with(
+    opts: CompanionOptions,
+    request_deadline: Duration,
+    max_connections: usize,
+) -> std::io::Result<Companion> {
     // Loopback only: never reachable from the network.
     let listener = TcpListener::bind(("127.0.0.1", opts.port))?;
-    let port = listener.local_addr()?.port();
+    let addr = listener.local_addr()?;
+    let port = addr.port();
     listener.set_nonblocking(true)?;
     let inner = Arc::new(Inner {
         opts,
@@ -148,6 +165,8 @@ pub fn start_companion(opts: CompanionOptions) -> std::io::Result<Companion> {
         }),
         detecting: Mutex::new(()),
         connections: AtomicUsize::new(0),
+        request_deadline,
+        max_connections,
         stop: AtomicBool::new(false),
         closed: (Mutex::new(false), Condvar::new()),
     });
@@ -155,6 +174,7 @@ pub fn start_companion(opts: CompanionOptions) -> std::io::Result<Companion> {
     let accept = std::thread::spawn(move || accept_loop(listener, shared));
     Ok(Companion {
         port,
+        addr,
         inner,
         accept: Mutex::new(Some(accept)),
     })
@@ -164,7 +184,7 @@ fn accept_loop(listener: TcpListener, inner: Arc<Inner>) {
     while !inner.stop.load(Ordering::SeqCst) {
         match listener.accept() {
             Ok((stream, _)) => {
-                if inner.connections.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
+                if inner.connections.load(Ordering::SeqCst) >= inner.max_connections {
                     drop(stream);
                     continue;
                 }
@@ -188,6 +208,19 @@ struct Request {
     headers: Vec<(String, String)>,
     /// Body bytes read together with the head.
     rest: Vec<u8>,
+    /// When the whole request (head and body) must be in.
+    deadline: Instant,
+}
+
+/// One read that waits no later than `deadline`. A passed deadline is a
+/// timeout error.
+fn read_by(stream: &mut TcpStream, buf: &mut [u8], deadline: Instant) -> std::io::Result<usize> {
+    let left = deadline
+        .checked_duration_since(Instant::now())
+        .filter(|d| !d.is_zero())
+        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::TimedOut))?;
+    stream.set_read_timeout(Some(left))?;
+    stream.read(buf)
 }
 
 impl Request {
@@ -217,11 +250,11 @@ enum HeadError {
     TooLarge,
 }
 
-fn read_head(stream: &mut TcpStream) -> Result<Request, HeadError> {
+fn read_head(stream: &mut TcpStream, deadline: Instant) -> Result<Request, HeadError> {
     let mut buf = Vec::new();
     let mut chunk = [0u8; 4096];
     let end = loop {
-        let n = stream.read(&mut chunk).map_err(|_| HeadError::Gone)?;
+        let n = read_by(stream, &mut chunk, deadline).map_err(|_| HeadError::Gone)?;
         if n == 0 {
             return Err(HeadError::Gone);
         }
@@ -283,6 +316,7 @@ fn read_head(stream: &mut TcpStream) -> Result<Request, HeadError> {
         target: target.to_string(),
         headers,
         rest,
+        deadline,
     })
 }
 
@@ -363,9 +397,9 @@ impl From<crate::errors::CliError> for Failure {
 
 fn handle_connection(mut stream: TcpStream, inner: &Arc<Inner>) {
     let _ = stream.set_nonblocking(false);
-    let _ = stream.set_read_timeout(Some(READ_TIMEOUT));
     let _ = stream.set_write_timeout(Some(READ_TIMEOUT));
-    let req = match read_head(&mut stream) {
+    let deadline = Instant::now() + inner.request_deadline;
+    let req = match read_head(&mut stream, deadline) {
         Ok(req) => req,
         Err(HeadError::Gone) => return,
         Err(HeadError::Bad) => {
@@ -591,7 +625,7 @@ fn read_json(req: &Request, stream: &mut TcpStream) -> Result<Map<String, Value>
     body.truncate(length);
     let mut chunk = [0u8; 16 * 1024];
     while body.len() < length {
-        let n = stream.read(&mut chunk).map_err(|_| Failure::Gone)?;
+        let n = read_by(stream, &mut chunk, req.deadline).map_err(|_| Failure::Gone)?;
         if n == 0 {
             return Err(Failure::Gone);
         }
