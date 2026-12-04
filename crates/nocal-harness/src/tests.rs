@@ -1260,3 +1260,59 @@ fn dead_owner_sweep_keeps_live_owners_and_new_folders() {
     stop_leftover_runs(&base.0);
     assert_eq!(std::fs::read_dir(&base.0).unwrap().count(), 0);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_result_behind_a_full_queue_still_counts_after_a_stop() {
+    // More lines than the stdout queue holds, then the result. It ignores
+    // SIGTERM, so all its output is written before the kill.
+    let fake = fake_cli(
+        r#"
+trap '' TERM
+cat >/dev/null
+echo '{"type":"system","subtype":"init"}'
+i=0
+while [ $i -lt 300 ]; do
+  echo '{"type":"assistant","message":{"content":[{"type":"text","text":"line"}]}}'
+  i=$((i+1))
+done
+# Lines that are not JSON: the run reads them fast, the reader must keep up.
+i=0
+while [ $i -lt 3000 ]; do
+  echo x
+  i=$((i+1))
+done
+echo '{"type":"result","subtype":"success","is_error":false,"result":"Done.","usage":{"input_tokens":1,"output_tokens":1}}'
+"#,
+    );
+    let cancel = AtomicBool::new(false);
+    let started = Instant::now();
+    let mut done = None;
+    run(
+        &request("run-full", None, 60),
+        &fake.setup,
+        &cancel,
+        |event| {
+            if matches!(event, LocalAgentEvent::Done { .. }) {
+                done = Some(event);
+                return true;
+            }
+            // Slow at first, so the queue fills and the stop comes with lines
+            // still unread; fast once the run is ending.
+            cancel.store(true, Ordering::SeqCst);
+            if started.elapsed() < Duration::from_millis(3050) {
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            true
+        },
+    );
+    match done {
+        Some(LocalAgentEvent::Done {
+            ok, result_text, ..
+        }) => {
+            assert!(ok, "the result line was lost");
+            assert_eq!(result_text.as_deref(), Some("Done."));
+        }
+        other => panic!("no done: {other:?}"),
+    }
+}
