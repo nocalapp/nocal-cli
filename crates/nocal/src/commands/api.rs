@@ -41,7 +41,7 @@ pub fn parse_headers(raw: &[String]) -> Result<Vec<(String, String)>> {
         .map(|item| {
             let colon = item.find(':');
             let name = match colon {
-                Some(c) if c > 0 => item[..c].trim(),
+                Some(c) if c > 0 => crate::js::trim(&item[..c]),
                 _ => "",
             };
             let valid = !name.is_empty()
@@ -58,7 +58,7 @@ pub fn parse_headers(raw: &[String]) -> Result<Vec<(String, String)>> {
                     "-H cannot set {name}. The CLI sets it from your login and API URL."
                 )));
             }
-            let value = item[colon.unwrap_or(0) + 1..].trim();
+            let value = crate::js::trim(&item[colon.unwrap_or(0) + 1..]);
             if value.contains(['\r', '\n', '\0']) {
                 return Err(usage_error(format!(
                     "Header \"{name}\" has a line break in its value."
