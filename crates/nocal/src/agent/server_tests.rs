@@ -878,3 +878,72 @@ fn binds_only_to_loopback() {
     );
     companion.close();
 }
+
+#[cfg(unix)]
+#[test]
+fn a_page_that_stops_reading_stops_the_run_and_its_engine() {
+    // The engine floods stdout with text events and keeps its pid in a file.
+    let line = format!(
+        r#"{{"type":"assistant","message":{{"content":[{{"type":"text","text":"{}"}}]}}}}"#,
+        "x".repeat(4000)
+    );
+    let script = format!(
+        "cat >/dev/null\necho '{{\"type\":\"system\",\"subtype\":\"init\"}}'\nyes '{line}' &\necho $! > \"$(dirname \"$0\")/flood.pid\"\nwait"
+    );
+    let w = world(&script);
+    let auth = w.auth();
+    let body = run_body("run-flood").to_string();
+    let mut stream = TcpStream::connect(("127.0.0.1", w.port())).unwrap();
+    write!(
+        stream,
+        "POST /v1/runs HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: {ORIGIN}\r\nAuthorization: {auth}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        w.port(),
+        body.len()
+    )
+    .unwrap();
+    // Never read; keep the connection open.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !w
+        .log
+        .lock()
+        .unwrap()
+        .contains(&"ended run-flood".to_string())
+    {
+        assert!(Instant::now() < deadline, "the run did not stop");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let pid = std::fs::read_to_string(w.dir.0.join("flood.pid")).unwrap();
+    let pid: i32 = pid.trim().parse().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    // SAFETY: signal 0 only checks that the pid exists.
+    while unsafe { libc::kill(pid, 0) } == 0 {
+        assert!(Instant::now() < deadline, "the engine still runs");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    drop(stream);
+}
+
+#[test]
+fn a_run_that_arrives_while_closing_is_refused() {
+    let w = world(OK_SCRIPT);
+    let auth = w.auth();
+    let body = run_body("run-late").to_string();
+    let mut stream = TcpStream::connect(("127.0.0.1", w.port())).unwrap();
+    // The head now, so the connection is taken; the body after close began.
+    write!(
+        stream,
+        "POST /v1/runs HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: {ORIGIN}\r\nAuthorization: {auth}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+        w.port(),
+        body.len()
+    )
+    .unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    w.companion.inner.stop.store(true, Ordering::SeqCst);
+    stream.write_all(body.as_bytes()).unwrap();
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes).unwrap();
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(text.starts_with("HTTP/1.1 409 "), "{text}");
+    assert!(text.contains("The companion is stopping."), "{text}");
+    assert!(!w.log.lock().unwrap().iter().any(|l| l == "start run-late"));
+}

@@ -54,6 +54,10 @@ const MAX_CONNECTIONS: usize = 64;
 const REQUEST_DEADLINE: Duration = Duration::from_secs(60);
 /// How long one write to the client may take.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long one streamed event may take to write. A page that stops
+/// reading is treated as gone, so the run is stopped and its output does
+/// not pile up.
+const STREAM_WRITE_TIMEOUT: Duration = Duration::from_secs(1);
 /// How long `close` waits for runs to report and clean up.
 const CLOSE_WAIT: Duration = Duration::from_secs(4);
 
@@ -119,7 +123,17 @@ impl Companion {
             cancel.store(true, Ordering::SeqCst);
         }
         let deadline = Instant::now() + CLOSE_WAIT;
-        while !inner.running.lock().unwrap().is_empty() && Instant::now() < deadline {
+        loop {
+            {
+                let running = inner.running.lock().unwrap();
+                if running.is_empty() || Instant::now() >= deadline {
+                    break;
+                }
+                // A run that got in while closing is stopped too.
+                for cancel in running.values() {
+                    cancel.store(true, Ordering::SeqCst);
+                }
+            }
             std::thread::sleep(Duration::from_millis(50));
         }
         if let Some(handle) = self.accept.lock().unwrap().take() {
@@ -798,6 +812,11 @@ fn start_run(
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let mut running = inner.running.lock().unwrap();
+        // Checked under the lock `close` cancels under, so no run starts
+        // after `close` began.
+        if inner.stop.load(Ordering::SeqCst) {
+            return Err(http(409, "busy", "The companion is stopping."));
+        }
         if running.contains_key(&run.run_id) {
             return Err(http(409, "run_exists", "This run is already running."));
         }
@@ -850,6 +869,7 @@ fn start_run(
             base_dir: opts.runs_dir.clone(),
         };
         let mut open = true;
+        let _ = stream.set_write_timeout(Some(STREAM_WRITE_TIMEOUT));
         nocal_harness::run(&run, &setup, &cancel, |event| {
             if matches!(event, LocalAgentEvent::Done { .. }) {
                 ended.store(true, Ordering::SeqCst);
