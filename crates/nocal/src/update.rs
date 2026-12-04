@@ -34,6 +34,8 @@ pub fn npm_install() -> String {
 
 /// How often the notice asks the site: every 4 hours, in seconds.
 pub const CHECK_EVERY: f64 = 4.0 * 60.0 * 60.0;
+/// When a check got no answer in time: ask again after 10 minutes, in seconds.
+pub const RETRY_AFTER: f64 = 10.0 * 60.0;
 /// The longest the notice's request may take.
 pub const CHECK_TIMEOUT_MS: u64 = 2_000;
 /// The longest a command waits for that request after it is done.
@@ -761,10 +763,13 @@ pub fn fetch_newest(site: &str, timeout_ms: u64) -> Result<Option<String>> {
 /// What the last check found.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Check {
-    /// When the site was last asked, in seconds since 1970.
+    /// When the site last answered in time, in seconds since 1970.
     pub checked: f64,
     /// The newest version it named, or "" when it named none.
     pub newest: String,
+    /// When the site was last asked and gave no answer in time, or 0. The
+    /// file has it only then. Older builds do not read it.
+    pub tried: f64,
 }
 
 pub fn check_path(env: &Env) -> PathBuf {
@@ -778,6 +783,7 @@ pub fn load_check(file: &Path) -> Check {
     let empty = Check {
         checked: 0.0,
         newest: String::new(),
+        tried: 0.0,
     };
     let Some(data) = data else { return empty };
     // JSON.parse of `null` reads null.checked and throws: the empty check.
@@ -792,6 +798,7 @@ pub fn load_check(file: &Path) -> Check {
             .filter(|n| plausible(n))
             .unwrap_or("")
             .to_string(),
+        tried: data.get("tried").and_then(Value::as_f64).unwrap_or(0.0),
     }
 }
 
@@ -804,10 +811,13 @@ pub fn save_check(file: &Path, check: &Check) {
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
         let _ = builder.create(parent);
     }
-    let data = json!({
+    let mut data = json!({
         "checked": crate::js::json_number(check.checked),
         "newest": check.newest,
     });
+    if check.tried != 0.0 {
+        data["tried"] = crate::js::json_number(check.tried);
+    }
     let _ = std::fs::write(file, format!("{}\n", crate::js::stringify(&data)));
 }
 
@@ -816,9 +826,11 @@ pub fn now_seconds() -> f64 {
     (crate::auth::session::now_ms() / 1000.0).floor()
 }
 
-/// Is it time to ask the site again? Every 4 hours, or when the clock went back.
+/// Is it time to ask the site again? 4 hours after an answer, 10 minutes
+/// after a check with no answer in time, or when the clock went back.
 pub fn due(last: &Check, now: f64) -> bool {
-    last.checked == 0.0 || last.checked > now || now - last.checked >= CHECK_EVERY
+    let recent = |at: f64, span: f64| at != 0.0 && at <= now && now - at < span;
+    !recent(last.checked, CHECK_EVERY) && !recent(last.tried, RETRY_AFTER)
 }
 
 /// What the notice needs to know about this run.
@@ -975,6 +987,7 @@ pub fn ask_in_background(site: String, file: PathBuf, now: f64) -> mpsc::Receive
                     &Check {
                         checked: now,
                         newest: newest.clone(),
+                        tried: 0.0,
                     },
                 );
             }
@@ -987,7 +1000,7 @@ pub fn ask_in_background(site: String, file: PathBuf, now: f64) -> mpsc::Receive
 
 /// Start the update notice for one run, before the command. None when it
 /// is off. Every 4 hours it asks the site in a background thread (2
-/// seconds at most). It never fails, and it never slows a command by more
+/// seconds at most), and 10 minutes after a check with no answer in time. It never fails, and it never slows a command by more
 /// than 300 ms.
 pub fn start_notice(argv: &[String], env: &Env) -> Option<Notice> {
     let run = NoticeRun {
@@ -1006,23 +1019,7 @@ pub fn start_notice(argv: &[String], env: &Env) -> Option<Notice> {
     if method == InstallMethod::Source {
         return None;
     }
-    let file = check_path(env);
-    let last = load_check(&file);
-    let now = now_seconds();
-    let mut asking = None;
-    if due(&last, now) {
-        // Saved first: a slow or failed answer still counts as a check, so
-        // the site is asked at most every 4 hours.
-        save_check(
-            &file,
-            &Check {
-                checked: now,
-                newest: last.newest.clone(),
-            },
-        );
-        let site = update_site(env).ok()?;
-        asking = Some(ask_in_background(site, file, now));
-    }
+    let (last, asking) = begin_check(check_path(env), now_seconds(), || update_site(env).ok())?;
     Some(Notice {
         last,
         method,
@@ -1031,13 +1028,44 @@ pub fn start_notice(argv: &[String], env: &Env) -> Option<Notice> {
     })
 }
 
+/// Load the last check and, when one is due, ask the site in the
+/// background. None when the site address is bad.
+pub fn begin_check(
+    file: PathBuf,
+    now: f64,
+    site: impl FnOnce() -> Option<String>,
+) -> Option<(Check, Option<mpsc::Receiver<Option<String>>>)> {
+    let last = load_check(&file);
+    if !due(&last, now) {
+        return Some((last, None));
+    }
+    let site = site()?;
+    // Saved first as a try. Only an answer saves `checked` and starts the
+    // 4 hours. A late or failed answer lets the next run after 10 minutes
+    // ask again, so a site that is down slows at most one run in 10 minutes.
+    save_check(
+        &file,
+        &Check {
+            tried: now,
+            ..last.clone()
+        },
+    );
+    let asking = ask_in_background(site, file, now);
+    Some((last, Some(asking)))
+}
+
+/// The background check's answer, if it comes within `wait`.
+pub fn answer_within(rx: &mpsc::Receiver<Option<String>>, wait: Duration) -> Option<String> {
+    rx.recv_timeout(wait).ok().flatten()
+}
+
 impl Notice {
     /// The line to print after the command, if a newer nocal is out.
     /// Waits 300 ms at most for the background check.
     pub fn line(&self) -> Option<String> {
         let mut newest = self.last.newest.clone();
         if let Some(rx) = &self.asking
-            && let Ok(Some(answer)) = rx.recv_timeout(Duration::from_millis(NOTICE_WAIT_MS))
+            && let Some(answer) = answer_within(rx, Duration::from_millis(NOTICE_WAIT_MS))
         {
             newest = answer;
         }
