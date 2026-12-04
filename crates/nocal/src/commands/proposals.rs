@@ -195,7 +195,7 @@ fn proposal_line(p: &Value, now: i64) -> String {
     };
     format!(
         "{}  {}  {} ({count})\n  {}",
-        text(p, "id"),
+        clean(p, "id"),
         status_text(p, is_expired(p, now)),
         clean(p, "title"),
         review_line(p.get("review_url"), "Review in nocal")
@@ -218,7 +218,7 @@ fn proposal_text(p: &Value, now: i64) -> String {
     if truthy(p, "source_client") {
         lines.push(format!("From: {}", clean(p, "source_client")));
     }
-    lines.push(format!("Id: {}", text(p, "id")));
+    lines.push(format!("Id: {}", clean(p, "id")));
     lines.push("Changes:".into());
     for item in items_of(p) {
         let reason = if truthy(&item, "reason") {

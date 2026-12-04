@@ -126,7 +126,7 @@ pub fn command() -> Cmd {
 
 fn run_list(ctx: &Ctx, _: &[Vec<String>], opts: &OptMap) -> Result<()> {
     let flag = opts.str("org");
-    if flag.is_some_and(|o| o.trim().is_empty()) {
+    if flag.is_some_and(|o| crate::js::trim(o).is_empty()) {
         return Err(usage_error("--org needs an organization id."));
     }
     let org = match flag {

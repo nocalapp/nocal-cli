@@ -1,0 +1,394 @@
+{
+  "cases": [
+    {
+      "name": "get text strips control in id",
+      "argv": [
+        "proposals",
+        "get",
+        "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/",
+          "json": {
+            "id": "p\u001b]0;x\u0007",
+            "title": "Plan",
+            "rationale": "",
+            "status": "pending",
+            "source_client": "",
+            "run_id": "r",
+            "created_at": "2025-11-01T08:00:00Z",
+            "expires_at": "2025-11-08T08:00:00Z",
+            "review_url": "https://app.nocal.app/p",
+            "items": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Plan\nStatus: expired\nExpires: 2025-11-08T08:00:00Z\nId: p]0;x\nChanges:\n\nThis proposal expired. It can no longer be approved. See it in nocal: https://app.nocal.app/p\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text strips control in id",
+      "argv": [
+        "proposals",
+        "list"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/",
+          "json": {
+            "proposals": [
+              {
+                "id": "p‮1",
+                "title": "Plan",
+                "rationale": "",
+                "status": "pending",
+                "source_client": "",
+                "run_id": "r",
+                "created_at": "2025-11-01T08:00:00Z",
+                "expires_at": "2025-11-08T08:00:00Z",
+                "review_url": "https://app.nocal.app/p",
+                "items": []
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "p1  expired  Plan (0 changes)\n  Review in nocal: https://app.nocal.app/p\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/",
+            "query": {
+              "status": "pending",
+              "limit": "50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get text expires_at year only is expired",
+      "argv": [
+        "proposals",
+        "get",
+        "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/",
+          "json": {
+            "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+            "title": "Plan",
+            "rationale": "",
+            "status": "pending",
+            "source_client": "",
+            "run_id": "r",
+            "created_at": "2025-11-01T08:00:00Z",
+            "expires_at": "2025",
+            "review_url": "https://app.nocal.app/p",
+            "items": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Plan\nStatus: expired\nExpires: 2025\nId: 0a1b2c3d4e5f60718293a4b5c6d7e8f9\nChanges:\n\nThis proposal expired. It can no longer be approved. See it in nocal: https://app.nocal.app/p\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get text expires_at year-month is expired",
+      "argv": [
+        "proposals",
+        "get",
+        "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/",
+          "json": {
+            "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+            "title": "Plan",
+            "rationale": "",
+            "status": "pending",
+            "source_client": "",
+            "run_id": "r",
+            "created_at": "2025-11-01T08:00:00Z",
+            "expires_at": "2025-03",
+            "review_url": "https://app.nocal.app/p",
+            "items": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Plan\nStatus: expired\nExpires: 2025-03\nId: 0a1b2c3d4e5f60718293a4b5c6d7e8f9\nChanges:\n\nThis proposal expired. It can no longer be approved. See it in nocal: https://app.nocal.app/p\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get text expires_at bad month is not expired",
+      "argv": [
+        "proposals",
+        "get",
+        "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/",
+          "json": {
+            "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+            "title": "Plan",
+            "rationale": "",
+            "status": "pending",
+            "source_client": "",
+            "run_id": "r",
+            "created_at": "2025-11-01T08:00:00Z",
+            "expires_at": "2025-13",
+            "review_url": "https://app.nocal.app/p",
+            "items": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Plan\nStatus: pending\nExpires: 2025-13\nId: 0a1b2c3d4e5f60718293a4b5c6d7e8f9\nChanges:\n\nApprove or reject it in nocal: https://app.nocal.app/p\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/proposals/0a1b2c3d4e5f60718293a4b5c6d7e8f9/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "update title of only U+FEFF is usage",
+      "argv": [
+        "working-on",
+        "update",
+        "﻿　"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "The title must not be empty."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "update title of U+0085 is sent",
+      "argv": [
+        "working-on",
+        "update",
+        ""
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/agent/working-on/updates/",
+          "json": {
+            "updated": 0,
+            "created": 1,
+            "thread_ids": [
+              "t1"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "updated": 0,
+          "created": 1,
+          "thread_ids": [
+            "t1"
+          ],
+          "thread_id": "t1"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/agent/working-on/updates/",
+            "body": {
+              "threads": [
+                {
+                  "title": ""
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "update --thread of only U+FEFF is usage",
+      "argv": [
+        "working-on",
+        "update",
+        "--thread",
+        "﻿",
+        "--status",
+        "done"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--thread needs a thread id."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "team list --org of only U+FEFF is usage",
+      "argv": [
+        "team",
+        "list",
+        "--org",
+        "﻿"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--org needs an organization id."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "team list --org of U+0085 is sent",
+      "argv": [
+        "team",
+        "list",
+        "--org",
+        ""
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/agent/team/",
+          "json": {
+            "organization": {
+              "id": "o",
+              "name": "A"
+            },
+            "members": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "organization": {
+            "id": "o",
+            "name": "A"
+          },
+          "items": [],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/agent/team/",
+            "query": {
+              "organization_id": ""
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
