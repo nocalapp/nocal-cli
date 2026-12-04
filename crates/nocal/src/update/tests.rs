@@ -433,6 +433,7 @@ fn check_file() {
         &Check {
             checked: 1_700_000_000.0,
             newest: "0.3.0".into(),
+            tried: 0.0,
         },
     );
     // The same shape as the TS CLI writes, so both builds share the file.
@@ -446,7 +447,8 @@ fn check_file() {
         load_check(&file),
         Check {
             checked: 0.0,
-            newest: String::new()
+            newest: String::new(),
+            tried: 0.0,
         }
     );
     std::fs::write(&file, "null").unwrap();
@@ -458,6 +460,7 @@ fn due_every_four_hours() {
     let at = |checked: f64| Check {
         checked,
         newest: String::new(),
+        tried: 0.0,
     };
     assert!(due(&at(0.0), 1000.0));
     assert!(!due(&at(1000.0), 1000.0 + CHECK_EVERY - 1.0));
@@ -670,7 +673,8 @@ fn background_check_saves_the_answer() {
         load_check(&file),
         Check {
             checked: 42.0,
-            newest: "1.2.3".into()
+            newest: "1.2.3".into(),
+            tried: 0.0,
         }
     );
 }
@@ -751,4 +755,196 @@ fn request_urls() {
         &release_file_url("https://evil.example", "SHA256SUMS", "0.4.0"),
         site
     ));
+}
+
+#[test]
+fn check_file_old_formats() {
+    let dir = TempDir::new("update-check-old");
+    let file = dir.0.join("update-check.json");
+    // As 0.2.5 wrote it.
+    std::fs::write(&file, "{\"checked\":1700000000,\"newest\":\"0.2.5\"}\n").unwrap();
+    assert_eq!(
+        load_check(&file),
+        Check {
+            checked: 1_700_000_000.0,
+            newest: "0.2.5".into(),
+            tried: 0.0,
+        }
+    );
+    // No version named yet.
+    std::fs::write(&file, "{\"checked\":1700000000,\"newest\":\"\"}\n").unwrap();
+    assert_eq!(load_check(&file).newest, "");
+    assert_eq!(load_check(&file).checked, 1_700_000_000.0);
+    // A try with no answer yet, and no `checked`.
+    std::fs::write(&file, "{\"newest\":\"\",\"tried\":1700000000}\n").unwrap();
+    assert_eq!(
+        load_check(&file),
+        Check {
+            checked: 0.0,
+            newest: String::new(),
+            tried: 1_700_000_000.0,
+        }
+    );
+    // A try is written with the fields older builds read, plus `tried`.
+    save_check(
+        &file,
+        &Check {
+            checked: 1_700_000_000.0,
+            newest: "0.3.0".into(),
+            tried: 1_700_000_100.0,
+        },
+    );
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "{\"checked\":1700000000,\"newest\":\"0.3.0\",\"tried\":1700000100}\n"
+    );
+}
+
+#[test]
+fn due_after_a_try() {
+    let at = |checked: f64, tried: f64| Check {
+        checked,
+        newest: String::new(),
+        tried,
+    };
+    // A try with no answer: ask again after 10 minutes, not on every run.
+    assert!(!due(&at(0.0, 1000.0), 1000.0));
+    assert!(!due(&at(0.0, 1000.0), 1000.0 + RETRY_AFTER - 1.0));
+    assert!(due(&at(0.0, 1000.0), 1000.0 + RETRY_AFTER));
+    // An old answer with a recent try.
+    assert!(!due(&at(1.0, 1000.0), 1000.0 + 60.0));
+    // A recent answer wins over an old try.
+    assert!(!due(&at(5000.0, 1000.0), 5000.0 + RETRY_AFTER));
+    // The clock went back, before the answer or before the try.
+    assert!(due(&at(5000.0, 0.0), 1000.0));
+    assert!(due(&at(0.0, 5000.0), 1000.0));
+    assert!(due(&at(5000.0, 6000.0), 1000.0));
+}
+
+/// Start a check as a run would, and wait for its answer up to `wait_ms`.
+fn run_check(site: &str, file: &Path, now: f64, wait_ms: u64) -> Option<String> {
+    let site = site.to_string();
+    let (_, asking) = begin_check(file.to_path_buf(), now, || Some(site));
+    asking.and_then(|rx| answer_within(&rx, Duration::from_millis(wait_ms)))
+}
+
+#[test]
+fn late_answer_leaves_the_check_due_soon() {
+    let site = fake_site(|_| {
+        std::thread::sleep(Duration::from_millis(1_500));
+        (200, vec![], b"9.0.0".to_vec())
+    });
+    let dir = TempDir::new("update-late");
+    let file = dir.0.join("update-check.json");
+    std::fs::write(&file, "{\"checked\":1000,\"newest\":\"0.2.5\"}\n").unwrap();
+    let now = 1000.0 + CHECK_EVERY;
+    assert_eq!(run_check(&site, &file, now, NOTICE_WAIT_MS), None);
+    // The run ends here. The 4 hours did not start again; only the try is saved.
+    let saved = load_check(&file);
+    assert_eq!(
+        saved,
+        Check {
+            checked: 1000.0,
+            newest: "0.2.5".into(),
+            tried: now,
+        }
+    );
+    assert!(!due(&saved, now + 60.0));
+    assert!(due(&saved, now + RETRY_AFTER));
+}
+
+#[test]
+fn answer_in_time_starts_the_four_hours() {
+    let site = fake_site(|_| (200, vec![], b"v9.0.0\n".to_vec()));
+    let dir = TempDir::new("update-in-time");
+    let file = dir.0.join("update-check.json");
+    std::fs::write(&file, "{\"newest\":\"\",\"tried\":100}\n").unwrap();
+    assert_eq!(
+        run_check(&site, &file, 1000.0, 5_000).as_deref(),
+        Some("9.0.0")
+    );
+    let saved = load_check(&file);
+    assert_eq!(
+        saved,
+        Check {
+            checked: 1000.0,
+            newest: "9.0.0".into(),
+            tried: 0.0,
+        }
+    );
+    // The file has the shape older builds write.
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "{\"checked\":1000,\"newest\":\"9.0.0\"}\n"
+    );
+    assert!(!due(&saved, 1000.0 + RETRY_AFTER));
+    assert!(!due(&saved, 1000.0 + CHECK_EVERY - 1.0));
+    assert!(due(&saved, 1000.0 + CHECK_EVERY));
+}
+
+#[test]
+fn failed_check_retries_after_ten_minutes() {
+    // Nothing listens on this port: the connection is refused.
+    let refused = {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port())
+    };
+    let dir = TempDir::new("update-refused");
+    let file = dir.0.join("update-check.json");
+    assert_eq!(run_check(&refused, &file, 1000.0, 5_000), None);
+    let saved = load_check(&file);
+    assert_eq!(saved.checked, 0.0);
+    assert_eq!(saved.tried, 1000.0);
+    // The next runs in the 10 minutes do not ask.
+    let site = refused.clone();
+    let (_, asking) = begin_check(file.clone(), 1000.0 + 60.0, || Some(site));
+    assert!(asking.is_none());
+    // After 10 minutes, a run asks again.
+    let site = refused.clone();
+    let (_, asking) = begin_check(file.clone(), 1000.0 + RETRY_AFTER, || Some(site));
+    assert!(asking.is_some());
+    assert_eq!(load_check(&file).tried, 1000.0 + RETRY_AFTER);
+}
+
+#[test]
+fn clock_back_asks_again() {
+    let site = fake_site(|_| (200, vec![], b"9.0.0".to_vec()));
+    let dir = TempDir::new("update-clock");
+    let file = dir.0.join("update-check.json");
+    std::fs::write(
+        &file,
+        "{\"checked\":5000,\"newest\":\"0.2.5\",\"tried\":6000}\n",
+    )
+    .unwrap();
+    assert_eq!(
+        run_check(&site, &file, 1000.0, 5_000).as_deref(),
+        Some("9.0.0")
+    );
+    assert_eq!(load_check(&file).checked, 1000.0);
+}
+
+#[test]
+fn bad_site_keeps_the_saved_notice() {
+    let dir = TempDir::new("update-bad-site");
+    let file = dir.0.join("update-check.json");
+    let old = "{\"checked\":1000,\"newest\":\"9.0.0\"}\n";
+    std::fs::write(&file, old).unwrap();
+    let (last, asking) = begin_check(file.clone(), 1000.0 + CHECK_EVERY, || None);
+    // The saved newest version still shows, nothing is asked or written.
+    assert_eq!(last.newest, "9.0.0");
+    assert!(asking.is_none());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), old);
+}
+
+#[test]
+fn answer_with_no_version_retries_after_ten_minutes() {
+    let site = fake_site(|_| (404, vec![], b"not here".to_vec()));
+    let dir = TempDir::new("update-no-version");
+    let file = dir.0.join("update-check.json");
+    assert_eq!(run_check(&site, &file, 1000.0, 5_000), None);
+    let saved = load_check(&file);
+    assert_eq!(saved.checked, 0.0);
+    assert_eq!(saved.tried, 1000.0);
+    assert!(!due(&saved, 1000.0 + 60.0));
+    assert!(due(&saved, 1000.0 + RETRY_AFTER));
 }

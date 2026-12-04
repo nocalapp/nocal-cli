@@ -114,6 +114,7 @@ pub fn run_update(ctx: &Ctx, host: &Host) -> Result<()> {
         &Check {
             checked: now_seconds(),
             newest: newest.clone(),
+            tried: 0.0,
         },
     );
 

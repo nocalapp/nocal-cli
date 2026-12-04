@@ -58,6 +58,11 @@ All notable changes to the nocal CLI go here. The format follows
 - `nocal agent install` run by npx fails with `install_failed`, as the
   TypeScript build did, instead of setting up a service that runs from
   npx's cache, which npm can delete.
+- The notice that a newer nocal is out now shows more often. Before, when
+  the nocal site answered after the command ended (plus 0.3 seconds), nocal
+  gave up and did not ask again for 4 hours, so many people never saw the
+  notice. Now it asks again after 10 minutes. It also asks again after 10
+  minutes when the site fails or its answer names no version.
 
 ## [0.3.0] - 2026-12-04
 
