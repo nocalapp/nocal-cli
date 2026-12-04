@@ -1,6 +1,6 @@
 {
   "name": "@nocal/cli",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "Command-line client for the nocal REST API, for scripts and coding agents.",
   "license": "MIT",
