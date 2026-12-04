@@ -80,7 +80,7 @@ fn run_get(ctx: &Ctx, args: &[Vec<String>], _: &OptMap) -> Result<()> {
         .and_then(|v| v.first())
         .map(String::as_str)
         .unwrap_or("primary");
-    if id.trim().is_empty() {
+    if crate::js::trim(id).is_empty() {
         return Err(usage_error(
             "Pass a calendar id, or leave it out for your primary calendar.",
         ));
@@ -97,7 +97,7 @@ fn run_get(ctx: &Ctx, args: &[Vec<String>], _: &OptMap) -> Result<()> {
     ctx.output().result(&result, |c| {
         [
             heading(c),
-            format!("Id: {}", js(c, "id")),
+            format!("Id: {}", strip_control(&js(c, "id"))),
             format!("Provider id: {}", strip_control(&js(c, "remote_id"))),
             format!("Time zone: {}", strip_control(&js(c, "time_zone"))),
             format!(

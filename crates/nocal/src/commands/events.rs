@@ -120,10 +120,13 @@ pub fn local_start(event: &Value) -> String {
         .and_then(Value::as_str)
         .and_then(parse_iso)
     else {
-        return start;
+        return strip_control(&start);
     };
     if truthy(event.get("is_all_day")) {
-        return format!("{} (all day)", crate::js::utf16_prefix(&start, 10));
+        return format!(
+            "{} (all day)",
+            strip_control(&crate::js::utf16_prefix(&start, 10))
+        );
     }
     let f = local_fields(ms);
     format!(
@@ -192,9 +195,16 @@ fn js(e: &Value, key: &str) -> String {
 fn event_text(e: &Value) -> String {
     let start = js(e, "start_time");
     let when = if truthy(e.get("is_all_day")) {
-        format!("{} (all day)", crate::js::utf16_prefix(&start, 10))
+        format!(
+            "{} (all day)",
+            strip_control(&crate::js::utf16_prefix(&start, 10))
+        )
     } else {
-        format!("{start} to {}", js(e, "end_time"))
+        format!(
+            "{} to {}",
+            strip_control(&start),
+            strip_control(&js(e, "end_time"))
+        )
     };
     let mut lines = vec![title_of(e), format!("When: {when}")];
     if truthy(e.get("location")) {
@@ -219,11 +229,11 @@ fn event_text(e: &Value) -> String {
                 "  {} <{}> {}",
                 strip_control(&name),
                 strip_control(&js(a, "email")),
-                js(a, "rsvp_status")
+                strip_control(&js(a, "rsvp_status"))
             ));
         }
     }
-    lines.push(format!("Id: {}", js(e, "id")));
+    lines.push(format!("Id: {}", strip_control(&js(e, "id"))));
     if truthy(e.get("description")) {
         lines.push(String::new());
         for line in split_lines(&js(e, "description")) {
@@ -383,7 +393,7 @@ fn read_events(ctx: &Ctx, calendar: &str, source: &str, query: Query) -> Result<
 fn run_list(ctx: &Ctx, _: &[Vec<String>], opts: &OptMap) -> Result<()> {
     let (after, before) = list_bounds(opts)?;
     let calendar = opts.str("calendar").unwrap_or("primary");
-    if calendar.trim().is_empty() {
+    if crate::js::trim(calendar).is_empty() {
         return Err(usage_error("--calendar needs a calendar id."));
     }
     let page = page_query(opts.str("limit"), opts.str("cursor"), MAX_LIMIT)?;
@@ -411,7 +421,7 @@ fn run_list(ctx: &Ctx, _: &[Vec<String>], opts: &OptMap) -> Result<()> {
                 "{}  {}  {}{}",
                 local_start(e),
                 title_of(e),
-                js(e, "id"),
+                strip_control(&js(e, "id")),
                 view_suffix(e)
             )
         })
@@ -494,7 +504,7 @@ fn run_get(ctx: &Ctx, args: &[Vec<String>], opts: &OptMap) -> Result<()> {
                 items
                     .iter()
                     .map(|i| {
-                        let id = js(i, "id");
+                        let id = strip_control(&js(i, "id"));
                         if i["event"].is_null() {
                             format!("{id}  (not found)")
                         } else {

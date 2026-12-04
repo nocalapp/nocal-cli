@@ -1,0 +1,526 @@
+{
+  "cases": [
+    {
+      "name": "get text strips control in times rsvp and id",
+      "argv": [
+        "events",
+        "get",
+        "ev1"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/events/ev1/",
+          "json": {
+            "id": "ev\u001b]0;x\u0007",
+            "uid": "u",
+            "title": "Standup",
+            "description": null,
+            "start_time": "soon\u001b[2J",
+            "end_time": "later",
+            "start_time_zone": "UTC",
+            "end_time_zone": "UTC",
+            "is_all_day": false,
+            "status": "CONFIRMED",
+            "location": null,
+            "conferencing_details": null,
+            "organizer": null,
+            "calendar": "cal1",
+            "series": null,
+            "recurrence_id": null,
+            "attendees": [
+              {
+                "email": "a@x",
+                "name": "A",
+                "rsvp_status": "ACC\u001b[31m"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Standup\nWhen: soon[2J to later\nAttendees:\n  A <a@x> ACC[31m\nId: ev]0;x\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/events/ev1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get text all day strips control",
+      "argv": [
+        "events",
+        "get",
+        "ev1"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/events/ev1/",
+          "json": {
+            "id": "ev1",
+            "uid": "u",
+            "title": "Standup",
+            "description": null,
+            "start_time": "2025\u001b[2J-03-12",
+            "end_time": "2025-03-12T14:15:00Z",
+            "start_time_zone": "UTC",
+            "end_time_zone": "UTC",
+            "is_all_day": true,
+            "status": "CONFIRMED",
+            "location": null,
+            "conferencing_details": null,
+            "organizer": null,
+            "calendar": "cal1",
+            "series": null,
+            "recurrence_id": null,
+            "attendees": [
+              {
+                "email": "a@x",
+                "name": "A",
+                "rsvp_status": "ACCEPTED",
+                "is_optional": false
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Standup\nWhen: 2025[2J-0 (all day)\nAttendees:\n  A <a@x> ACCEPTED\nId: ev1\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/events/ev1/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text strips control in raw start and id",
+      "argv": [
+        "events",
+        "list",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/schedule/",
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "e‮1",
+                "uid": "u",
+                "title": "Standup",
+                "description": null,
+                "start_time": "soon\u0007",
+                "end_time": "2025-03-12T14:15:00Z",
+                "start_time_zone": "UTC",
+                "end_time_zone": "UTC",
+                "is_all_day": false,
+                "status": "CONFIRMED",
+                "location": null,
+                "conferencing_details": null,
+                "organizer": null,
+                "calendar": "cal1",
+                "series": null,
+                "recurrence_id": null,
+                "attendees": [
+                  {
+                    "email": "a@x",
+                    "name": "A",
+                    "rsvp_status": "ACCEPTED",
+                    "is_optional": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "soon  Standup  e1\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/schedule/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "list text all day strips control",
+      "argv": [
+        "events",
+        "list",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/schedule/",
+          "json": {
+            "count": 1,
+            "next": null,
+            "previous": null,
+            "results": [
+              {
+                "id": "ev1",
+                "uid": "u",
+                "title": "Standup",
+                "description": null,
+                "start_time": "2025-03\u001b-12",
+                "end_time": "2025-03-12T14:15:00Z",
+                "start_time_zone": "UTC",
+                "end_time_zone": "UTC",
+                "is_all_day": true,
+                "status": "CONFIRMED",
+                "location": null,
+                "conferencing_details": null,
+                "organizer": null,
+                "calendar": "cal1",
+                "series": null,
+                "recurrence_id": null,
+                "attendees": [
+                  {
+                    "email": "a@x",
+                    "name": "A",
+                    "rsvp_status": "ACCEPTED",
+                    "is_optional": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "2025-03-12  Standup  ev1\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/schedule/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "get many text strips control in ids",
+      "argv": [
+        "events",
+        "get",
+        "--many",
+        "ev1",
+        "ev2"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/events/batch-get/",
+          "json": {
+            "events": [
+              {
+                "event_id": "ev1",
+                "exists": true,
+                "event": {
+                  "id": "ev\u001b1",
+                  "uid": "u",
+                  "title": "Standup",
+                  "description": null,
+                  "start_time": "2025-03-12T14:00:00Z",
+                  "end_time": "2025-03-12T14:15:00Z",
+                  "start_time_zone": "UTC",
+                  "end_time_zone": "UTC",
+                  "is_all_day": false,
+                  "status": "CONFIRMED",
+                  "location": null,
+                  "conferencing_details": null,
+                  "organizer": null,
+                  "calendar": "cal1",
+                  "series": null,
+                  "recurrence_id": null,
+                  "attendees": [
+                    {
+                      "email": "a@x",
+                      "name": "A",
+                      "rsvp_status": "ACCEPTED",
+                      "is_optional": false
+                    }
+                  ]
+                }
+              },
+              {
+                "event_id": "ev2",
+                "exists": false,
+                "event": null
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "2025-03-12 14:00  Standup  ev1\nev2  (not found)\n",
+        "stderr_text": "1 of 2 events were not found.\n",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/events/batch-get/",
+            "body": {
+              "event_ids": [
+                "ev1",
+                "ev2"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "calendars get text strips control in id",
+      "argv": [
+        "calendars",
+        "get"
+      ],
+      "config": {
+        "config.json": {
+          "profiles": {
+            "default": {
+              "output": "text"
+            }
+          }
+        }
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/primary/",
+          "json": {
+            "id": "c\u001b]0;x\u0007",
+            "name": "Ada",
+            "is_primary": true,
+            "time_zone": "UTC",
+            "color": "#000",
+            "writeable": true,
+            "is_owned": true,
+            "calendar_account": "a1",
+            "remote_id": "ada@x"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout_text": "Ada  (primary)\nId: c]0;x\nProvider id: ada@x\nTime zone: UTC\nWriteable: yes\n",
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/primary/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "calendars get U+FEFF id is usage",
+      "argv": [
+        "calendars",
+        "get",
+        "﻿"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Pass a calendar id, or leave it out for your primary calendar."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "calendars get U+0085 id is sent",
+      "argv": [
+        "calendars",
+        "get",
+        ""
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/%C2%85/",
+          "json": {
+            "id": "c1",
+            "name": "x",
+            "is_primary": false,
+            "time_zone": "UTC",
+            "writeable": false,
+            "remote_id": "r"
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "id": "c1",
+          "name": "x",
+          "is_primary": false,
+          "time_zone": "UTC",
+          "color": null,
+          "writeable": false,
+          "is_owned": false,
+          "remote_id": "r"
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/%C2%85/"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list --calendar U+FEFF is usage",
+      "argv": [
+        "events",
+        "list",
+        "--calendar",
+        "﻿ ",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "routes": [],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "--calendar needs a calendar id."
+          }
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "list --calendar U+0085 is sent",
+      "argv": [
+        "events",
+        "list",
+        "--calendar",
+        "",
+        "--from",
+        "2025-03-12",
+        "--to",
+        "2025-03-12"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/calendars/%C2%85/schedule/",
+          "json": {
+            "count": 0,
+            "next": null,
+            "previous": null,
+            "results": []
+          }
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "items": [],
+          "next": null
+        },
+        "stderr": null,
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/calendars/%C2%85/schedule/",
+            "query": {
+              "after": "2025-03-12T00:00:00.000Z",
+              "before": "2025-03-13T00:00:00.000Z"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
