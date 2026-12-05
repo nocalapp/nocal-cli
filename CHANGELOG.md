@@ -17,8 +17,11 @@ All notable changes to the nocal CLI go here. The format follows
   signed the installer, then runs it silently. When the same or a newer
   version is installed, it does nothing. When the app is open, it changes
   nothing. `--json` prints `{"version","was","installed","path"}`. On
-  Linux it fails with `no_desktop_app` (exit 2). Other failures are
-  `app_install_failed` (exit 1).
+  Linux it fails with `no_desktop_app` (exit 2). When the feed or the
+  download can't be reached or times out, it fails with `network_error`
+  (exit 5), as `nocal update` does. Other failures are
+  `app_install_failed` (exit 1). Two installs at once (`setup` and
+  `app install`) take turns.
 - `nocal setup` offers the desktop app on macOS and Windows when it is not
   installed ("Get the nocal desktop app?", Enter means yes), and says its
   version when it is. Without a terminal, `run` lists

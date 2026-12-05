@@ -378,7 +378,9 @@ be added.
 - `no_desktop_app`: `nocal app install` on Linux. There is no desktop app
   for it yet. `app_install_failed`: the download, its signature or the
   install failed, or the desktop app is open. Show the user the message:
-  it says what to do and whether anything was changed.
+  it says what to do and whether anything was changed. When the feed or
+  the download can't be reached or times out, the error is
+  `network_error` (5): try again later.
 
 - `approve_requires_nocal`: the request targets an agent approve or reject
   path, or `/mcp`. The CLI never approves or rejects agent proposals;

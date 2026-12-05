@@ -1329,7 +1329,7 @@ Scripts and agents can rely on this:
    | `insufficient_scope` | 4 | HTTP 403 "Missing required scope", or the agent body `{"error_code":"insufficient_scope","missing_scopes":[...]}`. Run `nocal login` once to pick up newer permissions. If the error comes back after a new login, the CLI cannot do this; use the nocal app. |
    | `not_available_to_apps` | 4 | HTTP 403: the endpoint takes no OAuth tokens at all. Use the nocal app for it. |
    | `organization_required` | 4 | You have no active organization and are in more than one. `details.choices` lists `{"id","name"}`. Pass one id with `--org <id>` (`nocal team list`) or `-f organization_id=<id>` (`nocal api`). |
-   | `network_error` | 5 | The CLI could not reach the API or the auth server. |
+   | `network_error` | 5 | The CLI could not reach the API or the auth server, or (`nocal update`, `nocal app install`) the download site. |
    | `conflict` | 6 | A write was refused because the data changed since it was read. |
    | `weekly_note_exists` | 6 | `nocal week start`: the week's note already has text, so it was not changed. The error has the note's id as `note_id`. |
    | `confirmation_required` | 2 | A command that deletes or discards data ran without a terminal and without `--yes`. Nothing was sent. |
@@ -1339,7 +1339,7 @@ Scripts and agents can rely on this:
    | `agent_not_allowed` | 2 | An AI agent ran `nocal update`, `nocal setup --yes`, `nocal agent install` or `nocal agent uninstall`. Only the user runs those. Nothing was changed. Also `nocal ask` or `nocal agent test` inside a nocal agent run (`NOCAL_AGENT_RUN` or `NOCAL_RUN_TOKEN` is set). |
    | `update_failed` | 1 | `nocal update` could not check or put the new nocal in place: no build for this computer, a checksum that does not match, a new build that did not run, a source checkout, or a `nocal` that is a symlink or can't be written. Nothing was changed. |
    | `no_desktop_app` | 2 | `nocal app install` on Linux or another system with no nocal desktop app. Nothing was changed. |
-   | `app_install_failed` | 1 | `nocal app install` could not install the desktop app: the feed can't be read or names a file outside its folder, the download does not match the feed's size or SHA-512, the app is not nocal's signed build of the feed's version, the app is open, the installer failed, or the folder can't be written. The message says whether anything was changed. |
+   | `app_install_failed` | 1 | `nocal app install` could not install the desktop app: the feed can't be parsed or names a file outside its folder, the download does not match the feed's size or SHA-512, the app is not nocal's signed build of the feed's version, the app is open, the installer failed, or the folder can't be written. The message says whether anything was changed. When the feed or the download can't be reached or times out, the error is `network_error` (5) instead. |
    | `port_in_use` | 1 | `nocal agent serve`, `install`, `pair` or `setup`: another program has the companion's port, or `nocal agent serve` runs in a terminal. Close it, or pass `--port`. Nothing was registered. |
    | `install_failed` | 1 | `nocal agent install` could not set up the service: launchctl, systemctl or schtasks failed, Linux has no systemd user session, the system has no service nocal knows, or nocal runs from the npx cache. What it registered was removed. The message says what to do. |
    | `harness_missing` | 1 | `nocal ask`: the coding-agent CLI is not installed, or nocal can't start it. The message names the fix. |

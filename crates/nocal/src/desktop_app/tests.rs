@@ -565,7 +565,7 @@ fn leftovers_of_a_stopped_install_are_cleaned_up() {
     std::fs::remove_dir(apps.join("x")).unwrap();
     std::fs::create_dir_all(apps.join("Other.app")).unwrap();
     let (log, mut say) = said();
-    clean_leftovers(&apps, &mut say);
+    clean_leftovers(&apps, &|_: &Path| Ok(()), &mut say);
     assert_eq!(names(&apps), vec!["Other.app", APP_NAME]);
     assert_eq!(marker(&apps.join(APP_NAME)), "current");
     assert!(log.borrow().is_empty(), "{:?}", log.borrow());
@@ -573,13 +573,14 @@ fn leftovers_of_a_stopped_install_are_cleaned_up() {
 
 #[test]
 fn a_stopped_swap_puts_the_old_app_back() {
+    let pass = |_: &Path| Ok(());
     let tmp = TempDir::new("app-putback");
     let apps = tmp.0.join("apps");
     make_app(&apps, "old");
     std::fs::rename(apps.join(APP_NAME), apps.join(".nocal.app.old-cccccc")).unwrap();
     std::fs::create_dir_all(apps.join(".nocal-app-install-dddddd")).unwrap();
     let (log, mut say) = said();
-    clean_leftovers(&apps, &mut say);
+    clean_leftovers(&apps, &pass, &mut say);
     assert_eq!(names(&apps), vec![APP_NAME]);
     assert_eq!(marker(&apps.join(APP_NAME)), "old");
     assert!(log.borrow()[0].contains("Put the nocal desktop app back"));
@@ -595,7 +596,7 @@ fn a_stopped_swap_puts_the_old_app_back() {
         std::fs::remove_dir(two.join(name)).unwrap();
     }
     let (log, mut say) = said();
-    clean_leftovers(&two, &mut say);
+    clean_leftovers(&two, &pass, &mut say);
     assert_eq!(names(&two), vec![".nocal.app.old-e", ".nocal.app.old-f"]);
     assert_eq!(log.borrow().len(), 2);
 }
@@ -626,4 +627,158 @@ fn swap_names_an_old_copy_it_cannot_remove() {
     assert_eq!(notes.len(), 1, "{notes:?}");
     assert!(notes[0].contains(".nocal.app.old-"), "{}", notes[0]);
     assert!(notes[0].contains("Delete it yourself"), "{}", notes[0]);
+}
+
+/// A lone old copy goes back only when it passes the check and its
+/// version can be read. Otherwise it is kept, and named.
+#[test]
+fn a_put_back_needs_a_checked_app_with_a_version() {
+    let tmp = TempDir::new("app-putback-check");
+    let lone = |name: &str, version: Option<&str>| {
+        let apps = tmp.0.join(name);
+        let app = make_app(&apps, "old");
+        if let Some(v) = version {
+            make_app_version(&apps, "old", v);
+        } else {
+            std::fs::remove_file(app.join("Contents").join("Info.plist")).unwrap();
+        }
+        std::fs::rename(&app, apps.join(".nocal.app.old-aaaaaa")).unwrap();
+        apps
+    };
+    // The check refuses: not put back.
+    let apps = lone("refused", Some("4.6.1"));
+    let (log, mut say) = said();
+    clean_leftovers(&apps, &|_: &Path| Err(install_failed("forged")), &mut say);
+    assert_eq!(names(&apps), vec![".nocal.app.old-aaaaaa"]);
+    assert_eq!(log.borrow().len(), 1);
+    assert!(log.borrow()[0].contains(".nocal.app.old-aaaaaa"));
+    // No readable version: not put back.
+    let apps = lone("noversion", None);
+    let (log, mut say) = said();
+    clean_leftovers(&apps, &|_: &Path| Ok(()), &mut say);
+    assert_eq!(names(&apps), vec![".nocal.app.old-aaaaaa"]);
+    assert!(log.borrow()[0].contains(".nocal.app.old-aaaaaa"));
+    // Checked, with a version: put back.
+    let apps = lone("good", Some("4.6.1"));
+    let (_, mut say) = said();
+    clean_leftovers(&apps, &|_: &Path| Ok(()), &mut say);
+    assert_eq!(names(&apps), vec![APP_NAME]);
+}
+
+#[test]
+fn reads_the_program_from_display_icon() {
+    let exe = "C:\\Users\\me\\AppData\\Local\\Programs\\nocal\\nocal.exe";
+    assert_eq!(icon_program(&format!("{exe},0")).as_deref(), Some(exe));
+    assert_eq!(icon_program(&format!("\"{exe}\",0")).as_deref(), Some(exe));
+    assert_eq!(icon_program(&format!("\"{exe}\"")).as_deref(), Some(exe));
+    assert_eq!(icon_program(&format!(" {exe} , -1 ")).as_deref(), Some(exe));
+    assert_eq!(icon_program(exe).as_deref(), Some(exe));
+    assert_eq!(icon_program("C:\\x\\nocal.ico,0"), None);
+    assert_eq!(icon_program(""), None);
+    assert_eq!(icon_program(",0"), None);
+}
+
+#[test]
+fn finds_the_windows_program_in_order() {
+    let icon = "\"C:\\b\\nocal.exe\",0";
+    assert_eq!(
+        windows_program(Some("C:\\a"), Some(icon), Some("C:\\c")),
+        Some(PathBuf::from("C:\\a").join("nocal.exe"))
+    );
+    assert_eq!(
+        windows_program(Some(""), Some(icon), Some("C:\\c")),
+        Some(PathBuf::from("C:\\b\\nocal.exe"))
+    );
+    assert_eq!(
+        windows_program(None, Some("C:\\b\\nocal.ico"), Some("\"C:\\c\"")),
+        Some(PathBuf::from("C:\\c").join("nocal.exe"))
+    );
+    assert_eq!(windows_program(None, None, None), None);
+}
+
+#[test]
+fn the_cli_never_counts_as_the_app() {
+    let exe = Path::new("C:\\Users\\me\\AppData\\Local\\Programs\\nocal\\nocal.exe");
+    let list = "C:\\Users\\me\\AppData\\Local\\Programs\\nocal\\nocal.exe\r\n";
+    assert!(app_program_runs(list, exe, None));
+    assert!(app_program_runs(
+        list,
+        exe,
+        Some(Path::new("C:\\Users\\me\\.nocal\\bin\\nocal.exe"))
+    ));
+    assert!(!app_program_runs(
+        list,
+        exe,
+        Some(Path::new(
+            "c:\\users\\me\\appdata\\local\\programs\\nocal\\NOCAL.EXE"
+        ))
+    ));
+}
+
+/// The whole install holds the lock, cleanup included; it is gone after.
+/// An unreachable feed is `network_error` (exit 5).
+#[cfg(target_os = "macos")]
+#[test]
+fn install_holds_the_lock_and_keeps_network_errors() {
+    let tmp = TempDir::new("app-lock");
+    let apps = tmp.0.join("apps");
+    let app = make_app(&apps, "old");
+    std::fs::rename(&app, apps.join(".nocal.app.old-bbbbbb")).unwrap();
+    let port = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let config = tmp.0.join("config");
+    let env: Env = [
+        ("NOCAL_CONFIG_DIR", config.to_str().unwrap().to_string()),
+        ("NOCAL_APP_DIR", apps.to_str().unwrap().to_string()),
+        ("NOCAL_APP_FEED", format!("http://127.0.0.1:{port}")),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect();
+    let lock = config.join("desktop-app.lock");
+    let held = std::cell::Cell::new(None);
+    let mut say = |_: &str| held.set(Some(lock.exists()));
+    let mut confirm = |_: &str| Ok(());
+    let mut steps = Steps {
+        confirm: &mut confirm,
+        say: &mut say,
+        progress: false,
+        verify_mac: &|_: &Path| Ok(()),
+        running: &|_: &Path| false,
+    };
+    let err = install_app(&env, "darwin", 5_000, &mut steps).unwrap_err();
+    assert_eq!(held.get(), Some(true), "the put-back ran under the lock");
+    assert!(!lock.exists());
+    assert_eq!(
+        (err.code, err.exit_code),
+        ("network_error", 5),
+        "{}",
+        err.message
+    );
+}
+
+#[test]
+fn keep_fresh_touches_the_lock() {
+    let tmp = TempDir::new("app-fresh");
+    let file = tmp.0.join("x.lock");
+    std::fs::write(&file, "1").unwrap();
+    let old = std::time::SystemTime::now() - Duration::from_secs(60);
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    let fresh = KeepFresh::start(file.clone(), Duration::from_millis(50));
+    std::thread::sleep(Duration::from_millis(200));
+    drop(fresh);
+    let age = std::fs::metadata(&file)
+        .unwrap()
+        .modified()
+        .unwrap()
+        .elapsed()
+        .unwrap_or_default();
+    assert!(age < Duration::from_secs(5), "{age:?}");
 }

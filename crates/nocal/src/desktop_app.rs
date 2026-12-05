@@ -92,9 +92,11 @@ pub fn install_failed(message: impl Into<String>) -> CliError {
     CliError::new(message, "app_install_failed", EXIT_ERROR)
 }
 
-/// Any error from the shared site fetch, as `app_install_failed`.
+/// An error from a shared helper, as `app_install_failed`. A network
+/// error (the feed or the download can't be reached, or a timeout) stays
+/// `network_error` (exit 5), as in `nocal update`.
 fn as_install_failed(err: CliError) -> CliError {
-    if err.code == "app_install_failed" {
+    if matches!(err.code, "app_install_failed" | "network_error") {
         err
     } else {
         install_failed(err.message)
@@ -643,8 +645,10 @@ fn remove_any(path: &Path) -> std::io::Result<()> {
 
 /// Clean up after an install that was stopped (Ctrl-C) in `dir`: remove
 /// old staging folders and old copies moved aside. When nocal.app is
-/// missing and exactly one old copy is there, that copy is put back first.
-pub fn clean_leftovers(dir: &Path, say: &mut dyn FnMut(&str)) {
+/// missing and exactly one old copy is there, that copy is put back first,
+/// but only when it passes `verify` (the same check as a download) and its
+/// version can be read. Otherwise it is kept, and `say` names it.
+pub fn clean_leftovers(dir: &Path, verify: Verify, say: &mut dyn FnMut(&str)) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -659,14 +663,22 @@ pub fn clean_leftovers(dir: &Path, say: &mut dyn FnMut(&str)) {
     }
     let target = dir.join(APP_NAME);
     if std::fs::symlink_metadata(&target).is_err() && !asides.is_empty() {
-        if asides.len() == 1 && std::fs::rename(&asides[0], &target).is_ok() {
+        let restorable = |old: &Path| {
+            verify(old).is_ok()
+                && plist_value(old, "CFBundleShortVersionString").is_some_and(|v| plausible(&v))
+        };
+        if asides.len() == 1
+            && restorable(&asides[0])
+            && std::fs::rename(&asides[0], &target).is_ok()
+        {
             say(&format!(
                 "Put the nocal desktop app back at {}: an install before this one stopped.",
                 target.display()
             ));
             asides.clear();
         } else {
-            // More than one old copy: keep them all; the person picks.
+            // More than one old copy, or one that fails the check: keep
+            // them; the person picks.
             for aside in &asides {
                 say(&format!(
                     "An old copy of the nocal desktop app is at {}. Rename it to {} to use it, or delete it.",
@@ -876,20 +888,64 @@ fn output_line(output: &str, key: &str) -> Option<String> {
         .map(|v| v.trim().to_string())
 }
 
+/// The registry key where electron-builder (nocal 4.x) keeps the install
+/// folder, under `HKCU\Software`.
+const ELECTRON_APP_KEY: &str = "382f0468-f55c-5b23-b86e-9d168d75755f";
+
+/// The program a `DisplayIcon` value names: `"C:\x\nocal.exe",0` gives
+/// `C:\x\nocal.exe`. None when it is not an `.exe`.
+pub fn icon_program(icon: &str) -> Option<String> {
+    let mut text = icon.trim();
+    if let Some((path, index)) = text.rsplit_once(',') {
+        let index = index.trim();
+        if !index.is_empty()
+            && index
+                .trim_start_matches('-')
+                .bytes()
+                .all(|b| b.is_ascii_digit())
+        {
+            text = path.trim();
+        }
+    }
+    let text = text.trim_matches('"').trim();
+    (!text.is_empty() && text.to_ascii_lowercase().ends_with(".exe")).then(|| text.to_string())
+}
+
+/// The installed program: `InstallLocation\nocal.exe`, else the program in
+/// `DisplayIcon` (nocal 4.x writes no `InstallLocation` in its uninstall
+/// entry), else electron-builder's own key's `InstallLocation\nocal.exe`.
+pub fn windows_program(
+    location: Option<&str>,
+    icon: Option<&str>,
+    electron_location: Option<&str>,
+) -> Option<PathBuf> {
+    let in_folder = |dir: Option<&str>| {
+        dir.map(|d| d.trim().trim_matches('"'))
+            .filter(|d| !d.is_empty())
+            .map(|d| PathBuf::from(d).join("nocal.exe"))
+    };
+    in_folder(location)
+        .or_else(|| icon.and_then(icon_program).map(PathBuf::from))
+        .or_else(|| in_folder(electron_location))
+}
+
 /// The installed app on Windows, from the uninstall entries the
 /// installers write (Electron: "nocal <version>"; Tauri: "nocal").
 pub fn windows_installed() -> Option<InstalledApp> {
-    const SCRIPT: &str = "$k = Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'nocal' -or $_.DisplayName -like 'nocal [0-9]*' } | Select-Object -First 1; if ($k) { Write-Output ('v=' + $k.DisplayVersion); Write-Output ('l=' + $k.InstallLocation) }";
-    let r = powershell(SCRIPT, &[], QUICK);
+    let script = format!(
+        "$k = Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object {{ $_.DisplayName -eq 'nocal' -or $_.DisplayName -like 'nocal [0-9]*' }} | Select-Object -First 1; if ($k) {{ Write-Output ('v=' + $k.DisplayVersion); Write-Output ('l=' + $k.InstallLocation); Write-Output ('i=' + $k.DisplayIcon); $e = Get-ItemProperty -Path 'HKCU:\\Software\\{ELECTRON_APP_KEY}' -ErrorAction SilentlyContinue; if ($e) {{ Write-Output ('g=' + $e.InstallLocation) }} }}"
+    );
+    let r = powershell(&script, &[], QUICK);
     if r.code != 0 {
         return None;
     }
     let version = output_line(&r.stdout, "v=")?;
-    let exe = output_line(&r.stdout, "l=")
-        .map(|l| l.trim_matches('"').to_string())
-        .filter(|l| !l.is_empty())
-        .map(|l| PathBuf::from(l).join("nocal.exe"))
-        .filter(|p| p.is_file());
+    let exe = windows_program(
+        output_line(&r.stdout, "l=").as_deref(),
+        output_line(&r.stdout, "i=").as_deref(),
+        output_line(&r.stdout, "g=").as_deref(),
+    )
+    .filter(|p| p.is_file());
     Some(InstalledApp {
         path: exe,
         version: Some(version).filter(|v| plausible(v)),
@@ -908,7 +964,21 @@ pub fn lists_program(list: &str, exe: &Path) -> bool {
 /// Windows: true when the installed app's program runs.
 pub fn windows_running(exe: &Path) -> bool {
     const SCRIPT: &str = "Get-Process -ErrorAction SilentlyContinue | ForEach-Object { $_.Path }";
-    lists_program(&powershell(SCRIPT, &[], QUICK).stdout, exe)
+    let me = std::env::current_exe().ok();
+    app_program_runs(&powershell(SCRIPT, &[], QUICK).stdout, exe, me.as_deref())
+}
+
+/// True when the app's program `exe` is in `list`. When `exe` is this
+/// CLI (`me`, also nocal.exe), it never counts: the CLI must not see
+/// itself as the app.
+pub fn app_program_runs(list: &str, exe: &Path, me: Option<&Path>) -> bool {
+    if me.is_some_and(|me| {
+        me.to_string_lossy()
+            .eq_ignore_ascii_case(&exe.to_string_lossy())
+    }) {
+        return false;
+    }
+    lists_program(list, exe)
 }
 
 /// The real running check for this computer.
@@ -1052,9 +1122,57 @@ pub struct Steps<'a> {
     pub running: Running<'a>,
 }
 
+/// The lock every install holds (`desktop-app.lock` in the config
+/// folder), so two runs (`setup` and `app install`) can't undo each other.
+pub fn lock_path(env: &Env) -> PathBuf {
+    crate::config::config_dir(env).join("desktop-app")
+}
+
+/// Keeps a lock file's time fresh while an install runs. `with_file_lock`
+/// takes over a lock older than 10 seconds as stale, and an install takes
+/// minutes. Stops when dropped.
+pub struct KeepFresh {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl KeepFresh {
+    pub fn start(file: PathBuf, every: Duration) -> KeepFresh {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let thread = std::thread::spawn(move || {
+            let mut last: Option<std::time::Instant> = None;
+            while !flag.load(Ordering::Relaxed) {
+                if last.is_none_or(|t| t.elapsed() >= every) {
+                    if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&file) {
+                        let _ = f.set_modified(std::time::SystemTime::now());
+                    }
+                    last = Some(std::time::Instant::now());
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        KeepFresh {
+            stop,
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for KeepFresh {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
 /// Install (or update) the desktop app from its feed. A same or newer
 /// installed version does nothing and downloads nothing. An app that runs
-/// is never replaced.
+/// is never replaced. The whole install, cleanup included, holds the
+/// desktop app lock (`lock_path`).
 pub fn install_app(
     env: &Env,
     platform: &str,
@@ -1062,12 +1180,27 @@ pub fn install_app(
     steps: &mut Steps,
 ) -> Result<AppResult> {
     let os = app_os(platform).ok_or_else(|| no_desktop_app(platform))?;
+    let lock = lock_path(env);
+    let mut lock_file = lock.as_os_str().to_os_string();
+    lock_file.push(".lock");
+    crate::private_file::with_file_lock(&lock, || {
+        let _fresh = KeepFresh::start(PathBuf::from(&lock_file), Duration::from_secs(2));
+        install_locked(env, os, timeout_ms, steps)
+    })
+    // The lock's own error (another install holds it) is a plain `error`.
+    .map_err(|err| match err.code {
+        "error" => install_failed(err.message),
+        _ => err,
+    })
+}
+
+fn install_locked(env: &Env, os: AppOs, timeout_ms: u64, steps: &mut Steps) -> Result<AppResult> {
     let base = feed_base(env)?;
     let dirs = mac_app_dirs(env);
     let installed = match os {
         AppOs::Mac => {
             for dir in &dirs {
-                clean_leftovers(dir, steps.say);
+                clean_leftovers(dir, steps.verify_mac, steps.say);
             }
             mac_installed(&dirs)
         }
