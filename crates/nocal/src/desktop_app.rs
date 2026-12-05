@@ -1188,7 +1188,13 @@ pub fn install_app(
         install_locked(env, os, timeout_ms, steps)
     })
     // The lock's own error (another install holds it) is a plain `error`.
+    // Its text tells people to delete the lock, which is unsafe while the
+    // other install still runs, so say that one in our own words.
     .map_err(|err| match err.code {
+        "error" if err.message.starts_with("Another nocal process holds") => install_failed(
+            "Another nocal desktop app install is running. Try again when it ends. Nothing was changed."
+                .to_string(),
+        ),
         "error" => install_failed(err.message),
         _ => err,
     })
