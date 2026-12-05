@@ -6,6 +6,8 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-05
+
 ### Added
 
 - Two new ways for the nocal web app to pair with the agent companion,
