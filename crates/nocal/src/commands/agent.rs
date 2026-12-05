@@ -319,6 +319,7 @@ fn serve(ctx: &Ctx, opts: &OptMap) -> Result<()> {
         crate::output::write_stderr(&format!("[{}] {line}\n", iso_string(now_ms())));
     };
     let service = opts.flag("service");
+    let (env, globals) = (ctx.env.clone(), ctx.globals.clone());
 
     let companion = match start_companion(CompanionOptions {
         port,
@@ -332,6 +333,11 @@ fn serve(ctx: &Ctx, opts: &OptMap) -> Result<()> {
         now: now_ms,
         max_runs: 1,
         log: Arc::new(log),
+        // A fresh client per request, with this profile's saved login and
+        // API URL, so a login or refresh after start is picked up.
+        api: Arc::new(move || Ctx::new(env.clone(), globals.clone()).api()),
+        prompter: Arc::new(crate::agent::prompt::NativePrompter),
+        prompt_timeout: crate::agent::prompt::PROMPT_TIMEOUT,
     }) {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {

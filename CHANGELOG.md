@@ -6,6 +6,30 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Two new ways for the nocal web app to pair with the agent companion,
+  with no terminal step. The pair link still works as before.
+  - `POST /v1/pair/account {"code"}`: account pairing. The companion
+    redeems the page's one-time code at the nocal API
+    (`POST /agent/companion/pair-codes/redeem/`) with the CLI's own login,
+    and pairs the page only when the same nocal user made the code on the
+    same origin. Errors: `not_logged_in` (409), `account_mismatch` (403),
+    `invalid_pair_code` (400), `api_unreachable` (502).
+  - `POST /v1/pair/prompt {}`: a native Allow prompt on this computer
+    (`osascript` on macOS, `zenity` or `kdialog` on Linux, a PowerShell
+    message box on Windows). No answer in 60 seconds counts as Don't
+    Allow. Errors: `prompt_denied` (403), `prompt_busy` (409),
+    `prompt_cooldown` (429, for 30 seconds after Don't Allow),
+    `prompt_unavailable` (501).
+- `GET /v1/status` adds `pair_methods`: `["link","account","prompt"]`,
+  with `prompt` only where this computer can show the prompt.
+
+### Changed
+
+- The companion's log line for a new pairing names the method:
+  `paired <origin> (link)`, `(account)` or `(prompt)`.
+
 ## [0.4.0] - 2026-12-05
 
 ### Added

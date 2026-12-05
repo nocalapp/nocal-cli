@@ -3,27 +3,38 @@
 //! Gemini CLI on this computer.
 //!
 //! Every request must come from an allowed web origin, name this server in
-//! its Host header, and (except status and pair) carry a paired token. A run
+//! its Host header, and (except status and the pair routes) carry a paired
+//! token. A run
 //! takes only the run token, MCP URL, prompts and model from the page; the
 //! CLI's flags are fixed in nocal-harness.
 //!
 //! | Route | Auth | Answer |
-//! | `GET /v1/status[?nonce=][&pairNonce=]` | origin | `{companion, version, paired, proofs?, pairProofs?}` |
+//! | `GET /v1/status[?nonce=][&pairNonce=]` | origin | `{companion, version, paired, pair_methods, proofs?, pairProofs?}` |
 //! | `POST /v1/pair` `{code}` (half A) | origin | `{token}` |
+//! | `POST /v1/pair/account` `{code}` (an API pair code) | origin | `{token}` |
+//! | `POST /v1/pair/prompt` `{}` | origin | `{token}` after the user clicks Allow |
 //! | `GET /v1/harnesses[?force=1]` | token | `LocalHarness[]` |
 //! | `POST /v1/runs` StartRequest | token | NDJSON `LocalAgentEvent`s, `done` last |
 //! | `POST /v1/runs/<id>/stop` | token | 204 |
 //!
 //! Errors are `{"error":{"code","message"}}`. /v1 only grows.
 //!
+//! `pair_methods` lists the ways this build can pair: `link` (the pair
+//! link from `nocal agent pair`), `account` (the page and the CLI's login
+//! are the same nocal user, checked through the API) and `prompt` (a native
+//! Allow prompt; listed only where this computer can show one).
+//!
 //! The HTTP/1.1 server is hand-written and small: one request per
 //! connection, a bounded head and body, read timeouts, and a cap on open
 //! connections. It binds 127.0.0.1 only.
 
+use super::account::{ApiFn, redeem as redeem_account_code};
 use super::origins::{host_allowed, mcp_url_allowed, origin_allowed};
 use super::pairing::{
-    PairResult, bearer, nonce_ok, pair_code_proofs, pairing_proofs, redeem_pair_code, token_valid,
+    PairResult, bearer, new_token, nonce_ok, pair_code_proofs, pairing_proofs, redeem_pair_code,
+    save_token, sha256, token_valid,
 };
+use super::prompt::{PromptAnswer, Prompter};
 use nocal_harness::program::Located;
 use nocal_harness::{CODE_MISSING, Harness, LocalAgentEvent, LocalHarness, RunSetup, StartRequest};
 use serde_json::{Map, Value, json};
@@ -60,6 +71,8 @@ const READ_TIMEOUT: Duration = Duration::from_secs(30);
 const STREAM_WRITE_TIMEOUT: Duration = Duration::from_secs(1);
 /// How long `close` waits for runs to report and clean up.
 const CLOSE_WAIT: Duration = Duration::from_secs(4);
+/// After a Don't Allow, the same origin can't prompt again for this long.
+pub const PROMPT_COOLDOWN_MS: f64 = 30_000.0;
 
 pub type DetectFn = dyn Fn() -> Vec<LocalHarness> + Send + Sync;
 pub type LocateFn = dyn Fn(Harness) -> Option<Located> + Send + Sync;
@@ -83,6 +96,12 @@ pub struct CompanionOptions {
     pub now: fn() -> f64,
     pub max_runs: usize,
     pub log: Arc<LogFn>,
+    /// An API client with the CLI's saved login, for account pairing.
+    pub api: Arc<ApiFn>,
+    /// The Allow prompt (a fake in tests).
+    pub prompter: Arc<dyn Prompter>,
+    /// How long the Allow prompt waits for an answer.
+    pub prompt_timeout: Duration,
 }
 
 struct DetectCache {
@@ -102,6 +121,10 @@ struct Inner {
     max_connections: usize,
     stop: AtomicBool,
     closed: (Mutex<bool>, Condvar),
+    /// True while an Allow prompt is open.
+    prompting: Arc<AtomicBool>,
+    /// When each origin may prompt again after a Don't Allow (ms).
+    prompt_cooldown: Mutex<HashMap<String, f64>>,
 }
 
 /// A running companion.
@@ -183,6 +206,8 @@ pub(crate) fn start_companion_with(
         max_connections,
         stop: AtomicBool::new(false),
         closed: (Mutex::new(false), Condvar::new()),
+        prompting: Arc::new(AtomicBool::new(false)),
+        prompt_cooldown: Mutex::new(HashMap::new()),
     });
     let shared = inner.clone();
     let accept = std::thread::spawn(move || accept_loop(listener, shared));
@@ -347,7 +372,10 @@ fn reason(status: u16) -> &'static str {
         413 => "Payload Too Large",
         415 => "Unsupported Media Type",
         424 => "Failed Dependency",
+        429 => "Too Many Requests",
         431 => "Request Header Fields Too Large",
+        501 => "Not Implemented",
+        502 => "Bad Gateway",
         _ => "Internal Server Error",
     }
 }
@@ -522,6 +550,7 @@ fn handle(
         body.insert("companion".into(), json!("nocal"));
         body.insert("version".into(), json!(opts.version));
         body.insert("paired".into(), json!(paired()?));
+        body.insert("pair_methods".into(), json!(pair_methods(opts)));
         // Proof that this is the companion the page paired with.
         if let Some(nonce) = param("nonce") {
             if !nonce_ok(&nonce) {
@@ -567,8 +596,14 @@ fn handle(
                 "This pair code is wrong or has expired. Run `nocal agent pair` for a new one.",
             ));
         };
-        (opts.log)(&format!("paired {origin}"));
+        (opts.log)(&format!("paired {origin} (link)"));
         return Ok(Answer::Json(200, json!({ "token": token })));
+    }
+    if req.method == "POST" && path == "/v1/pair/account" {
+        return pair_account(req, stream, inner, &origin);
+    }
+    if req.method == "POST" && path == "/v1/pair/prompt" {
+        return pair_prompt(req, stream, inner, &origin);
     }
 
     if !paired()? {
@@ -602,6 +637,144 @@ fn handle(
         return Ok(Answer::NoContent);
     }
     Err(http(404, "not_found", "No such route."))
+}
+
+/// The ways this companion can pair a page.
+fn pair_methods(opts: &CompanionOptions) -> Vec<&'static str> {
+    let mut methods = vec!["link", "account"];
+    if opts.prompter.available() {
+        methods.push("prompt");
+    }
+    methods
+}
+
+/// `POST /v1/pair/account`: pair through the API, when the page and the
+/// CLI's login are the same nocal user. The code and the token are never
+/// logged.
+fn pair_account(
+    req: &Request,
+    stream: &mut TcpStream,
+    inner: &Arc<Inner>,
+    origin: &str,
+) -> Result<Answer, Failure> {
+    let opts = &inner.opts;
+    let body = read_json(req, stream)?;
+    let code = match body.get("code") {
+        Some(Value::String(code)) if crate::js::utf16_len(code) <= 200 => code,
+        _ => return Err(http(400, "bad_request", "Send the pair code.")),
+    };
+    let refuse = |err: super::account::AccountError| {
+        (opts.log)(&format!(
+            "account pair refused for {origin}: {}",
+            err.reason()
+        ));
+        let (status, code, message) = err.answer();
+        http(status, code, message)
+    };
+    // The API makes 43-character base64url codes.
+    if !nonce_ok(code) {
+        return Err(refuse(super::account::AccountError::InvalidCode));
+    }
+    let token = new_token();
+    let made_for = redeem_account_code(opts.api.as_ref(), code, &sha256(&token)).map_err(refuse)?;
+    // The code must have been made by a page on this origin.
+    if made_for != origin {
+        return Err(refuse(super::account::AccountError::InvalidCode));
+    }
+    save_token(&opts.config_dir, &token, origin, (opts.now)())?;
+    (opts.log)(&format!("paired {origin} (account)"));
+    Ok(Answer::Json(200, json!({ "token": token })))
+}
+
+/// Frees the prompt slot when the prompt ends, whatever way it ends.
+struct PromptSlot(Arc<AtomicBool>);
+
+impl Drop for PromptSlot {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// `POST /v1/pair/prompt`: ask the user on this computer with a native
+/// prompt. One prompt at a time; a Don't Allow (or no answer in time)
+/// blocks the origin for PROMPT_COOLDOWN_MS.
+fn pair_prompt(
+    req: &Request,
+    stream: &mut TcpStream,
+    inner: &Arc<Inner>,
+    origin: &str,
+) -> Result<Answer, Failure> {
+    let opts = &inner.opts;
+    read_json(req, stream)?;
+    if !opts.prompter.available() {
+        return Err(http(
+            501,
+            "prompt_unavailable",
+            "This computer can't show the Allow prompt. Run `nocal agent pair`.",
+        ));
+    }
+    let now = (opts.now)();
+    {
+        let mut cooldown = inner.prompt_cooldown.lock().unwrap();
+        cooldown.retain(|_, until| *until > now);
+        if cooldown.contains_key(origin) {
+            return Err(http(
+                429,
+                "prompt_cooldown",
+                "The prompt was just declined. Try again in a moment.",
+            ));
+        }
+    }
+    if inner
+        .prompting
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err(http(
+            409,
+            "prompt_busy",
+            "An Allow prompt is already open on this computer.",
+        ));
+    }
+    let slot = PromptSlot(inner.prompting.clone());
+    // The prompt runs on its own thread, so a prompt that does not close
+    // in time still counts as Don't Allow here. The slot stays taken until
+    // the prompt is gone.
+    let (send, answer) = std::sync::mpsc::channel();
+    let prompter = opts.prompter.clone();
+    let timeout = opts.prompt_timeout;
+    let asked = origin.to_string();
+    std::thread::spawn(move || {
+        let _slot = slot;
+        let _ = send.send(prompter.ask(&asked, timeout));
+    });
+    let answer = answer.recv_timeout(timeout).unwrap_or(PromptAnswer::Deny);
+    match answer {
+        PromptAnswer::Allow => {
+            let token = new_token();
+            save_token(&opts.config_dir, &token, origin, (opts.now)())?;
+            (opts.log)(&format!("paired {origin} (prompt)"));
+            Ok(Answer::Json(200, json!({ "token": token })))
+        }
+        PromptAnswer::Deny => {
+            inner
+                .prompt_cooldown
+                .lock()
+                .unwrap()
+                .insert(origin.to_string(), (opts.now)() + PROMPT_COOLDOWN_MS);
+            (opts.log)(&format!("prompt denied for {origin}"));
+            Err(http(
+                403,
+                "prompt_denied",
+                "The prompt was declined or not answered.",
+            ))
+        }
+        PromptAnswer::Unavailable => Err(http(
+            501,
+            "prompt_unavailable",
+            "This computer can't show the Allow prompt. Run `nocal agent pair`.",
+        )),
+    }
 }
 
 /// The JSON object body. Needs `Content-Type: application/json`, which
