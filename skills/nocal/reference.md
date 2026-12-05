@@ -38,8 +38,8 @@ appear. Ignore fields you do not know. A missing value is `null`.
 | `nocal needs-you list` | `{"items":[needs_you_item],"counts":{"total",...},"next":null}` |
 | `nocal needs-you dismiss` | `{"key","until"}` |
 | `nocal proposals list` | `{"items":[proposal],"next":null,"truncated"}` |
-| `nocal app install` | `{"version","was","installed","path","method","signer"}` (`method` is `zip` or `nsis`; `was`, `path` and `signer` may be `null`) |
 | `nocal proposals get` | `proposal` |
+| `nocal app install` | `{"version","was","installed","path"}` (`was` and `path` may be `null`) |
 | `nocal login` | `{"logged_in":true,"api_url","user"}` (`user` may be `null`) |
 | `nocal config list` | `{"profile","values":{"api_url","output","org","timeout"}}` (unset keys are `null`) |
 | `nocal config get` | `{"profile","key","value"}` (`value` is `null` when not set) |
@@ -377,7 +377,8 @@ be added.
   user the message: it says what to do.
 - `no_desktop_app`: `nocal app install` on Linux. There is no desktop app
   for it yet. `app_install_failed`: the download, its signature or the
-  install failed. Nothing was changed. Show the user the message.
+  install failed, or the desktop app is open. Show the user the message:
+  it says what to do and whether anything was changed.
 
 - `approve_requires_nocal`: the request targets an agent approve or reject
   path, or `/mcp`. The CLI never approves or rejects agent proposals;

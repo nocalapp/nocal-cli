@@ -225,11 +225,16 @@ fn installs_the_app() {
             "was": null,
             "installed": true,
             "path": app.display().to_string(),
-            "method": "zip",
-            "signer": "test build, signature not checked",
         })
     );
-    assert!(stderr.contains("Downloading nocal 4.6.1"), "{stderr}");
+    assert!(
+        stderr.contains("Downloading the nocal desktop app 4.6.1 ("),
+        "{stderr}"
+    );
+    assert!(
+        !stderr.contains("Downloaded "),
+        "no progress without a terminal: {stderr}"
+    );
     assert_eq!(marker(&app), "new");
     assert_eq!(world.apps_list(), vec!["nocal.app"], "no staging left");
     assert_eq!(zip_requests(&log), 1);
@@ -258,7 +263,7 @@ fn updates_an_older_app_with_text_output() {
     assert_eq!(
         stdout,
         format!(
-            "Updated the nocal app from 4.5.0 to 4.6.1 ({}).\n",
+            "Updated the nocal desktop app from 4.5.0 to 4.6.1 ({}).\n",
             old.display()
         )
     );
@@ -353,10 +358,79 @@ fn refuses_an_app_that_is_not_nocal() {
 
 #[cfg(target_os = "macos")]
 #[test]
+fn refuses_an_app_that_is_not_the_feed_version() {
+    let world = World::new("version");
+    let zip = zip_app(&world, "4.6.0", "app.nocal");
+    let feed = mac_feed(
+        "4.6.1",
+        "nocal-4.6.1-mac-x64.zip",
+        &sha512_b64(&zip),
+        zip.len(),
+    );
+    let (site, _) = serve(feed, zip);
+    let (code, _, stderr) = world.run(&site, &["app", "install", "--yes", "--json"], &[SKIP]);
+    assert_eq!(code, 1, "{stderr}");
+    assert!(
+        json(&stderr)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("version 4.6.0, not 4.6.1"),
+        "{stderr}"
+    );
+    assert!(world.apps_list().is_empty());
+}
+
+/// A zip whose nocal.app is a link to another app: refused, even though
+/// the app it points to would pass the (skipped) check.
+#[cfg(target_os = "macos")]
+#[test]
+fn refuses_an_app_that_is_a_link() {
+    let world = World::new("link");
+    let elsewhere = make_app(
+        &world.dir.join("src/elsewhere"),
+        "4.6.1",
+        "app.nocal",
+        "elsewhere",
+    );
+    let pkg = world.dir.join("src/pkg");
+    std::fs::create_dir_all(&pkg).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, pkg.join("nocal.app")).unwrap();
+    let zip_path = world.dir.join("src/link.zip");
+    let ok = Command::new("/usr/bin/ditto")
+        .args(["-c", "-k"])
+        .arg(&pkg)
+        .arg(&zip_path)
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok);
+    let zip = std::fs::read(&zip_path).unwrap();
+    let feed = mac_feed(
+        "4.6.1",
+        "nocal-4.6.1-mac-x64.zip",
+        &sha512_b64(&zip),
+        zip.len(),
+    );
+    let (site, _) = serve(feed, zip);
+    let (code, _, stderr) = world.run(&site, &["app", "install", "--yes", "--json"], &[SKIP]);
+    assert_eq!(code, 1, "{stderr}");
+    assert!(
+        json(&stderr)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("is a link"),
+        "{stderr}"
+    );
+    assert!(world.apps_list().is_empty());
+    assert_eq!(marker(&elsewhere), "elsewhere");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn same_or_newer_version_downloads_nothing() {
     for (installed, text) in [
-        ("4.6.1", "nocal 4.6.1 is installed"),
-        ("5.0.0", "nocal 5.0.0 is installed"),
+        ("4.6.1", "The nocal desktop app 4.6.1 is installed"),
+        ("5.0.0", "The nocal desktop app 5.0.0 is installed"),
     ] {
         let world = World::new(&format!("same-{installed}"));
         make_app(&world.apps(), installed, "app.nocal", "old");
@@ -371,7 +445,7 @@ fn same_or_newer_version_downloads_nothing() {
         assert_eq!(out["installed"], false);
         assert_eq!(out["was"], installed);
         assert_eq!(out["version"], "4.6.1");
-        assert_eq!(out["signer"], serde_json::Value::Null);
+        assert_eq!(out.as_object().unwrap().len(), 4);
         assert_eq!(zip_requests(&log), 0, "no download");
         assert_eq!(*log.lock().unwrap(), vec!["/mac/latest-mac.yml"]);
         std::fs::write(
@@ -404,7 +478,13 @@ fn needs_yes_without_a_terminal() {
     let err = json(&stderr);
     assert_eq!(err["error"]["code"], "confirmation_required");
     let message = err["error"]["message"].as_str().unwrap();
-    assert!(message.starts_with("Install nocal 4.6.1 in "), "{message}");
+    assert!(
+        message.starts_with(&format!(
+            "Install the nocal desktop app 4.6.1 (0 MB) in {}?",
+            world.apps().display()
+        )),
+        "{message}"
+    );
     assert!(
         message.ends_with("Pass --yes to confirm: nocal app install --yes"),
         "{message}"

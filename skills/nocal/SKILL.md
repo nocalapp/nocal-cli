@@ -470,6 +470,8 @@ nocal app install --yes --json
 - It checks the download and its signature before it installs anything.
   When the same or a newer version is installed, it does nothing
   (`"installed":false`). The app updates itself after that.
+- When the desktop app is open, it fails with `app_install_failed` and
+  changes nothing. Ask the user to quit the app, then run it again.
 - It downloads about 140 MB. Progress goes to stderr.
 
 ## Exit codes

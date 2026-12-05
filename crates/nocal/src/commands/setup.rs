@@ -7,12 +7,12 @@ use crate::args::{Action, Cmd, Opt, OptMap, OptMapExt, OptValue};
 use crate::commands::agent::{
     agent_not_allowed, agent_run, companion_service, install_companion, not_answering,
 };
-use crate::commands::app::{app_install_text, mac_verifier};
+use crate::commands::app::{app_install_text, install_steps};
 use crate::commands::completion::completion_script;
 use crate::commands::login::browser_login;
 use crate::config::{Env, env_value, home_dir};
 use crate::context::Ctx;
-use crate::desktop_app::{AppResult, InstalledApp, Steps, app_os, install_app, installed_app};
+use crate::desktop_app::{AppResult, InstalledApp, app_os, install_app, installed_app};
 use crate::errors::{Result, plain_error, strip_control};
 use crate::http::VERSION;
 use crate::input::node_message;
@@ -1398,16 +1398,12 @@ fn questions(ctx: &Ctx, s: Questions) {
 
     // 5. The desktop app.
     app_step(person, &pen, app, &mut more, &mut |say| {
-        let mut confirm = |_: &str, _: &str| Ok(());
+        let mut confirm = |_: &str| Ok(());
         install_app(
             &ctx.env,
             platform,
             ctx.timeout_ms()?,
-            &mut Steps {
-                confirm: &mut confirm,
-                say,
-                verify_mac: mac_verifier(&ctx.env),
-            },
+            &mut install_steps(&ctx.env, &mut confirm, say),
         )
     });
 
@@ -1481,7 +1477,7 @@ pub fn app_step(
             let yes = ask_yes(
                 person,
                 "Get the nocal desktop app?",
-                "Downloads it from nocal, checks its signature and installs it. It updates itself after that. Press Enter for yes, or type n to skip.",
+                "Downloads it from nocal (about 140 MB), checks its signature and installs it. It updates itself after that. Press Enter for yes, or type n to skip.",
                 Answer::Yes,
             );
             match yes {

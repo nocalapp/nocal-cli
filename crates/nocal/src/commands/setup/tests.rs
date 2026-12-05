@@ -331,7 +331,7 @@ fn rc_line_never_runs_part_of_the_path() {
 
 // ------------------------------------------------------------ the desktop app
 
-use crate::desktop_app::{AppOs, AppResult, InstalledApp};
+use crate::desktop_app::{AppResult, InstalledApp};
 
 /// A person who gives these answers in order, and the lines shown.
 struct FakeAsk {
@@ -371,8 +371,6 @@ fn installed_result() -> AppResult {
         was: None,
         installed: true,
         path: Some(PathBuf::from("/Applications/nocal.app")),
-        os: AppOs::Mac,
-        signer: Some("team".into()),
     }
 }
 
@@ -383,7 +381,7 @@ fn app_run(plan: &AppPlan, answers: &[Option<&str>], ok: bool) -> (FakeAsk, usiz
     let mut runs = 0;
     app_step(&mut person, &Pen::PLAIN, plan, &mut more, &mut |say| {
         runs += 1;
-        say("Downloading nocal 4.6.1 (141 MB)...");
+        say("Downloading the nocal desktop app 4.6.1 (141 MB)...");
         if ok {
             Ok(installed_result())
         } else {
@@ -405,8 +403,8 @@ fn app_question_accepted() {
     assert_eq!(
         person.told,
         vec![
-            "Downloading nocal 4.6.1 (141 MB)...",
-            "Installed the nocal app 4.6.1 (/Applications/nocal.app).",
+            "Downloading the nocal desktop app 4.6.1 (141 MB)...",
+            "Installed the nocal desktop app 4.6.1 (/Applications/nocal.app).",
         ]
     );
     // A failed install says why and how to try again; setup goes on.

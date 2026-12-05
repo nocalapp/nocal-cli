@@ -38,7 +38,20 @@ const EXEC_TIMEOUT: Duration = Duration::from_secs(30);
 /// window on Windows. A program that does not start, ends on a signal or
 /// runs past the timeout (it is killed) gives code 1.
 pub fn real_exec(command: &str, args: &[String]) -> ExecResult {
+    exec_with(command, args, &[], EXEC_TIMEOUT)
+}
+
+/// [`real_exec`] with extra environment variables and its own timeout.
+pub fn exec_with(
+    command: &str,
+    args: &[String],
+    env: &[(&str, &std::ffi::OsStr)],
+    timeout: Duration,
+) -> ExecResult {
     let mut cmd = Command::new(command);
+    for (key, value) in env {
+        cmd.env(key, value);
+    }
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -79,7 +92,7 @@ pub fn real_exec(command: &str, args: &[String]) -> ExecResult {
             .take()
             .map(|p| Box::new(p) as Box<dyn Read + Send>),
     );
-    let deadline = Instant::now() + EXEC_TIMEOUT;
+    let deadline = Instant::now() + timeout;
     let code = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status.code().unwrap_or(1),

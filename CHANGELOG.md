@@ -9,16 +9,16 @@ All notable changes to the nocal CLI go here. The format follows
 ### Added
 
 - `nocal app install` installs the nocal desktop app on macOS and Windows.
-  It reads the same feed as the app's own updater, checks the download's
-  size and SHA-512 and its signature, then installs it. On macOS it moves
-  the app to `/Applications` (or `~/Applications`) with renames only, and
-  puts an older copy back if the move fails. On Windows it runs the signed
-  installer silently. When the same or a newer version is installed, it
-  does nothing. `--json` prints
-  `{"version","was","installed","path","method","signer"}`. On Linux it
-  fails with `no_desktop_app` (exit 2). Other failures are
-  `app_install_failed` (exit 1). `NOCAL_APP_FEED` and `NOCAL_APP_DIR`
-  change where it reads the feed and, on macOS, where the app goes.
+  It reads the same feed as the app's own updater, and checks the
+  download's size and SHA-512. On macOS it checks nocal's Developer ID
+  signature, notarization, the bundle id and the version, then moves the
+  app to `/Applications` (or `~/Applications`) with renames only, and puts
+  an older copy back if the move fails. On Windows it checks that nocal
+  signed the installer, then runs it silently. When the same or a newer
+  version is installed, it does nothing. When the app is open, it changes
+  nothing. `--json` prints `{"version","was","installed","path"}`. On
+  Linux it fails with `no_desktop_app` (exit 2). Other failures are
+  `app_install_failed` (exit 1).
 - `nocal setup` offers the desktop app on macOS and Windows when it is not
   installed ("Get the nocal desktop app?", Enter means yes), and says its
   version when it is. Without a terminal, `run` lists

@@ -90,8 +90,10 @@ fn rename_message(e: &std::io::Error, from: &str, to: &str) -> String {
     }
 }
 
-fn each_chunk(
-    source: &mut Box<dyn Read>,
+/// Read `source` in 64 KiB chunks and hand each one to `handle`. A read
+/// error is a network error for `origin`.
+pub fn each_chunk(
+    source: &mut dyn Read,
     origin: &str,
     mut handle: impl FnMut(&[u8]) -> Result<()>,
 ) -> Result<()> {

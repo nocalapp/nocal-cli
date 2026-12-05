@@ -71,7 +71,6 @@
   ],
   "nocal app install": [
     "--help",
-    "--open",
     "--yes"
   ],
   "nocal ask": [

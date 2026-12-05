@@ -75,6 +75,9 @@ fn reads_the_windows_feed() {
         pick_windows_exe(&listed).unwrap().url,
         "nocal_5.0.0_x64-setup.exe"
     );
+    // The top-level path must be an .exe too.
+    let zip_path = parse_feed("version: 5.0.0\npath: nocal.zip\nsha512: t\n").unwrap();
+    assert_eq!(pick_windows_exe(&zip_path), None);
 }
 
 #[test]
@@ -107,12 +110,24 @@ fn picks_the_zip_like_electron_updater() {
         pick_mac_zip(&no_x64, false).unwrap().url,
         "nocal-1.0.0-mac-universal.zip"
     );
-    // A DMG is never picked, and Apple Silicon gets no Intel zip.
-    let dmg_only = [
+    // Apple Silicon with no arm64 zip falls back like Intel: x64, then
+    // universal.
+    let universal_only = [file("nocal-1.0.0-mac-universal.zip")];
+    assert_eq!(
+        pick_mac_zip(&universal_only, true).unwrap().url,
+        "nocal-1.0.0-mac-universal.zip"
+    );
+    let arm_dmg = [
         file("nocal-1.0.0-mac-arm64.dmg"),
+        file("nocal-1.0.0-mac-universal.zip"),
         file("nocal-1.0.0-mac-x64.zip"),
     ];
-    assert!(pick_mac_zip(&dmg_only, true).is_none());
+    assert_eq!(
+        pick_mac_zip(&arm_dmg, true).unwrap().url,
+        "nocal-1.0.0-mac-x64.zip"
+    );
+    // A DMG is never picked.
+    assert!(pick_mac_zip(&[file("nocal-1.0.0-mac-arm64.dmg")], true).is_none());
 }
 
 #[test]
@@ -151,8 +166,8 @@ fn sha512_in_base64_or_hex() {
     let b64 =
         "znccUhjSEZTzjCf13pWhCcheCEh76ntRAx7LCF3ouBaEAJez3iJ3pZrgxwqSjidoLSOqlsNuwIPlB6ezYfgFBw==";
     assert_eq!(decode_sha512(b64).unwrap().len(), 64);
-    assert_eq!(base64("bm9jYWw=").unwrap(), b"nocal");
-    assert_eq!(base64("bm9jYWw").unwrap(), b"nocal");
+    // Without its padding too.
+    assert_eq!(decode_sha512(b64.trim_end_matches('=')).unwrap().len(), 64);
     assert!(
         decode_sha512("bm9jYWw=").is_none(),
         "5 bytes is not a SHA-512"
@@ -171,7 +186,7 @@ fn linux_has_no_desktop_app() {
     assert!(err.message.contains("Linux"));
     assert!(err.message.contains(DOWNLOADS_PAGE));
     // install_app refuses before it reads anything.
-    let mut confirm = |_: &str, _: &str| -> Result<()> { panic!("asked") };
+    let mut confirm = |_: &str| -> Result<()> { panic!("asked") };
     let mut say = |_: &str| panic!("said");
     let err = install_app(
         &Env::new(),
@@ -180,7 +195,9 @@ fn linux_has_no_desktop_app() {
         &mut Steps {
             confirm: &mut confirm,
             say: &mut say,
+            progress: false,
             verify_mac: &|_| panic!("verified"),
+            running: &|_| panic!("checked"),
         },
     )
     .unwrap_err();
@@ -188,10 +205,25 @@ fn linux_has_no_desktop_app() {
 }
 
 fn make_app(dir: &Path, marker: &str) -> PathBuf {
+    make_app_version(dir, marker, "4.6.1")
+}
+
+fn make_app_version(dir: &Path, marker: &str, version: &str) -> PathBuf {
     let app = dir.join(APP_NAME);
     std::fs::create_dir_all(app.join("Contents")).unwrap();
     std::fs::write(app.join("Contents").join("marker"), marker).unwrap();
+    std::fs::write(
+        app.join("Contents").join("Info.plist"),
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>app.nocal</string><key>CFBundleShortVersionString</key><string>{version}</string></dict></plist>\n"
+        ),
+    )
+    .unwrap();
     app
+}
+
+fn quiet() -> impl FnMut(&str) {
+    |_: &str| {}
 }
 
 fn marker(app: &Path) -> String {
@@ -214,7 +246,7 @@ fn swap_replaces_the_old_app() {
     let staging = tmp.0.join("staging");
     let target = make_app(&apps, "old");
     let new = make_app(&staging, "new");
-    swap_in(&new, &target, &|a, b| std::fs::rename(a, b)).unwrap();
+    swap_in(&new, &target, &|a, b| std::fs::rename(a, b), &mut quiet()).unwrap();
     assert_eq!(marker(&target), "new");
     assert_eq!(names(&apps), vec![APP_NAME], "the old app is deleted");
 }
@@ -235,7 +267,7 @@ fn swap_restores_the_old_app_when_the_final_move_fails() {
         }
         std::fs::rename(a, b)
     };
-    let err = swap_in(&new, &target, &rename).unwrap_err();
+    let err = swap_in(&new, &target, &rename, &mut quiet()).unwrap_err();
     assert_eq!(err.code, "app_install_failed");
     assert!(
         err.message.contains("The old app is back"),
@@ -261,7 +293,7 @@ fn swap_says_where_the_old_app_is_when_it_cannot_move_back() {
         }
         std::fs::rename(a, b)
     };
-    let err = swap_in(&new, &target, &rename).unwrap_err();
+    let err = swap_in(&new, &target, &rename, &mut quiet()).unwrap_err();
     assert!(
         err.message.contains("can't put the old one back"),
         "{}",
@@ -306,7 +338,30 @@ fn target_is_the_installed_folder_else_the_first_writable() {
     assert_eq!(dir, c);
 }
 
-/// A zip with an app that fails the check: the installed app stays.
+fn zip_of(src_app: &Path, zip: &Path) {
+    let r = tool(
+        "/usr/bin/ditto",
+        &[
+            "-c".as_ref(),
+            "-k".as_ref(),
+            "--keepParent".as_ref(),
+            src_app.as_os_str(),
+            zip.as_os_str(),
+        ],
+        QUICK,
+    );
+    assert_eq!(r.code, 0, "{}", r.stderr);
+}
+
+fn checks<'a>(verify: Verify<'a>, running: Running<'a>) -> MacChecks<'a> {
+    MacChecks {
+        verify,
+        running,
+        rename: &|a, b| std::fs::rename(a, b),
+    }
+}
+
+/// A zip with an app that fails a check: the installed app stays.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_zip_that_fails_the_check_leaves_the_install_alone() {
@@ -316,40 +371,259 @@ fn a_zip_that_fails_the_check_leaves_the_install_alone() {
     let src = tmp.0.join("src");
     make_app(&src, "new");
     let zip = tmp.0.join("x.zip");
-    let (code, _, _) = run_capture(
-        "/usr/bin/ditto",
-        &[
-            "-c".as_ref(),
-            "-k".as_ref(),
-            "--keepParent".as_ref(),
-            src.join(APP_NAME).as_os_str(),
-            zip.as_os_str(),
-        ],
-    )
-    .unwrap();
-    assert_eq!(code, 0);
-    let staging = Staging::new_in(&apps).unwrap();
-    let refuse = |_: &Path| -> Result<String> { Err(install_failed("not signed")) };
-    let err = install_mac_zip(&zip, &staging.0, &apps, &refuse, &|a, b| {
-        std::fs::rename(a, b)
-    })
-    .unwrap_err();
+    zip_of(&src.join(APP_NAME), &zip);
+    let pass = |_: &Path| -> Result<()> { Ok(()) };
+    let not_running = |_: &Path| false;
+    let try_install = |verify: Verify, running: Running, version: &str| {
+        let staging = Staging::new_in(&apps).unwrap();
+        install_mac_zip(
+            &zip,
+            &staging.0,
+            &apps,
+            version,
+            &checks(verify, running),
+            &mut quiet(),
+        )
+    };
+    // The signature check fails.
+    let refuse = |_: &Path| -> Result<()> { Err(install_failed("not signed")) };
+    let err = try_install(&refuse, &not_running, "4.6.1").unwrap_err();
     assert_eq!(err.message, "not signed");
-    drop(staging);
+    // The app is not the feed's version.
+    let err = try_install(&pass, &not_running, "4.6.2").unwrap_err();
+    assert!(
+        err.message.contains("version 4.6.1, not 4.6.2"),
+        "{}",
+        err.message
+    );
+    // The installed app is open.
+    let err = try_install(&pass, &|p: &Path| p == target, "4.6.1").unwrap_err();
+    assert_eq!(err.message, QUIT_FIRST);
     assert_eq!(marker(&target), "old");
     assert_eq!(names(&apps), vec![APP_NAME]);
     // The real check refuses this unsigned app too.
-    let unsigned = src.join(APP_NAME);
-    let err = verify_mac_app(&unsigned).unwrap_err();
+    let err = verify_mac_app(&src.join(APP_NAME)).unwrap_err();
     assert_eq!(err.code, "app_install_failed");
-    // And with the check passing, it is installed.
-    let staging = Staging::new_in(&apps).unwrap();
-    let pass = |_: &Path| -> Result<String> { Ok("ok".into()) };
-    let (path, signer) = install_mac_zip(&zip, &staging.0, &apps, &pass, &|a, b| {
-        std::fs::rename(a, b)
-    })
-    .unwrap();
+    // With every check passing, it is installed.
+    let path = try_install(&pass, &not_running, "4.6.1").unwrap();
     assert_eq!(path, target);
-    assert_eq!(signer, "ok");
     assert_eq!(marker(&target), "new");
+    assert_eq!(names(&apps), vec![APP_NAME]);
+}
+
+#[test]
+fn an_app_that_is_a_link_is_refused() {
+    let tmp = TempDir::new("app-link");
+    let other = make_app(&tmp.0.join("other"), "other");
+    let unpacked = tmp.0.join("unpacked");
+    std::fs::create_dir_all(&unpacked).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&other, unpacked.join(APP_NAME)).unwrap();
+    #[cfg(unix)]
+    {
+        let err = unpacked_app(&unpacked).unwrap_err();
+        assert!(err.message.contains("is a link"), "{}", err.message);
+    }
+    let real = tmp.0.join("real");
+    let app = make_app(&real, "real");
+    assert_eq!(
+        std::fs::canonicalize(unpacked_app(&real).unwrap()).unwrap(),
+        std::fs::canonicalize(app).unwrap()
+    );
+}
+
+#[test]
+fn mac_checks_need_nocal_developer_id_and_notarization() {
+    let [signature, gatekeeper] = mac_checks(Path::new("/x/nocal.app"));
+    assert_eq!(signature.0, "/usr/bin/codesign");
+    assert_eq!(
+        signature.1,
+        [
+            "--verify",
+            "--deep",
+            "--strict",
+            "-R=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"2XLLK57AFU\" and identifier \"app.nocal\"",
+            "/x/nocal.app",
+        ]
+    );
+    assert_eq!(gatekeeper.0, "/usr/sbin/spctl");
+    assert_eq!(
+        gatekeeper.1,
+        ["--assess", "--type", "execute", "/x/nocal.app"]
+    );
+}
+
+#[test]
+fn windows_signer_must_be_nocal_exactly() {
+    assert!(windows_signer_ok(WINDOWS_SIGNER));
+    // Another order of the same fields is the same name.
+    assert!(windows_signer_ok(
+        "C=US, S=Massachusetts, L=Belmont, O=Brian Muse, CN=Brian Muse"
+    ));
+    for other in [
+        "CN=Brian Muse",
+        "CN=Brian Muse Evil, O=Brian Muse, L=Belmont, S=Massachusetts, C=US",
+        "CN=Evil Brian Muse, O=Brian Muse, L=Belmont, S=Massachusetts, C=US",
+        "CN=Brian Muse, O=Brian Muse, L=Belmont, S=Massachusetts, C=US, OU=Evil",
+        "CN=\"Brian Muse, O=Brian Muse\", L=Belmont, S=Massachusetts, C=US",
+        "CN=brian muse, O=Brian Muse, L=Belmont, S=Massachusetts, C=US",
+        "CN=Brian Muse, O=Brian Muse, L=Belmont, S=Massachusetts, C=\"US",
+        "",
+    ] {
+        assert!(!windows_signer_ok(other), "{other}");
+    }
+    assert_eq!(
+        parse_dn("CN=a, O=\"b, c\""),
+        Some(vec![("CN".into(), "a".into()), ("O".into(), "b, c".into())])
+    );
+    // The check's output: Valid and nocal's signer, else the signer found.
+    assert!(check_windows_signature(&format!("status=Valid\nsubject={WINDOWS_SIGNER}\n")).is_ok());
+    let err = check_windows_signature("status=Valid\nsubject=CN=Evil Corp, C=US\n").unwrap_err();
+    assert!(
+        err.message.contains("signed by CN=Evil Corp, C=US"),
+        "{}",
+        err.message
+    );
+    let err = check_windows_signature(&format!("status=NotSigned\nsubject={WINDOWS_SIGNER}\n"))
+        .unwrap_err();
+    assert!(
+        err.message.contains("no valid signature"),
+        "{}",
+        err.message
+    );
+}
+
+#[test]
+fn finds_a_running_program_by_its_path() {
+    let list = "/System/Library/loginwindow\n/Applications/nocal.app/Contents/MacOS/nocal\n";
+    assert!(lists_program_in(
+        list,
+        Path::new("/Applications/nocal.app/Contents")
+    ));
+    assert!(!lists_program_in(
+        list,
+        Path::new("/Users/me/Applications/nocal.app/Contents")
+    ));
+    assert!(!lists_program_in(
+        "/Applications/nocal.app.old/x\n",
+        Path::new("/Applications/nocal.app/Contents")
+    ));
+    let windows = "C:\\Windows\\explorer.exe\r\nC:\\Users\\me\\AppData\\Local\\Programs\\nocal\\nocal.exe\r\n";
+    assert!(lists_program(
+        windows,
+        Path::new("c:\\users\\me\\appdata\\local\\programs\\nocal\\nocal.exe")
+    ));
+    assert!(!lists_program(
+        windows,
+        Path::new("C:\\Program Files\\nocal\\nocal.exe")
+    ));
+}
+
+/// The real `ps` check sees this test program, and nothing in an empty
+/// folder.
+#[cfg(target_os = "macos")]
+#[test]
+fn sees_a_running_program() {
+    let me = std::env::current_exe().unwrap();
+    assert!(program_runs_in(me.parent().unwrap()));
+    let tmp = TempDir::new("app-running");
+    let app = make_app(&tmp.0, "x");
+    assert!(!mac_running(&app));
+}
+
+#[test]
+fn progress_says_each_quarter_once() {
+    assert_eq!(passed_quarter(0, 10, 100), None);
+    assert_eq!(passed_quarter(20, 25, 100), Some(25));
+    assert_eq!(passed_quarter(25, 49, 100), None);
+    assert_eq!(passed_quarter(49, 80, 100), Some(75));
+    assert_eq!(passed_quarter(80, 100, 100), None, "100% is not said");
+    assert_eq!(passed_quarter(0, 5, 0), None);
+}
+
+fn said() -> (
+    std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+    impl FnMut(&str),
+) {
+    let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let copy = log.clone();
+    (log, move |t: &str| copy.borrow_mut().push(t.to_string()))
+}
+
+#[test]
+fn leftovers_of_a_stopped_install_are_cleaned_up() {
+    let tmp = TempDir::new("app-leftovers");
+    let apps = tmp.0.join("apps");
+    make_app(&apps, "current");
+    std::fs::create_dir_all(apps.join(".nocal-app-install-aaaaaa").join("unpacked")).unwrap();
+    make_app(&apps.join("x"), "old");
+    std::fs::rename(
+        apps.join("x").join(APP_NAME),
+        apps.join(".nocal.app.old-bbbbbb"),
+    )
+    .unwrap();
+    std::fs::remove_dir(apps.join("x")).unwrap();
+    std::fs::create_dir_all(apps.join("Other.app")).unwrap();
+    let (log, mut say) = said();
+    clean_leftovers(&apps, &mut say);
+    assert_eq!(names(&apps), vec!["Other.app", APP_NAME]);
+    assert_eq!(marker(&apps.join(APP_NAME)), "current");
+    assert!(log.borrow().is_empty(), "{:?}", log.borrow());
+}
+
+#[test]
+fn a_stopped_swap_puts_the_old_app_back() {
+    let tmp = TempDir::new("app-putback");
+    let apps = tmp.0.join("apps");
+    make_app(&apps, "old");
+    std::fs::rename(apps.join(APP_NAME), apps.join(".nocal.app.old-cccccc")).unwrap();
+    std::fs::create_dir_all(apps.join(".nocal-app-install-dddddd")).unwrap();
+    let (log, mut say) = said();
+    clean_leftovers(&apps, &mut say);
+    assert_eq!(names(&apps), vec![APP_NAME]);
+    assert_eq!(marker(&apps.join(APP_NAME)), "old");
+    assert!(log.borrow()[0].contains("Put the nocal desktop app back"));
+    // Two old copies and no app: both are kept, and named.
+    let two = tmp.0.join("two");
+    for (n, name) in ["e", "f"].iter().enumerate() {
+        make_app(&two.join(name), &n.to_string());
+        std::fs::rename(
+            two.join(name).join(APP_NAME),
+            two.join(format!(".nocal.app.old-{name}")),
+        )
+        .unwrap();
+        std::fs::remove_dir(two.join(name)).unwrap();
+    }
+    let (log, mut say) = said();
+    clean_leftovers(&two, &mut say);
+    assert_eq!(names(&two), vec![".nocal.app.old-e", ".nocal.app.old-f"]);
+    assert_eq!(log.borrow().len(), 2);
+}
+
+/// When the old copy can't be deleted after the swap, a note names it.
+#[cfg(unix)]
+#[test]
+fn swap_names_an_old_copy_it_cannot_remove() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = TempDir::new("app-stuck-old");
+    let apps = tmp.0.join("apps");
+    let target = make_app(&apps, "old");
+    let locked = target.join("Contents").join("locked");
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::write(locked.join("f"), "x").unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let new = make_app(&tmp.0.join("staging"), "new");
+    let (log, mut say) = said();
+    let result = swap_in(&new, &target, &|a, b| std::fs::rename(a, b), &mut say);
+    let left = names(&apps);
+    if let Some(old) = left.iter().find(|n| n.starts_with(".nocal.app.old-")) {
+        let locked = apps.join(old).join("Contents").join("locked");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    result.unwrap();
+    assert_eq!(marker(&target), "new");
+    let notes = log.borrow();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains(".nocal.app.old-"), "{}", notes[0]);
+    assert!(notes[0].contains("Delete it yourself"), "{}", notes[0]);
 }

@@ -7,50 +7,61 @@
 //! publish them, with the same file names (`nocal-<version>-mac-<arch>.zip`).
 //!
 //! macOS: the zip is checked against the feed's size and SHA-512, unpacked
-//! with `ditto`, its signature checked (`codesign`, team `2XLLK57AFU`,
-//! bundle id `app.nocal`), then moved into place with renames only.
+//! with `ditto`, and checked: nocal's Developer ID signature (a `codesign`
+//! requirement on Apple's certificate chain, team `2XLLK57AFU` and id
+//! `app.nocal`), Gatekeeper (`spctl`: notarized), the Info.plist bundle id
+//! and the feed's version. Then it is moved into place with renames only.
 //!
 //! Windows: the installer is checked against the feed's SHA-512 and its
-//! Authenticode signature, then run silently (`/S`).
+//! Authenticode signature (valid, and signed by `WINDOWS_SIGNER`), then run
+//! silently (`/S`).
+//!
+//! Every program runs through `agent::service::exec_with`: no shell, and a
+//! timeout, so a hung tool can't hang `setup`.
 
-use crate::config::{Env, env_value, home_dir, normalize_base_url};
-use crate::errors::{CliError, EXIT_ERROR, EXIT_USAGE, Result};
-use crate::http::{VERSION, network_error, send_raw};
-use crate::update::{get_from_site, newer, plausible};
-use std::io::{Read, Write};
+use crate::agent::service::{ExecResult, exec_with};
+use crate::config::{Env, home_dir, normalize_base_url};
+use crate::errors::{CliError, EXIT_ERROR, EXIT_USAGE, Result, strip_control};
+use crate::update::{get_from_site, newer, open_from_site, plausible};
+use std::ffi::OsStr;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::time::Duration;
 
 /// The download bucket that holds the feeds and the builds.
 pub const DEFAULT_APP_FEED: &str = "https://storage.googleapis.com/nocal-downloads";
 /// Where people get the app by hand.
 pub const DOWNLOADS_PAGE: &str = "https://nocal.app/downloads";
-/// The Apple Developer team that signs nocal.
-pub const MAC_TEAM: &str = "2XLLK57AFU";
 /// The app's bundle id, on macOS (and Tauri's identifier).
 pub const BUNDLE_ID: &str = "app.nocal";
 /// The app's folder name on macOS.
 pub const APP_NAME: &str = "nocal.app";
+/// The signature a macOS app must have: a Developer ID Application
+/// certificate from Apple's chain, nocal's team (`2XLLK57AFU`) and the id
+/// `app.nocal`. The team in a signature alone can be forged by any
+/// self-signed certificate; this requirement can't.
+pub const MAC_REQUIREMENT: &str = "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"2XLLK57AFU\" and identifier \"app.nocal\"";
+/// Who signs the Windows installer. Compared field by field with the
+/// certificate's subject.
+pub const WINDOWS_SIGNER: &str = "CN=Brian Muse, O=Brian Muse, L=Belmont, S=Massachusetts, C=US";
+/// What to do when the app runs: nothing is changed.
+pub const QUIT_FIRST: &str = "The nocal desktop app is open. Quit the nocal desktop app, then run this again. Nothing was changed.";
 /// The longest a build download may take.
 pub const DOWNLOAD_TIMEOUT_MS: u64 = 60 * 60 * 1000;
 /// The most a build may be when its feed gives no size.
 const MAX_DOWNLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// How long a quick tool (plutil, ps, PowerShell) may run.
+const QUICK: Duration = Duration::from_secs(60);
+/// How long a slow tool (ditto, codesign, spctl) may run.
+const SLOW: Duration = Duration::from_secs(10 * 60);
+/// How long the Windows installer may run.
+const INSTALLER: Duration = Duration::from_secs(15 * 60);
 
 /// A computer the desktop app runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppOs {
     Mac,
     Windows,
-}
-
-impl AppOs {
-    /// The `method` in the JSON output: how the app was put in place.
-    pub fn method(self) -> &'static str {
-        match self {
-            AppOs::Mac => "zip",
-            AppOs::Windows => "nsis",
-        }
-    }
 }
 
 /// The desktop app's OS for a platform (as Node names it), or None.
@@ -81,9 +92,33 @@ pub fn install_failed(message: impl Into<String>) -> CliError {
     CliError::new(message, "app_install_failed", EXIT_ERROR)
 }
 
-/// The bucket: `NOCAL_APP_FEED`, else the public download bucket.
+/// Any error from the shared site fetch, as `app_install_failed`.
+fn as_install_failed(err: CliError) -> CliError {
+    if err.code == "app_install_failed" {
+        err
+    } else {
+        install_failed(err.message)
+    }
+}
+
+/// A setting only the tests may change: a debug build reads it from the
+/// environment, a release build never does.
+fn test_setting<'a>(env: &'a Env, key: &str) -> Option<&'a str> {
+    #[cfg(debug_assertions)]
+    {
+        crate::config::env_value(env, key)
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = (env, key);
+        None
+    }
+}
+
+/// The bucket: the public download bucket. Tests set `NOCAL_APP_FEED`
+/// (debug builds only).
 pub fn feed_base(env: &Env) -> Result<String> {
-    match env_value(env, "NOCAL_APP_FEED") {
+    match test_setting(env, "NOCAL_APP_FEED") {
         Some(value) => normalize_base_url(value, "NOCAL_APP_FEED"),
         None => Ok(DEFAULT_APP_FEED.into()),
     }
@@ -201,15 +236,15 @@ pub fn parse_feed(text: &str) -> Option<Feed> {
 }
 
 /// The zip for this Mac, as electron-updater picks it: on Apple Silicon
-/// the zip with "arm64" in its name; otherwise the first zip without it,
-/// x64 before universal.
+/// the zip with "arm64" in its name, when there is one; otherwise the
+/// first zip without it, x64 before universal.
 pub fn pick_mac_zip(files: &[FeedFile], apple_silicon: bool) -> Option<&FeedFile> {
     let zips: Vec<&FeedFile> = files
         .iter()
         .filter(|f| f.url.to_ascii_lowercase().ends_with(".zip"))
         .collect();
-    if apple_silicon {
-        return zips.into_iter().find(|f| f.url.contains("arm64"));
+    if apple_silicon && let Some(arm) = zips.iter().find(|f| f.url.contains("arm64")) {
+        return Some(arm);
     }
     let intel: Vec<&FeedFile> = zips
         .into_iter()
@@ -223,17 +258,14 @@ pub fn pick_mac_zip(files: &[FeedFile], apple_silicon: bool) -> Option<&FeedFile
 }
 
 /// The installer in a Windows feed: the first `.exe` in `files`, else the
-/// top-level `path` (the live feed has only that).
+/// top-level `path` (the live feed has only that) when it is an `.exe`.
 pub fn pick_windows_exe(feed: &Feed) -> Option<FeedFile> {
-    if let Some(file) = feed
-        .files
-        .iter()
-        .find(|f| f.url.to_ascii_lowercase().ends_with(".exe"))
-    {
+    let exe = |name: &str| name.to_ascii_lowercase().ends_with(".exe");
+    if let Some(file) = feed.files.iter().find(|f| exe(&f.url)) {
         return Some(file.clone());
     }
     Some(FeedFile {
-        url: feed.path.clone()?,
+        url: feed.path.clone().filter(|p| exe(p))?,
         sha512: feed.sha512.clone()?,
         size: None,
     })
@@ -246,7 +278,7 @@ pub fn file_url(folder: &str, name: &str) -> Result<String> {
     let refuse = || {
         install_failed(format!(
             "The app feed names a file outside its folder ({}). Nothing was changed.",
-            crate::errors::strip_control(name)
+            strip_control(name)
         ))
     };
     let plain = !name.is_empty()
@@ -276,66 +308,57 @@ pub fn decode_sha512(text: &str) -> Option<Vec<u8>> {
             .map(|i| u8::from_str_radix(&t[i..i + 2], 16).ok())
             .collect();
     }
-    base64(t).filter(|b| b.len() == 64)
-}
-
-/// Standard base64, with or without padding.
-fn base64(text: &str) -> Option<Vec<u8>> {
-    let value = |c: u8| -> Option<u32> {
-        Some(match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        } as u32)
-    };
-    let body = text.trim_end_matches('=');
-    if text.len() - body.len() > 2 || body.len() % 4 == 1 {
+    if !t
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
+    {
         return None;
     }
-    let mut out = Vec::with_capacity(body.len() * 3 / 4);
-    for chunk in body.as_bytes().chunks(4) {
-        let mut n = 0u32;
-        for (i, c) in chunk.iter().enumerate() {
-            n |= value(*c)? << (18 - 6 * i);
-        }
-        let bytes = n.to_be_bytes();
-        out.extend_from_slice(&bytes[1..chunk.len()]);
-    }
-    Some(out)
+    // base64url_decode reads `+` and `/` as `-` and `_`, and skips `=`.
+    let bytes = crate::js::base64url_decode(t);
+    (bytes.len() == 64).then_some(bytes)
 }
 
 /// Fetch and read the feed.
 pub fn fetch_feed(base: &str, os: AppOs, timeout_ms: u64) -> Result<Feed> {
     let (folder, name) = feed_location(base, os);
     let url = format!("{folder}{name}");
-    let reply = get_from_site(&url, timeout_ms)?;
+    let reply = get_from_site(&url, timeout_ms).map_err(as_install_failed)?;
     if !reply.ok() {
         return Err(install_failed(format!(
-            "Can't get the nocal app feed from {url} (HTTP {}). Try again later.",
+            "Can't get the nocal desktop app feed from {url} (HTTP {}). Try again later.",
             reply.status
         )));
     }
     parse_feed(&reply.text()).ok_or_else(|| {
         install_failed(format!(
-            "The nocal app feed at {url} has no version. Try again later."
+            "The nocal desktop app feed at {url} has no version. Try again later."
         ))
     })
 }
 
+/// The quarter (25, 50 or 75) a download passed in its last chunk, if any.
+pub fn passed_quarter(before: u64, after: u64, size: u64) -> Option<u64> {
+    if size == 0 {
+        return None;
+    }
+    let quarter = |n: u64| (n.min(size) * 4 / size).min(3);
+    let now = quarter(after);
+    (now > quarter(before)).then_some(now * 25)
+}
+
 /// Download `url` into a new file `dest`, and check its size and SHA-512
-/// against the feed. Streams to disk. `progress` gets the bytes so far.
-/// On any failure the file is removed.
+/// against the feed. Streams to disk through the update client's site
+/// fetch (redirects, and the landing host check). With `progress`, says
+/// when it passes 25%, 50% and 75%. On any failure the file is removed.
 pub fn download(
     url: &str,
     dest: &Path,
     want: &FeedFile,
     timeout_ms: u64,
-    progress: &mut dyn FnMut(u64),
+    progress: Option<&mut dyn FnMut(&str)>,
 ) -> Result<()> {
-    let result = download_inner(url, dest, want, timeout_ms, progress);
+    let result = download_inner(url, dest, want, timeout_ms, progress).map_err(as_install_failed);
     if result.is_err() {
         let _ = std::fs::remove_file(dest);
     }
@@ -347,52 +370,50 @@ fn download_inner(
     dest: &Path,
     want: &FeedFile,
     timeout_ms: u64,
-    progress: &mut dyn FnMut(u64),
+    mut progress: Option<&mut dyn FnMut(&str)>,
 ) -> Result<()> {
     let Some(digest) = decode_sha512(&want.sha512) else {
         return Err(install_failed(
             "The app feed has no valid SHA-512 for the download. Nothing was changed.",
         ));
     };
-    let headers = vec![("user-agent".to_string(), format!("nocal-cli/{VERSION}"))];
-    let raw =
-        send_raw("GET", url, &headers, None, timeout_ms).map_err(|e| network_error(url, e))?;
-    if raw.status != 200 {
+    let (status, mut body) = open_from_site(url, timeout_ms)?;
+    if status != 200 {
         return Err(install_failed(format!(
-            "Can't download {url} (HTTP {}). Try again later.",
-            raw.status
+            "Can't download {url} (HTTP {status}). Try again later."
         )));
     }
     let limit = want.size.unwrap_or(MAX_DOWNLOAD_BYTES);
+    let write_failed =
+        |e: std::io::Error| install_failed(format!("Can't write {}: {e}", dest.display()));
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(dest)
-        .map_err(|e| install_failed(format!("Can't write {}: {e}", dest.display())))?;
+        .map_err(write_failed)?;
     let mut hash = ring::digest::Context::new(&ring::digest::SHA512);
-    let mut body = raw.body;
-    let mut buf = vec![0u8; 256 * 1024];
     let mut total: u64 = 0;
-    loop {
-        let n = match body.read(&mut buf) {
-            Ok(0) => break,
-            Ok(n) => n,
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(crate::http::read_error(url, &e)),
-        };
-        total += n as u64;
+    let origin = url::Url::parse(url)
+        .map(|u| crate::http::origin_of(&u))
+        .unwrap_or_default();
+    crate::download::each_chunk(&mut body, &origin, |chunk| {
+        let before = total;
+        total += chunk.len() as u64;
         if total > limit {
             return Err(install_failed(format!(
                 "The download from {url} is larger than the app feed says. Nothing was changed."
             )));
         }
-        hash.update(&buf[..n]);
-        file.write_all(&buf[..n])
-            .map_err(|e| install_failed(format!("Can't write {}: {e}", dest.display())))?;
-        progress(total);
-    }
-    file.flush()
-        .map_err(|e| install_failed(format!("Can't write {}: {e}", dest.display())))?;
+        hash.update(chunk);
+        file.write_all(chunk).map_err(write_failed)?;
+        if let (Some(say), Some(size)) = (progress.as_mut(), want.size)
+            && let Some(pct) = passed_quarter(before, total, size)
+        {
+            say(&format!("Downloaded {pct}%."));
+        }
+        Ok(())
+    })?;
+    file.flush().map_err(write_failed)?;
     if want.size.is_some_and(|size| size != total) {
         return Err(install_failed(format!(
             "The download from {url} is not the size the app feed says. Nothing was changed."
@@ -406,28 +427,22 @@ fn download_inner(
     Ok(())
 }
 
-/// Run a program with an argument list (never a shell): `(exit code,
-/// stdout, stderr)`, or None when it did not start.
-pub fn run_capture(program: &str, args: &[&std::ffi::OsStr]) -> Option<(i32, String, String)> {
-    run_capture_env(program, args, &[])
+/// Run a program (never a shell) with an argument list and a timeout.
+fn tool(program: &str, args: &[&OsStr], timeout: Duration) -> ExecResult {
+    tool_env(program, args, &[], timeout)
 }
 
-fn run_capture_env(
+fn tool_env(
     program: &str,
-    args: &[&std::ffi::OsStr],
-    env: &[(&str, &std::ffi::OsStr)],
-) -> Option<(i32, String, String)> {
-    let mut command = Command::new(program);
-    command.args(args).stdin(Stdio::null());
-    for (k, v) in env {
-        command.env(k, v);
-    }
-    let out = command.output().ok()?;
-    Some((
-        out.status.code().unwrap_or(-1),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
-        String::from_utf8_lossy(&out.stderr).into_owned(),
-    ))
+    args: &[&OsStr],
+    env: &[(&str, &OsStr)],
+    timeout: Duration,
+) -> ExecResult {
+    let args: Vec<String> = args
+        .iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    exec_with(program, &args, env, timeout)
 }
 
 // ------------------------------------------------------------ macOS
@@ -459,10 +474,11 @@ pub fn apple_silicon() -> bool {
     }
 }
 
-/// The folders the app may be in, in order: `NOCAL_APP_DIR` alone when it
-/// is set, else /Applications and ~/Applications.
+/// The folders the app may be in, in order: /Applications and
+/// ~/Applications. Tests set `NOCAL_APP_DIR` (debug builds only), and then
+/// only that folder is used.
 pub fn mac_app_dirs(env: &Env) -> Vec<PathBuf> {
-    if let Some(dir) = env_value(env, "NOCAL_APP_DIR") {
+    if let Some(dir) = test_setting(env, "NOCAL_APP_DIR") {
         return vec![PathBuf::from(dir)];
     }
     vec![
@@ -474,7 +490,7 @@ pub fn mac_app_dirs(env: &Env) -> Vec<PathBuf> {
 /// One key of a bundle's Info.plist, read with plutil.
 pub fn plist_value(app: &Path, key: &str) -> Option<String> {
     let plist = app.join("Contents").join("Info.plist");
-    let (code, stdout, _) = run_capture(
+    let r = tool(
         "/usr/bin/plutil",
         &[
             "-extract".as_ref(),
@@ -484,9 +500,10 @@ pub fn plist_value(app: &Path, key: &str) -> Option<String> {
             "-".as_ref(),
             plist.as_os_str(),
         ],
-    )?;
-    let value = stdout.trim().to_string();
-    (code == 0 && !value.is_empty()).then_some(value)
+        QUICK,
+    );
+    let value = r.stdout.trim().to_string();
+    (r.code == 0 && !value.is_empty()).then_some(value)
 }
 
 /// An installed app: where it is, and its version when it can be read.
@@ -508,49 +525,52 @@ pub fn mac_installed(dirs: &[PathBuf]) -> Option<InstalledApp> {
     })
 }
 
-/// Checks a downloaded nocal.app, and says who signed it.
-pub type Verify<'a> = &'a dyn Fn(&Path) -> Result<String>;
+/// Checks a downloaded nocal.app.
+pub type Verify<'a> = &'a dyn Fn(&Path) -> Result<()>;
+/// True when the app (macOS: the bundle; Windows: its program) runs.
+pub type Running<'a> = &'a dyn Fn(&Path) -> bool;
+/// Renames a file or folder (the tests make it fail).
+pub type Rename<'a> = &'a dyn Fn(&Path, &Path) -> std::io::Result<()>;
 
-/// The real check: a valid, strict, deep signature from nocal's team, and
-/// the bundle id `app.nocal` in both the signature and Info.plist.
-pub fn verify_mac_app(app: &Path) -> Result<String> {
+/// The two programs that check a downloaded app, with their arguments:
+/// `codesign` against `MAC_REQUIREMENT`, then Gatekeeper (`spctl`), which
+/// needs the app to be notarized.
+pub fn mac_checks(app: &Path) -> [(&'static str, Vec<String>); 2] {
+    let app = app.to_string_lossy().into_owned();
+    [
+        (
+            "/usr/bin/codesign",
+            vec![
+                "--verify".into(),
+                "--deep".into(),
+                "--strict".into(),
+                format!("-R={MAC_REQUIREMENT}"),
+                app.clone(),
+            ],
+        ),
+        (
+            "/usr/sbin/spctl",
+            vec!["--assess".into(), "--type".into(), "execute".into(), app],
+        ),
+    ]
+}
+
+/// The real check: nocal's Developer ID signature (see `MAC_REQUIREMENT`),
+/// accepted by Gatekeeper, and the bundle id `app.nocal` in Info.plist.
+pub fn verify_mac_app(app: &Path) -> Result<()> {
+    let [signature, gatekeeper] = mac_checks(app);
     let bad = |why: &str| {
         install_failed(format!(
             "The downloaded app is not a signed nocal build ({why}). Nothing was changed."
         ))
     };
-    let (code, _, _) = run_capture(
-        "/usr/bin/codesign",
-        &[
-            "--verify".as_ref(),
-            "--deep".as_ref(),
-            "--strict".as_ref(),
-            app.as_os_str(),
-        ],
-    )
-    .ok_or_else(|| bad("codesign did not run"))?;
-    if code != 0 {
-        return Err(bad("its signature is not valid"));
+    if exec_with(signature.0, &signature.1, &[], SLOW).code != 0 {
+        return Err(bad("it is not signed with nocal's Developer ID"));
     }
-    let (code, _, said) = run_capture("/usr/bin/codesign", &["-dvv".as_ref(), app.as_os_str()])
-        .ok_or_else(|| bad("codesign did not run"))?;
-    if code != 0 {
-        return Err(bad("codesign could not read its signature"));
+    if exec_with(gatekeeper.0, &gatekeeper.1, &[], SLOW).code != 0 {
+        return Err(bad("Gatekeeper does not accept it"));
     }
-    let field = |name: &str| {
-        said.lines()
-            .find_map(|l| l.strip_prefix(&format!("{name}=")))
-            .map(str::trim)
-            .map(str::to_string)
-    };
-    if field("TeamIdentifier").as_deref() != Some(MAC_TEAM) {
-        return Err(bad(&format!("it is not signed by team {MAC_TEAM}")));
-    }
-    if field("Identifier").as_deref() != Some(BUNDLE_ID) {
-        return Err(bad(&format!("its signed id is not {BUNDLE_ID}")));
-    }
-    check_bundle_id(app)?;
-    Ok(field("Authority").unwrap_or_else(|| format!("team {MAC_TEAM}")))
+    check_bundle_id(app)
 }
 
 /// Info.plist must say `app.nocal`.
@@ -563,15 +583,42 @@ pub fn check_bundle_id(app: &Path) -> Result<()> {
     Ok(())
 }
 
+/// True when one line of `list` (one program path per line) is a program
+/// inside `dir`.
+pub fn lists_program_in(list: &str, dir: &Path) -> bool {
+    list.lines()
+        .map(str::trim)
+        .any(|line| !line.is_empty() && Path::new(line).starts_with(dir))
+}
+
+/// macOS: true when a program inside the app runs.
+pub fn mac_running(app: &Path) -> bool {
+    program_runs_in(&app.join("Contents"))
+}
+
+/// macOS: true when a program inside `dir` runs, from `ps`.
+pub fn program_runs_in(dir: &Path) -> bool {
+    let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let r = tool(
+        "/bin/ps",
+        &["-axww".as_ref(), "-o".as_ref(), "comm=".as_ref()],
+        QUICK,
+    );
+    lists_program_in(&r.stdout, &dir)
+}
+
 /// A folder next to the target that the download unpacks in. Removed when
 /// dropped, with whatever is left in it.
 pub struct Staging(pub PathBuf);
+
+const STAGING_PREFIX: &str = ".nocal-app-install-";
+const ASIDE_PREFIX: &str = ".nocal.app.old-";
 
 impl Staging {
     /// Make it in `dir`, or None when `dir` can't be written.
     pub fn new_in(dir: &Path) -> Option<Staging> {
         let path = dir.join(format!(
-            ".nocal-app-install-{}",
+            "{STAGING_PREFIX}{}",
             crate::private_file::random_hex(6)
         ));
         std::fs::create_dir(&path).ok()?;
@@ -582,6 +629,61 @@ impl Staging {
 impl Drop for Staging {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Remove a file, a link or a whole folder.
+fn remove_any(path: &Path) -> std::io::Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(path),
+        Ok(_) => std::fs::remove_file(path),
+        Err(e) => Err(e),
+    }
+}
+
+/// Clean up after an install that was stopped (Ctrl-C) in `dir`: remove
+/// old staging folders and old copies moved aside. When nocal.app is
+/// missing and exactly one old copy is there, that copy is put back first.
+pub fn clean_leftovers(dir: &Path, say: &mut dyn FnMut(&str)) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let (mut stale, mut asides) = (Vec::new(), Vec::new());
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(STAGING_PREFIX) {
+            stale.push(entry.path());
+        } else if name.starts_with(ASIDE_PREFIX) {
+            asides.push(entry.path());
+        }
+    }
+    let target = dir.join(APP_NAME);
+    if std::fs::symlink_metadata(&target).is_err() && !asides.is_empty() {
+        if asides.len() == 1 && std::fs::rename(&asides[0], &target).is_ok() {
+            say(&format!(
+                "Put the nocal desktop app back at {}: an install before this one stopped.",
+                target.display()
+            ));
+            asides.clear();
+        } else {
+            // More than one old copy: keep them all; the person picks.
+            for aside in &asides {
+                say(&format!(
+                    "An old copy of the nocal desktop app is at {}. Rename it to {} to use it, or delete it.",
+                    aside.display(),
+                    target.display()
+                ));
+            }
+            asides.clear();
+        }
+    }
+    for path in stale.iter().chain(asides.iter()) {
+        if remove_any(path).is_err() {
+            say(&format!(
+                "Can't remove {}. Delete it yourself.",
+                path.display()
+            ));
+        }
     }
 }
 
@@ -598,7 +700,7 @@ pub fn mac_target(
     {
         let staging = Staging::new_in(dir).ok_or_else(|| {
             install_failed(format!(
-                "Can't write {}, where nocal is installed. Check who owns it, or install nocal from {DOWNLOADS_PAGE}",
+                "Can't write {}, where the nocal desktop app is installed. Check who owns it, or get the app from {DOWNLOADS_PAGE}",
                 dir.display()
             ))
         })?;
@@ -613,7 +715,7 @@ pub fn mac_target(
         }
     }
     Err(install_failed(format!(
-        "Can't write {}. Install nocal from {DOWNLOADS_PAGE}",
+        "Can't write {}. Get the nocal desktop app from {DOWNLOADS_PAGE}",
         dirs.iter()
             .map(|d| d.display().to_string())
             .collect::<Vec<_>>()
@@ -621,36 +723,17 @@ pub fn mac_target(
     )))
 }
 
-/// Unpack the zip in the staging folder with `ditto`, find the one app in
-/// it, check it, and move it to `<dir>/nocal.app`. The signer, as
-/// `verify` says it.
-pub fn install_mac_zip(
-    zip: &Path,
-    staging: &Path,
-    dir: &Path,
-    verify: Verify,
-    rename: &dyn Fn(&Path, &Path) -> std::io::Result<()>,
-) -> Result<(PathBuf, String)> {
-    let unpacked = staging.join("unpacked");
-    std::fs::create_dir(&unpacked)
-        .map_err(|e| install_failed(format!("Can't write {}: {e}", unpacked.display())))?;
-    let (code, _, said) = run_capture(
-        "/usr/bin/ditto",
-        &[
-            "-x".as_ref(),
-            "-k".as_ref(),
-            zip.as_os_str(),
-            unpacked.as_os_str(),
-        ],
-    )
-    .ok_or_else(|| install_failed("ditto did not run. Nothing was changed."))?;
-    if code != 0 {
-        return Err(install_failed(format!(
-            "Can't unpack the app ({}). Nothing was changed.",
-            crate::errors::strip_control(said.trim())
-        )));
-    }
-    let apps: Vec<PathBuf> = std::fs::read_dir(&unpacked)
+/// The checks `install_mac_zip` runs, so tests can swap them.
+pub struct MacChecks<'a> {
+    pub verify: Verify<'a>,
+    pub running: Running<'a>,
+    pub rename: Rename<'a>,
+}
+
+/// The one app the zip unpacked: a real folder (not a link) inside
+/// `unpacked`.
+fn unpacked_app(unpacked: &Path) -> Result<PathBuf> {
+    let apps: Vec<PathBuf> = std::fs::read_dir(unpacked)
         .map(|entries| {
             entries
                 .filter_map(|e| e.ok())
@@ -664,21 +747,72 @@ pub fn install_mac_zip(
             "The download does not hold exactly one app. Nothing was changed.",
         ));
     };
-    let signer = verify(app)?;
+    let real_folder =
+        std::fs::symlink_metadata(app).is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink());
+    let inside = match (std::fs::canonicalize(app), std::fs::canonicalize(unpacked)) {
+        (Ok(app), Ok(unpacked)) => app.starts_with(&unpacked),
+        _ => false,
+    };
+    if !real_folder || !inside {
+        return Err(install_failed(
+            "The download's app is a link, not a folder. Nothing was changed.",
+        ));
+    }
+    Ok(app.clone())
+}
+
+/// Unpack the zip in the staging folder with `ditto`, find the one app in
+/// it, check it and its version, and move it to `<dir>/nocal.app`.
+pub fn install_mac_zip(
+    zip: &Path,
+    staging: &Path,
+    dir: &Path,
+    version: &str,
+    checks: &MacChecks,
+    say: &mut dyn FnMut(&str),
+) -> Result<PathBuf> {
+    let unpacked = staging.join("unpacked");
+    std::fs::create_dir(&unpacked)
+        .map_err(|e| install_failed(format!("Can't write {}: {e}", unpacked.display())))?;
+    let r = tool(
+        "/usr/bin/ditto",
+        &[
+            "-x".as_ref(),
+            "-k".as_ref(),
+            zip.as_os_str(),
+            unpacked.as_os_str(),
+        ],
+        SLOW,
+    );
+    if r.code != 0 {
+        return Err(install_failed(format!(
+            "Can't unpack the app ({}). Nothing was changed.",
+            strip_control(crate::agent::service::why(&r).as_str())
+        )));
+    }
+    let app = unpacked_app(&unpacked)?;
+    (checks.verify)(&app)?;
+    let found = plist_value(&app, "CFBundleShortVersionString");
+    if found.as_deref() != Some(version) {
+        return Err(install_failed(format!(
+            "The downloaded app is version {}, not {version} as the app feed says. Nothing was changed.",
+            strip_control(found.as_deref().unwrap_or("unknown"))
+        )));
+    }
     let target = dir.join(APP_NAME);
-    swap_in(app, &target, rename)?;
-    Ok((target, signer))
+    if (checks.running)(&target) {
+        return Err(install_failed(QUIT_FIRST));
+    }
+    swap_in(&app, &target, checks.rename, say)?;
+    Ok(target)
 }
 
 /// Move `new` to `target` with renames only. An app already at `target`
 /// moves aside first (beside it, so it is never in the staging folder),
-/// and is deleted once the new one is in place. When the new one can't
-/// move in, the old one moves back.
-pub fn swap_in(
-    new: &Path,
-    target: &Path,
-    rename: &dyn Fn(&Path, &Path) -> std::io::Result<()>,
-) -> Result<()> {
+/// and is deleted once the new one is in place; when that delete fails,
+/// `say` names the copy. When the new one can't move in, the old one moves
+/// back.
+pub fn swap_in(new: &Path, target: &Path, rename: Rename, say: &mut dyn FnMut(&str)) -> Result<()> {
     if std::fs::symlink_metadata(target).is_err() {
         return rename(new, target).map_err(|e| {
             install_failed(format!(
@@ -688,12 +822,12 @@ pub fn swap_in(
         });
     }
     let aside = target.with_file_name(format!(
-        ".{APP_NAME}.old-{}",
+        "{ASIDE_PREFIX}{}",
         crate::private_file::random_hex(6)
     ));
     rename(target, &aside).map_err(|e| {
         install_failed(format!(
-            "Can't move the old app aside ({e}). Nothing was changed. Quit nocal and try again."
+            "Can't move the old app aside ({e}). Nothing was changed. Quit the nocal desktop app and try again."
         ))
     })?;
     if let Err(e) = rename(new, target) {
@@ -709,16 +843,19 @@ pub fn swap_in(
             target.display()
         )));
     }
-    if std::fs::remove_dir_all(&aside).is_err() {
-        let _ = std::fs::remove_file(&aside);
+    if remove_any(&aside).is_err() {
+        say(&format!(
+            "Can't remove the old copy at {}. Delete it yourself.",
+            aside.display()
+        ));
     }
     Ok(())
 }
 
 // ------------------------------------------------------------ Windows
 
-fn powershell(script: &str, env: &[(&str, &std::ffi::OsStr)]) -> Option<(i32, String, String)> {
-    run_capture_env(
+fn powershell(script: &str, env: &[(&str, &OsStr)], timeout: Duration) -> ExecResult {
+    tool_env(
         "powershell.exe",
         &[
             "-NoProfile".as_ref(),
@@ -727,25 +864,29 @@ fn powershell(script: &str, env: &[(&str, &std::ffi::OsStr)]) -> Option<(i32, St
             script.as_ref(),
         ],
         env,
+        timeout,
     )
+}
+
+/// A `key=value` line from a script's output.
+fn output_line(output: &str, key: &str) -> Option<String> {
+    output
+        .lines()
+        .find_map(|l| l.trim().strip_prefix(key))
+        .map(|v| v.trim().to_string())
 }
 
 /// The installed app on Windows, from the uninstall entries the
 /// installers write (Electron: "nocal <version>"; Tauri: "nocal").
 pub fn windows_installed() -> Option<InstalledApp> {
     const SCRIPT: &str = "$k = Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'nocal' -or $_.DisplayName -like 'nocal [0-9]*' } | Select-Object -First 1; if ($k) { Write-Output ('v=' + $k.DisplayVersion); Write-Output ('l=' + $k.InstallLocation) }";
-    let (code, stdout, _) = powershell(SCRIPT, &[])?;
-    if code != 0 {
+    let r = powershell(SCRIPT, &[], QUICK);
+    if r.code != 0 {
         return None;
     }
-    let line = |key: &str| {
-        stdout
-            .lines()
-            .find_map(|l| l.trim().strip_prefix(key))
-            .map(|v| v.trim().trim_matches('"').to_string())
-    };
-    let version = line("v=")?;
-    let exe = line("l=")
+    let version = output_line(&r.stdout, "v=")?;
+    let exe = output_line(&r.stdout, "l=")
+        .map(|l| l.trim_matches('"').to_string())
         .filter(|l| !l.is_empty())
         .map(|l| PathBuf::from(l).join("nocal.exe"))
         .filter(|p| p.is_file());
@@ -755,38 +896,120 @@ pub fn windows_installed() -> Option<InstalledApp> {
     })
 }
 
-/// The installer's Authenticode signature must be valid. Returns its
-/// signer's subject.
-pub fn verify_windows_exe(exe: &Path) -> Result<String> {
-    const SCRIPT: &str = "$s = Get-AuthenticodeSignature -LiteralPath $env:NOCAL_APP_FILE; Write-Output ('status=' + $s.Status); Write-Output ('subject=' + $s.SignerCertificate.Subject)";
-    let (_, stdout, _) = powershell(SCRIPT, &[("NOCAL_APP_FILE", exe.as_os_str())]).ok_or_else(
-        || install_failed("PowerShell did not run, so the installer's signature can't be checked. Nothing was changed."),
-    )?;
-    let line = |key: &str| {
-        stdout
-            .lines()
-            .find_map(|l| l.trim().strip_prefix(key))
-            .map(|v| v.trim().to_string())
+/// True when one line of `list` (one program path per line) is `exe`,
+/// in any case (Windows paths).
+pub fn lists_program(list: &str, exe: &Path) -> bool {
+    let exe = exe.to_string_lossy();
+    list.lines()
+        .map(str::trim)
+        .any(|line| line.eq_ignore_ascii_case(&exe))
+}
+
+/// Windows: true when the installed app's program runs.
+pub fn windows_running(exe: &Path) -> bool {
+    const SCRIPT: &str = "Get-Process -ErrorAction SilentlyContinue | ForEach-Object { $_.Path }";
+    lists_program(&powershell(SCRIPT, &[], QUICK).stdout, exe)
+}
+
+/// The real running check for this computer.
+pub fn app_running(path: &Path) -> bool {
+    if cfg!(windows) {
+        windows_running(path)
+    } else {
+        mac_running(path)
+    }
+}
+
+/// An X.500 name as .NET prints it (`CN=a, O=b`), as (key, value) pairs
+/// with upper-case keys. A value may be quoted (`O="a, b"`). None when it
+/// can't be read.
+pub fn parse_dn(text: &str) -> Option<Vec<(String, String)>> {
+    let mut parts = Vec::new();
+    let mut current = String::new();
+    let mut quoted = false;
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                current.push(c);
+            }
+            '\\' => {
+                current.push(c);
+                current.push(chars.next()?);
+            }
+            ',' if !quoted => parts.push(std::mem::take(&mut current)),
+            _ => current.push(c),
+        }
+    }
+    if quoted {
+        return None;
+    }
+    parts.push(current);
+    parts
+        .into_iter()
+        .map(|part| {
+            let (key, value) = part.split_once('=')?;
+            let (key, value) = (key.trim(), value.trim());
+            if key.is_empty() {
+                return None;
+            }
+            let value = value
+                .strip_prefix('"')
+                .and_then(|v| v.strip_suffix('"'))
+                .unwrap_or(value);
+            Some((key.to_ascii_uppercase(), value.to_string()))
+        })
+        .collect()
+}
+
+/// True when `subject` names exactly the fields of `WINDOWS_SIGNER`: the
+/// same keys and values, nothing more or less, in any order.
+pub fn windows_signer_ok(subject: &str) -> bool {
+    let (Some(mut found), Some(mut want)) = (parse_dn(subject), parse_dn(WINDOWS_SIGNER)) else {
+        return false;
     };
-    if line("status=").as_deref() != Some("Valid") {
+    found.sort();
+    want.sort();
+    found == want
+}
+
+/// Read the signature check's output (`status=` and `subject=` lines):
+/// the status must be `Valid` and the signer `WINDOWS_SIGNER`.
+pub fn check_windows_signature(output: &str) -> Result<()> {
+    if output_line(output, "status=").as_deref() != Some("Valid") {
         return Err(install_failed(
             "The downloaded installer has no valid signature. Nothing was changed.",
         ));
     }
-    Ok(line("subject=").unwrap_or_default())
+    let subject = output_line(output, "subject=").unwrap_or_default();
+    if !windows_signer_ok(&subject) {
+        return Err(install_failed(format!(
+            "The downloaded installer is signed by {}, not by nocal. Nothing was changed.",
+            strip_control(if subject.is_empty() {
+                "no one"
+            } else {
+                &subject
+            })
+        )));
+    }
+    Ok(())
 }
 
-/// Run the NSIS installer silently and wait for it.
+/// The installer's Authenticode signature: valid, and nocal's.
+pub fn verify_windows_exe(exe: &Path) -> Result<()> {
+    const SCRIPT: &str = "$s = Get-AuthenticodeSignature -LiteralPath $env:NOCAL_APP_FILE; Write-Output ('status=' + $s.Status); Write-Output ('subject=' + $s.SignerCertificate.Subject)";
+    let r = powershell(SCRIPT, &[("NOCAL_APP_FILE", exe.as_os_str())], SLOW);
+    check_windows_signature(&r.stdout)
+}
+
+/// Run the NSIS installer silently (`/S`) and wait for it.
 pub fn run_windows_installer(exe: &Path) -> Result<()> {
-    let status = Command::new(exe)
-        .arg("/S")
-        .stdin(Stdio::null())
-        .status()
-        .map_err(|e| install_failed(format!("The installer did not start: {e}")))?;
-    if !status.success() {
+    let r = tool_env(&exe.to_string_lossy(), &["/S".as_ref()], &[], INSTALLER);
+    if r.code != 0 {
         return Err(install_failed(format!(
             "The installer stopped with exit {}.",
-            status.code().unwrap_or(-1)
+            r.code
         )));
     }
     Ok(())
@@ -805,9 +1028,6 @@ pub struct AppResult {
     pub installed: bool,
     /// The app (macOS) or its program (Windows), when known.
     pub path: Option<PathBuf>,
-    pub os: AppOs,
-    /// Who signed the build that was installed.
-    pub signer: Option<String>,
 }
 
 /// The installed app, without asking the network. None when there is
@@ -821,15 +1041,20 @@ pub fn installed_app(env: &Env, platform: &str) -> Option<InstalledApp> {
 
 /// How an install runs: the checks it may swap in tests, and what it says.
 pub struct Steps<'a> {
-    /// Asked once the version and the target are known, before the download.
-    pub confirm: &'a mut dyn FnMut(&str, &str) -> Result<()>,
-    /// Progress for people.
+    /// Asked with the whole question once the version, size and target are
+    /// known, before the download.
+    pub confirm: &'a mut dyn FnMut(&str) -> Result<()>,
+    /// Notes for people.
     pub say: &'a mut dyn FnMut(&str),
+    /// Say when the download passes 25%, 50% and 75% (at a terminal).
+    pub progress: bool,
     pub verify_mac: Verify<'a>,
+    pub running: Running<'a>,
 }
 
 /// Install (or update) the desktop app from its feed. A same or newer
-/// installed version does nothing and downloads nothing.
+/// installed version does nothing and downloads nothing. An app that runs
+/// is never replaced.
 pub fn install_app(
     env: &Env,
     platform: &str,
@@ -840,7 +1065,12 @@ pub fn install_app(
     let base = feed_base(env)?;
     let dirs = mac_app_dirs(env);
     let installed = match os {
-        AppOs::Mac => mac_installed(&dirs),
+        AppOs::Mac => {
+            for dir in &dirs {
+                clean_leftovers(dir, steps.say);
+            }
+            mac_installed(&dirs)
+        }
         AppOs::Windows => windows_installed(),
     };
     let feed = fetch_feed(&base, os, timeout_ms)?;
@@ -853,9 +1083,12 @@ pub fn install_app(
             was,
             installed: false,
             path: installed.and_then(|i| i.path),
-            os,
-            signer: None,
         });
+    }
+    if let Some(path) = installed.as_ref().and_then(|i| i.path.as_ref())
+        && (steps.running)(path)
+    {
+        return Err(install_failed(QUIT_FIRST));
     }
     let (folder, _) = feed_location(&base, os);
     let file = match os {
@@ -864,7 +1097,7 @@ pub fn install_app(
     }
     .ok_or_else(|| {
         install_failed(format!(
-            "The nocal app feed has no build for this computer. See {DOWNLOADS_PAGE}"
+            "The nocal desktop app feed has no build for this computer. See {DOWNLOADS_PAGE}"
         ))
     })?;
     let url = file_url(&folder, &file.url)?;
@@ -878,78 +1111,61 @@ pub fn install_app(
         .size
         .map(|s| format!(" ({} MB)", (s + 500_000) / 1_000_000))
         .unwrap_or_default();
+    let version = feed.version.clone();
+    let app = format!("the nocal desktop app {version}{size}");
     let long = timeout_ms.max(DOWNLOAD_TIMEOUT_MS);
+    let say = &mut *steps.say;
+    let progress = steps.progress;
+    let fetch = |dest: &Path, say: &mut dyn FnMut(&str)| {
+        say(&format!("Downloading {app}..."));
+        download(&url, dest, &file, long, progress.then_some(say))
+    };
     match os {
         AppOs::Mac => {
             let (dir, staging) = mac_target(&dirs, installed.as_ref())?;
-            (steps.confirm)(&feed.version, &dir.join(APP_NAME).display().to_string())?;
+            (steps.confirm)(&format!("Install {app} in {}?", dir.display()))?;
             let zip = staging.0.join(&name);
-            (steps.say)(&format!("Downloading nocal {}{size}...", feed.version));
-            download(&url, &zip, &file, long, &mut |_| {})?;
-            (steps.say)("Checking its signature and moving it into place...");
-            let (path, signer) =
-                install_mac_zip(&zip, &staging.0, &dir, steps.verify_mac, &|a, b| {
-                    std::fs::rename(a, b)
-                })?;
+            fetch(&zip, say)?;
+            say("Checking its signature and moving it into place...");
+            let checks = MacChecks {
+                verify: steps.verify_mac,
+                running: steps.running,
+                rename: &|a, b| std::fs::rename(a, b),
+            };
+            let path = install_mac_zip(&zip, &staging.0, &dir, &version, &checks, say)?;
             Ok(AppResult {
-                version: feed.version,
+                version,
                 was,
                 installed: true,
                 path: Some(path),
-                os,
-                signer: Some(signer),
             })
         }
         AppOs::Windows => {
-            (steps.confirm)(&feed.version, "this Windows account")?;
+            (steps.confirm)(&format!("Install {app} for this Windows account?"))?;
             let temp = std::env::temp_dir();
             let staging = Staging::new_in(&temp).ok_or_else(|| {
                 install_failed(format!("Can't write the temp folder {}.", temp.display()))
             })?;
             let exe = staging.0.join(&name);
-            (steps.say)(&format!("Downloading nocal {}{size}...", feed.version));
-            download(&url, &exe, &file, long, &mut |_| {})?;
-            (steps.say)("Checking its signature...");
-            let signer = verify_windows_exe(&exe)?;
-            (steps.say)("Running the installer...");
+            fetch(&exe, say)?;
+            say("Checking its signature...");
+            verify_windows_exe(&exe)?;
+            if let Some(path) = installed.as_ref().and_then(|i| i.path.as_ref())
+                && (steps.running)(path)
+            {
+                return Err(install_failed(QUIT_FIRST));
+            }
+            say("Running the installer...");
             run_windows_installer(&exe)?;
             let path = windows_installed().and_then(|i| i.path);
             Ok(AppResult {
-                version: feed.version,
+                version,
                 was,
                 installed: true,
                 path,
-                os,
-                signer: Some(signer),
             })
         }
     }
-}
-
-/// Start the installed app. macOS: `open -a <app>`. Windows: its program,
-/// when the uninstall entry says where it is.
-pub fn open_app(result: &AppResult) -> Result<()> {
-    let Some(path) = &result.path else {
-        return Err(install_failed(
-            "Installed, but can't find the app to open it. Open nocal from the Start menu.",
-        ));
-    };
-    let started = match result.os {
-        AppOs::Mac => Command::new("/usr/bin/open")
-            .arg("-a")
-            .arg(path)
-            .stdin(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success()),
-        AppOs::Windows => Command::new(path).stdin(Stdio::null()).spawn().is_ok(),
-    };
-    if !started {
-        return Err(install_failed(format!(
-            "Installed, but can't open {}.",
-            path.display()
-        )));
-    }
-    Ok(())
 }
 
 #[cfg(test)]

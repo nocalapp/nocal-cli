@@ -178,20 +178,26 @@ nocal app install
 Installs the nocal desktop app on macOS and Windows. It gets the newest
 version from the same feed the app's own updater reads, so after this the
 app updates itself. When the same or a newer version is installed, it does
-nothing and downloads nothing.
+nothing and downloads nothing. When the app is open, it changes nothing
+and asks you to quit the app first.
 
 - **macOS.** It downloads the zip for this Mac (Apple Silicon, also under
   Rosetta, or Intel), and checks its size and SHA-512 against the feed. It
-  unpacks it with `ditto`, then checks the app: `codesign --verify --deep
-  --strict`, the signing team `2XLLK57AFU` and the bundle id `app.nocal`.
+  unpacks it with `ditto`, then checks the app:
+  - `codesign` checks for nocal's Developer ID signature: a certificate
+    from Apple, team `2XLLK57AFU` and id `app.nocal`.
+  - Gatekeeper (`spctl`) must accept it, so it must be notarized.
+  - Its Info.plist must say `app.nocal` and the feed's version.
+
   Then it moves the app to `/Applications/nocal.app`, or to
   `~/Applications/nocal.app` when `/Applications` can't be written. An
   installed app stays where it is. An older copy is moved aside, the new
   one moved in, and only then is the old one deleted. If the new one can't
-  move in, the old one goes back.
+  move in, the old one goes back. If an install was stopped, the next one
+  cleans up what it left.
 - **Windows.** It downloads the installer, checks its SHA-512 and its
-  Authenticode signature (`Get-AuthenticodeSignature` must say `Valid`),
-  and runs it silently (`/S`).
+  Authenticode signature (`Get-AuthenticodeSignature` must say `Valid`, and
+  the signer must be nocal's), and runs it silently (`/S`).
 - **Linux.** There is no desktop app yet: it fails with `no_desktop_app`
   (exit 2) and points to https://nocal.app/downloads.
 
@@ -202,14 +208,10 @@ to set up a teammate's computer.
 | Flag | What it does |
 | --- | --- |
 | `--yes` | Install without asking. |
-| `--open` | Open the app after installing it. On Windows it opens the program the installer registered, when it can find it. |
 
-`--json` prints
-`{"version","was","installed","path","method","signer"}`: the feed's
+`--json` prints `{"version","was","installed","path"}`: the feed's
 version, the version installed before (or `null`), whether this run
-installed it, where the app is (or `null`), `zip` (macOS) or `nsis`
-(Windows), and who signed the build it installed (or `null`). Progress
-goes to stderr.
+installed it, and where the app is (or `null`). Progress goes to stderr.
 
 ### Update
 
@@ -1260,8 +1262,6 @@ runs.
 | `NOCAL_TIMEOUT` | Seconds to wait for each HTTP request, from 0.001 to 2147483.647. Default: 30. File uploads and downloads wait at least 10 minutes. |
 | `NOCAL_NO_UPDATE_CHECK` | Set to `1` to turn off the update notice (`0` keeps it on). |
 | `NOCAL_UPDATE_SITE` | Where `nocal update` and the notice get builds. Default: `https://nocal.app`. Plain `http` works only for loopback hosts. |
-| `NOCAL_APP_FEED` | Where `nocal app install` reads the desktop app's feeds (`mac/latest-mac.yml`, `win/latest.yml`) and builds. Default: `https://storage.googleapis.com/nocal-downloads`. Plain `http` works only for loopback hosts. |
-| `NOCAL_APP_DIR` | macOS: the only folder `nocal app install` and `nocal setup` look in for `nocal.app`, and install it to. Default: `/Applications`, then `~/Applications`. |
 | `NOCAL_AGENT` | Set it when an AI agent runs nocal. The agent then gets no update notice, and may not run `nocal update` or `nocal setup --yes`. |
 | `NOCAL_AGENT_RUN` | nocal sets it in its own agent runs (the companion's and `nocal ask`'s). Do not set it yourself: `nocal ask` and `nocal agent test` refuse to run while it is set. |
 
@@ -1339,7 +1339,7 @@ Scripts and agents can rely on this:
    | `agent_not_allowed` | 2 | An AI agent ran `nocal update`, `nocal setup --yes`, `nocal agent install` or `nocal agent uninstall`. Only the user runs those. Nothing was changed. Also `nocal ask` or `nocal agent test` inside a nocal agent run (`NOCAL_AGENT_RUN` or `NOCAL_RUN_TOKEN` is set). |
    | `update_failed` | 1 | `nocal update` could not check or put the new nocal in place: no build for this computer, a checksum that does not match, a new build that did not run, a source checkout, or a `nocal` that is a symlink or can't be written. Nothing was changed. |
    | `no_desktop_app` | 2 | `nocal app install` on Linux or another system with no nocal desktop app. Nothing was changed. |
-   | `app_install_failed` | 1 | `nocal app install` could not install the app: the feed can't be read or names a file outside its folder, the download does not match the feed's size or SHA-512, the app is not signed by nocal, the installer failed, or the folder can't be written. Nothing was changed. |
+   | `app_install_failed` | 1 | `nocal app install` could not install the desktop app: the feed can't be read or names a file outside its folder, the download does not match the feed's size or SHA-512, the app is not nocal's signed build of the feed's version, the app is open, the installer failed, or the folder can't be written. The message says whether anything was changed. |
    | `port_in_use` | 1 | `nocal agent serve`, `install`, `pair` or `setup`: another program has the companion's port, or `nocal agent serve` runs in a terminal. Close it, or pass `--port`. Nothing was registered. |
    | `install_failed` | 1 | `nocal agent install` could not set up the service: launchctl, systemctl or schtasks failed, Linux has no systemd user session, the system has no service nocal knows, or nocal runs from the npx cache. What it registered was removed. The message says what to do. |
    | `harness_missing` | 1 | `nocal ask`: the coding-agent CLI is not installed, or nocal can't start it. The message names the fix. |
@@ -1389,7 +1389,7 @@ Scripts and agents can rely on this:
 | `nocal completion` | A shell script, not JSON. |
 | `nocal setup` | `{"asked","run":[...],"signed_in","completions","skill","installed","agent_companion"}` (`completions` and `skill` are the paths this run wrote, or `null`; `installed` is true when this run installed nocal with npm, from npx; `agent_companion` is true when this run set up or checked the agent companion and it answered) |
 | `nocal update` | `{"version","was","updated","method"}` (`method` is `binary`, `npm` or `pnpm`) |
-| `nocal app install` | `{"version","was","installed","path","method","signer"}` (`method` is `zip` or `nsis`; `was`, `path` and `signer` may be `null`) |
+| `nocal app install` | `{"version","was","installed","path"}` (`was` and `path` may be `null`) |
 | `nocal notes list` | `{"items":[note],"next"}` |
 | `nocal notes get` | `note` plus `"content_markdown"` |
 | `nocal notes create` | `note` |
