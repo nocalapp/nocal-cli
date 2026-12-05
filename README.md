@@ -1204,7 +1204,8 @@ How it stays safe:
     companion pairs only when that is the page's own origin, and only when
     the same nocal user made the code. The page then checks with the API
     that the token's SHA-256 matches, so a program that took the port gets
-    no trust. Errors: `not_logged_in` (409), `account_mismatch` (403),
+    no trust. The API call gets 15 seconds in all, so the page always gets
+    an answer. Errors: `not_logged_in` (409), `account_mismatch` (403),
     `invalid_pair_code` (400), `api_unreachable` (502).
   - The Allow prompt (`POST /v1/pair/prompt {}`): the companion shows a
     native prompt on this computer, "Allow <origin> to run Claude Code,

@@ -102,6 +102,8 @@ pub struct CompanionOptions {
     pub prompter: Arc<dyn Prompter>,
     /// How long the Allow prompt waits for an answer.
     pub prompt_timeout: Duration,
+    /// The most time account pairing may wait for the API.
+    pub redeem_timeout: Duration,
 }
 
 struct DetectCache {
@@ -676,7 +678,9 @@ fn pair_account(
         return Err(refuse(super::account::AccountError::InvalidCode));
     }
     let token = new_token();
-    let made_for = redeem_account_code(opts.api.as_ref(), code, &sha256(&token)).map_err(refuse)?;
+    let made_for =
+        redeem_account_code(opts.api.clone(), code, &sha256(&token), opts.redeem_timeout)
+            .map_err(refuse)?;
     // The code must have been made by a page on this origin.
     if made_for != origin {
         return Err(refuse(super::account::AccountError::InvalidCode));

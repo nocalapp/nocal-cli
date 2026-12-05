@@ -54,6 +54,7 @@ const MAC_SCRIPT: &[&str] = &[
     "on run argv",
     "set theOrigin to item 1 of argv",
     "set theSeconds to (item 2 of argv) as integer",
+    "activate",
     "set theText to \"Allow \" & theOrigin & \" to run Claude Code, Codex and Gemini CLI on this computer through nocal?\"",
     "set theAnswer to display dialog theText with title \"nocal\" buttons {\"Don't Allow\", \"Allow\"} default button \"Don't Allow\" with icon caution giving up after theSeconds",
     "if gave up of theAnswer then return \"deny\"",
@@ -231,6 +232,8 @@ mod tests {
         let script = MAC_SCRIPT.join("\n");
         assert!(script.starts_with("on run argv"));
         assert!(script.contains("item 1 of argv"));
+        // In front of the browser, even from a background LaunchAgent.
+        assert!(script.contains("\nactivate\n"));
         assert!(script.contains("default button \"Don't Allow\""));
     }
 }

@@ -10,8 +10,14 @@
 use crate::errors::EXIT_AUTH;
 use crate::http::{ApiClient, ApiRequest, RequestBody};
 use serde_json::{Value, json};
+use std::sync::Arc;
+use std::time::Duration;
 
 pub const REDEEM_PATH: &str = "/agent/companion/pair-codes/redeem/";
+/// The most time the redeem call may take, a login refresh and retry
+/// included. The page gives up on `POST /v1/pair/account` after 20 s, so
+/// the companion must answer first.
+pub const REDEEM_BUDGET: Duration = Duration::from_secs(15);
 
 /// An API client with the CLI's saved login, made fresh for each request.
 pub type ApiFn = dyn Fn() -> crate::errors::Result<ApiClient> + Send + Sync;
@@ -72,7 +78,32 @@ fn api_error_code(data: Option<&Value>) -> Option<String> {
 
 /// Redeems `code` with the CLI's login. Returns the origin the API stored
 /// with the code. The caller pairs only when it equals the request's origin.
-pub fn redeem(api: &ApiFn, code: &str, token_sha256: &str) -> Result<String, AccountError> {
+///
+/// The whole call, a refresh and retry included, gets `budget`. Past it,
+/// the answer is `ApiUnreachable` and a late API answer is dropped, so the
+/// token is never saved.
+pub fn redeem(
+    api: Arc<ApiFn>,
+    code: &str,
+    token_sha256: &str,
+    budget: Duration,
+) -> Result<String, AccountError> {
+    let (send, answer) = std::sync::mpsc::channel();
+    let (code, token_sha256) = (code.to_string(), token_sha256.to_string());
+    std::thread::spawn(move || {
+        let _ = send.send(redeem_now(api.as_ref(), &code, &token_sha256, budget));
+    });
+    answer
+        .recv_timeout(budget)
+        .unwrap_or(Err(AccountError::ApiUnreachable))
+}
+
+fn redeem_now(
+    api: &ApiFn,
+    code: &str,
+    token_sha256: &str,
+    budget: Duration,
+) -> Result<String, AccountError> {
     let from_cli_error = |err: crate::errors::CliError| {
         if err.exit_code == EXIT_AUTH {
             AccountError::NotLoggedIn
@@ -80,7 +111,11 @@ pub fn redeem(api: &ApiFn, code: &str, token_sha256: &str) -> Result<String, Acc
             AccountError::ApiUnreachable
         }
     };
-    let client = api().map_err(from_cli_error)?;
+    let mut client = api().map_err(from_cli_error)?;
+    // Each request also stops at the budget.
+    client.timeout_ms = client
+        .timeout_ms
+        .min(u64::try_from(budget.as_millis()).unwrap_or(u64::MAX));
     let mut req = ApiRequest::new("POST", REDEEM_PATH);
     req.body = RequestBody::Json(json!({ "code": code, "token_sha256": token_sha256 }));
     // `request` refreshes an OAuth login on a 401 and tries once more.

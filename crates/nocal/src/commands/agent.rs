@@ -338,6 +338,7 @@ fn serve(ctx: &Ctx, opts: &OptMap) -> Result<()> {
         api: Arc::new(move || Ctx::new(env.clone(), globals.clone()).api()),
         prompter: Arc::new(crate::agent::prompt::NativePrompter),
         prompt_timeout: crate::agent::prompt::PROMPT_TIMEOUT,
+        redeem_timeout: crate::agent::account::REDEEM_BUDGET,
     }) {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {

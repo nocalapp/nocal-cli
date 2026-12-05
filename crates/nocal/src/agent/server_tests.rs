@@ -258,6 +258,7 @@ fn world(script: &str) -> World {
         api: fake_api(&dir.0.join("login"), api_url.clone()),
         prompter: prompter.clone(),
         prompt_timeout: Duration::from_millis(300),
+        redeem_timeout: Duration::from_millis(500),
     })
     .unwrap();
     let code = new_pair_code(&dir.0.join("config"), crate::auth::session::now_ms()).unwrap();
@@ -783,6 +784,7 @@ fn a_taken_port_is_addr_in_use() {
         api: Arc::new(|| Err(crate::errors::plain_error("no API in this test"))),
         prompter: no_prompt(),
         prompt_timeout: Duration::from_millis(100),
+        redeem_timeout: Duration::from_millis(100),
     })
     .err()
     .unwrap();
@@ -878,6 +880,7 @@ fn bare_companion(dir: &TempDir, deadline: Duration, cap: usize) -> Companion {
             api: Arc::new(|| Err(crate::errors::plain_error("no API in this test"))),
             prompter: no_prompt(),
             prompt_timeout: Duration::from_millis(100),
+            redeem_timeout: Duration::from_millis(100),
         },
         deadline,
         cap,
@@ -1237,6 +1240,26 @@ fn account_pairing_needs_a_login_and_a_reachable_api() {
     let missing = call(w.port(), "POST", "/v1/pair/account", &[], Some("{}"));
     assert_eq!(error_of(&missing), (400, json!("bad_request")));
     assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn account_pairing_answers_within_its_budget() {
+    let w = world(OK_SCRIPT);
+    // The API answers yes, but only after the 500 ms budget.
+    let (url, seen) = fake_api_server(|_| {
+        std::thread::sleep(Duration::from_millis(1500));
+        (200, json!({ "origin": ORIGIN }))
+    });
+    *w.api_url.lock().unwrap() = Some(url);
+    let started = Instant::now();
+    let res = pair_account(&w, ORIGIN);
+    assert_eq!(error_of(&res), (502, json!("api_unreachable")));
+    assert!(started.elapsed() < Duration::from_millis(1200));
+    // The late yes pairs nothing.
+    std::thread::sleep(Duration::from_millis(1200));
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    let state = crate::agent::pairing::read_state(&w.dir.0.join("config")).unwrap();
+    assert_eq!(state.tokens.len(), 1);
 }
 
 #[test]
