@@ -338,6 +338,7 @@ fn target_is_the_installed_folder_else_the_first_writable() {
     assert_eq!(dir, c);
 }
 
+#[cfg(target_os = "macos")]
 fn zip_of(src_app: &Path, zip: &Path) {
     let r = tool(
         "/usr/bin/ditto",
@@ -353,6 +354,7 @@ fn zip_of(src_app: &Path, zip: &Path) {
     assert_eq!(r.code, 0, "{}", r.stderr);
 }
 
+#[cfg(target_os = "macos")]
 fn checks<'a>(verify: Verify<'a>, running: Running<'a>) -> MacChecks<'a> {
     MacChecks {
         verify,
@@ -414,6 +416,7 @@ fn a_zip_that_fails_the_check_leaves_the_install_alone() {
 #[test]
 fn an_app_that_is_a_link_is_refused() {
     let tmp = TempDir::new("app-link");
+    #[cfg(unix)]
     let other = make_app(&tmp.0.join("other"), "other");
     let unpacked = tmp.0.join("unpacked");
     std::fs::create_dir_all(&unpacked).unwrap();
@@ -571,6 +574,8 @@ fn leftovers_of_a_stopped_install_are_cleaned_up() {
     assert!(log.borrow().is_empty(), "{:?}", log.borrow());
 }
 
+// Cleanup runs only for macOS installs, and reads the version with plutil.
+#[cfg(target_os = "macos")]
 #[test]
 fn a_stopped_swap_puts_the_old_app_back() {
     let pass = |_: &Path| Ok(());
@@ -631,6 +636,8 @@ fn swap_names_an_old_copy_it_cannot_remove() {
 
 /// A lone old copy goes back only when it passes the check and its
 /// version can be read. Otherwise it is kept, and named.
+// Cleanup runs only for macOS installs, and reads the version with plutil.
+#[cfg(target_os = "macos")]
 #[test]
 fn a_put_back_needs_a_checked_app_with_a_version() {
     let tmp = TempDir::new("app-putback-check");
