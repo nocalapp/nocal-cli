@@ -1193,6 +1193,32 @@ How it stays safe:
   sees A, and B never leaves the page. The companion trades A for a token
   tied to the page's origin. `nocal agent install`, `pair` and `setup` make
   the same check before they open the link or say the companion runs.
+- Two more ways to pair skip the link (`GET /v1/status` lists the ways in
+  `pair_methods`: `link`, `account`, and `prompt` where this computer can
+  show one):
+  - Account pairing (`POST /v1/pair/account {"code"}`): a page signed in
+    to nocal gets a one-time code from the nocal API. The companion makes a
+    new token and redeems the code at the API with the CLI's own login
+    (`nocal login` or `NOCAL_TOKEN`), sending only the token's SHA-256. The
+    API answers with the origin of the page that made the code. The
+    companion pairs only when that is the page's own origin, and only when
+    the same nocal user made the code. The page then checks with the API
+    that the token's SHA-256 matches, so a program that took the port gets
+    no trust. The API call gets 15 seconds in all, so the page always gets
+    an answer. Errors: `not_logged_in` (409), `account_mismatch` (403),
+    `invalid_pair_code` (400), `api_unreachable` (502).
+  - The Allow prompt (`POST /v1/pair/prompt {}`): the companion shows a
+    native prompt on this computer, "Allow <origin> to run Claude Code,
+    Codex and Gemini CLI on this computer through nocal?", with Don't Allow
+    as the default. macOS uses `osascript`, Linux `zenity` or `kdialog`,
+    and Windows a PowerShell message box (Yes and No). The page's origin is
+    passed as an argument, never put into script text. No answer in 60
+    seconds counts as Don't Allow. One prompt at a time (`prompt_busy`,
+    409). After Don't Allow, that page can't ask again for 30 seconds
+    (`prompt_cooldown`, 429). Don't Allow is `prompt_denied` (403). With no
+    way to show a prompt, it answers `prompt_unavailable` (501).
+  - The log says how each page paired: `paired <origin> (link)`,
+    `(account)` or `(prompt)`. It never shows a code or a token.
 - The code is also on the command line of the browser that `install` or
   `pair` opens. On a Linux host that other people use, they can read it in
   `/proc`, and that includes B. Use `--no-open` and paste the link

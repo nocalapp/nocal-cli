@@ -14,8 +14,12 @@ One exception: `nocal agent` (`crates/nocal/src/agent/` and
 `crates/nocal/src/commands/agent.rs`) is a local companion server for the
 nocal web app. It starts Claude Code, Codex or Gemini CLI with fixed,
 locked-down flags and nocal's MCP server as its only tool source, through
-`crates/nocal-harness`. It never sends the user's nocal login anywhere:
-the run carries its own run token from the API. Keep its security checks
+`crates/nocal-harness`. It never sends the user's nocal login anywhere
+but the nocal API, and only for account pairing
+(`POST /v1/pair/account`, `agent/account.rs`): the run carries its own
+run token from the API. The Allow prompt (`agent/prompt.rs`) passes the
+page's origin to the dialog as an argument, never in script text; tests
+use a fake `Prompter` and never show a real dialog. Keep its security checks
 (loopback bind, Host and Origin checks, pairing, the start request
 validation `validate_start` in `agent/server.rs`) on every route. The
 model runs in the local CLI: never call nocal's cloud AI from the CLI.
@@ -248,7 +252,7 @@ each command's help text byte for byte with `help-text.json`. See
 | `crates/nocal/src/commands/agent.rs` | `agent serve`, `install`, `uninstall`, `status`, `pair`, `unpair`, `engines` and `test`: the companion and its always-on service, and the engines `nocal ask` uses. Also `agent_run()`: the variables that mark an AI agent's run (`NOCAL_AGENT`, `CLAUDECODE` and others). Agents get no notice and may not run `update` or `setup --yes`. |
 | `crates/nocal/src/commands/ask.rs` | `ask`: run nocal's agent through the user's own Claude Code, Codex or Gemini CLI (`--engine`, `--model`, `--continue`, `--conversation`). Refuses inside a nocal agent run (`agent_not_allowed`). |
 | `crates/nocal/src/commands/conversations.rs` | `conversations list` and `conversations get`: ask runs (local and from the app) grouped by conversation. |
-| `crates/nocal/src/agent/` | The companion: the HTTP server and its checks (`server.rs`, `origins.rs`), pairing (`pairing.rs`), the ask flow (`ask.rs`: engine and model flags, start errors), the run reporter (`report.rs`: text, heartbeat and finish with the run token), and the always-on service per OS (`service.rs`): the macOS LaunchAgent (`launchagent.rs`), the systemd user unit (`systemd.rs`) and the Windows Scheduled Task (`schtasks.rs`). `xml.rs` escapes text for the plist and the task XML. |
+| `crates/nocal/src/agent/` | The companion: the HTTP server and its checks (`server.rs`, `origins.rs`), pairing (`pairing.rs`; account pairing in `account.rs`, the Allow prompt in `prompt.rs`), the ask flow (`ask.rs`: engine and model flags, start errors), the run reporter (`report.rs`: text, heartbeat and finish with the run token), and the always-on service per OS (`service.rs`): the macOS LaunchAgent (`launchagent.rs`), the systemd user unit (`systemd.rs`) and the Windows Scheduled Task (`schtasks.rs`). `xml.rs` escapes text for the plist and the task XML. |
 | `crates/nocal-harness/` | The local agent harness, shared with the desktop app. `fixtures/` holds the golden file, the stream fixtures and the Windows npm shims. |
 | `crates/nocal-contract/` | The black-box contract tests (dev only): a fake API server, the case runner, the recorder, the help walk and the case files. |
 | `Cargo.toml` | The Cargo workspace and the size-tuned release profile. |

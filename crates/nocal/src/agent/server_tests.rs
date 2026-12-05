@@ -1,5 +1,7 @@
 use super::*;
+use crate::agent::account::ApiFn;
 use crate::agent::pairing::{new_pair_code, proof_for, sha256, split_pair_code};
+use crate::agent::prompt::{PromptAnswer, Prompter};
 use nocal_harness::program::Launch;
 use std::sync::atomic::AtomicUsize;
 
@@ -30,6 +32,68 @@ struct World {
     detects: Arc<AtomicUsize>,
     located: Arc<Mutex<Option<Located>>>,
     log: Arc<Mutex<Vec<String>>>,
+    /// The API base URL the companion's login uses; None is "not logged in".
+    api_url: Arc<Mutex<Option<String>>>,
+    prompter: Arc<FakePrompter>,
+}
+
+/// A prompt that never shows a dialog: it answers what the test says,
+/// after `delay`.
+struct FakePrompter {
+    available: AtomicBool,
+    answer: Mutex<PromptAnswer>,
+    delay: Mutex<Duration>,
+    asked: Mutex<Vec<String>>,
+}
+
+impl Prompter for FakePrompter {
+    fn available(&self) -> bool {
+        self.available.load(Ordering::SeqCst)
+    }
+    fn ask(&self, origin: &str, _timeout: Duration) -> PromptAnswer {
+        self.asked.lock().unwrap().push(origin.to_string());
+        std::thread::sleep(*self.delay.lock().unwrap());
+        *self.answer.lock().unwrap()
+    }
+}
+
+/// A prompt that is never available (never a real dialog).
+fn no_prompt() -> Arc<dyn Prompter> {
+    Arc::new(FakePrompter {
+        available: AtomicBool::new(false),
+        answer: Mutex::new(PromptAnswer::Deny),
+        delay: Mutex::new(Duration::ZERO),
+        asked: Mutex::new(vec![]),
+    })
+}
+
+/// The API client the companion gets: a NOCAL_TOKEN-style login against
+/// `api_url`, or a saved-login session with no saved login.
+fn fake_api(dir: &Path, api_url: Arc<Mutex<Option<String>>>) -> Arc<ApiFn> {
+    let store_path = crate::auth::store::credentials_path(dir);
+    Arc::new(move || {
+        let session = match api_url.lock().unwrap().clone() {
+            Some(_) => crate::auth::session::Session::Env("nocal_test_login".into()),
+            None => crate::auth::session::Session::Stored(crate::auth::session::StoredSession {
+                api_url: "http://127.0.0.1:9".into(),
+                env_token_ignored: false,
+                store: crate::auth::store::FileTokenStore::new(store_path.clone(), "default"),
+                profile: "default".into(),
+                user_agent: "test".into(),
+                timeout_ms: 2_000,
+            }),
+        };
+        Ok(crate::http::ApiClient {
+            base_url: api_url
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_else(|| "http://127.0.0.1:9".into()),
+            session,
+            user_agent: "test".into(),
+            timeout_ms: 2_000,
+        })
+    })
 }
 
 impl Drop for World {
@@ -162,6 +226,13 @@ fn world(script: &str) -> World {
     let detects = Arc::new(AtomicUsize::new(0));
     let log = Arc::new(Mutex::new(Vec::new()));
     let (d, l, lg) = (detects.clone(), located.clone(), log.clone());
+    let api_url = Arc::new(Mutex::new(None));
+    let prompter = Arc::new(FakePrompter {
+        available: AtomicBool::new(true),
+        answer: Mutex::new(PromptAnswer::Allow),
+        delay: Mutex::new(Duration::ZERO),
+        asked: Mutex::new(vec![]),
+    });
     let companion = start_companion(CompanionOptions {
         port: 0,
         config_dir: dir.0.join("config"),
@@ -184,6 +255,10 @@ fn world(script: &str) -> World {
         now: crate::auth::session::now_ms,
         max_runs: DEFAULT_MAX_RUNS,
         log: Arc::new(move |line| lg.lock().unwrap().push(line.to_string())),
+        api: fake_api(&dir.0.join("login"), api_url.clone()),
+        prompter: prompter.clone(),
+        prompt_timeout: Duration::from_millis(300),
+        redeem_timeout: Duration::from_millis(500),
     })
     .unwrap();
     let code = new_pair_code(&dir.0.join("config"), crate::auth::session::now_ms()).unwrap();
@@ -204,6 +279,8 @@ fn world(script: &str) -> World {
         detects,
         located,
         log,
+        api_url,
+        prompter,
     }
 }
 
@@ -309,7 +386,7 @@ fn needs_a_token_for_this_origin() {
     let status = call(w.port(), "GET", "/v1/status", &[], None).json();
     assert_eq!(
         status,
-        json!({"companion":"nocal","version":"0.0.0-test","paired":false})
+        json!({"companion":"nocal","version":"0.0.0-test","paired":false,"pair_methods":["link","account","prompt"]})
     );
     assert_eq!(
         call(
@@ -704,6 +781,10 @@ fn a_taken_port_is_addr_in_use() {
         now: crate::auth::session::now_ms,
         max_runs: 1,
         log: Arc::new(|_| {}),
+        api: Arc::new(|| Err(crate::errors::plain_error("no API in this test"))),
+        prompter: no_prompt(),
+        prompt_timeout: Duration::from_millis(100),
+        redeem_timeout: Duration::from_millis(100),
     })
     .err()
     .unwrap();
@@ -796,6 +877,10 @@ fn bare_companion(dir: &TempDir, deadline: Duration, cap: usize) -> Companion {
             now: crate::auth::session::now_ms,
             max_runs: 1,
             log: Arc::new(|_| {}),
+            api: Arc::new(|| Err(crate::errors::plain_error("no API in this test"))),
+            prompter: no_prompt(),
+            prompt_timeout: Duration::from_millis(100),
+            redeem_timeout: Duration::from_millis(100),
         },
         deadline,
         cap,
@@ -948,4 +1033,353 @@ fn a_run_that_arrives_while_closing_is_refused() {
     assert!(text.starts_with("HTTP/1.1 409 "), "{text}");
     assert!(text.contains("The companion is stopping."), "{text}");
     assert!(!w.log.lock().unwrap().iter().any(|l| l == "start run-late"));
+}
+
+// --- account pairing and the Allow prompt -------------------------------
+
+/// What the fake API saw: path, Authorization header and JSON body.
+type Seen = Arc<Mutex<Vec<(String, String, Value)>>>;
+
+/// A fake nocal API on 127.0.0.1 that answers every request with
+/// `answer(body)`. Returns its base URL and what it saw.
+fn fake_api_server(answer: impl Fn(&Value) -> (u16, Value) + Send + 'static) -> (String, Seen) {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let seen: Seen = Arc::new(Mutex::new(vec![]));
+    let saw = seen.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut bytes = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let (head, body) = loop {
+                let n = stream.read(&mut chunk).unwrap_or(0);
+                if n == 0 {
+                    break (String::new(), Vec::new());
+                }
+                bytes.extend_from_slice(&chunk[..n]);
+                let text = String::from_utf8_lossy(&bytes).into_owned();
+                if let Some((head, rest)) = text.split_once("\r\n\r\n") {
+                    let length: usize = head
+                        .lines()
+                        .find_map(|l| {
+                            let (k, v) = l.split_once(':')?;
+                            k.eq_ignore_ascii_case("content-length")
+                                .then(|| v.trim().parse().ok())?
+                        })
+                        .unwrap_or(0);
+                    if rest.len() >= length {
+                        break (head.to_string(), rest.as_bytes()[..length].to_vec());
+                    }
+                }
+            };
+            let path = head.split(' ').nth(1).unwrap_or("").to_string();
+            let auth = head
+                .lines()
+                .find_map(|l| {
+                    let (k, v) = l.split_once(':')?;
+                    k.eq_ignore_ascii_case("authorization")
+                        .then(|| v.trim().to_string())
+                })
+                .unwrap_or_default();
+            let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            let (status, reply) = answer(&body);
+            saw.lock().unwrap().push((path, auth, body));
+            let text = reply.to_string();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{text}",
+                text.len()
+            );
+        }
+    });
+    (url, seen)
+}
+
+/// A code as the API makes them: 43 base64url characters.
+const API_CODE: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
+
+fn pair_account(w: &World, origin: &str) -> Reply {
+    call(
+        w.port(),
+        "POST",
+        "/v1/pair/account",
+        &[("Origin", origin)],
+        Some(&json!({ "code": API_CODE }).to_string()),
+    )
+}
+
+fn error_of(reply: &Reply) -> (u16, Value) {
+    (reply.status, reply.json()["error"]["code"].clone())
+}
+
+fn paired_with(w: &World, token: &str, origin: &str) -> bool {
+    let auth = format!("Bearer {token}");
+    call(
+        w.port(),
+        "GET",
+        "/v1/status",
+        &[("Origin", origin), ("Authorization", &auth)],
+        None,
+    )
+    .json()["paired"]
+        == true
+}
+
+#[test]
+fn account_pairing_pairs_when_the_api_says_this_origin() {
+    let w = world(OK_SCRIPT);
+    let (url, seen) = fake_api_server(|_| (200, json!({ "origin": ORIGIN })));
+    *w.api_url.lock().unwrap() = Some(url);
+    let res = pair_account(&w, ORIGIN);
+    assert_eq!(res.status, 200, "{}", res.body);
+    let token = res.json()["token"].as_str().unwrap().to_string();
+    assert!(token.starts_with("nca_") && token.len() == 47);
+    assert!(paired_with(&w, &token, ORIGIN));
+    assert!(!paired_with(&w, &token, "https://go.nocal.app"));
+    // The API got the code and the sha256 of the token, with the CLI's login.
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].0, "/agent/companion/pair-codes/redeem/");
+    assert_eq!(seen[0].1, "Bearer nocal_test_login");
+    assert_eq!(
+        seen[0].2,
+        json!({ "code": API_CODE, "token_sha256": sha256(&token) })
+    );
+    let log = w.log.lock().unwrap();
+    assert!(log.contains(&format!("paired {ORIGIN} (account)")));
+    assert!(
+        log.iter()
+            .all(|l| !l.contains(&token) && !l.contains(API_CODE))
+    );
+}
+
+#[test]
+fn account_pairing_refuses_a_code_made_on_another_origin() {
+    let w = world(OK_SCRIPT);
+    let (url, _) = fake_api_server(|_| (200, json!({ "origin": "https://go.nocal.app" })));
+    *w.api_url.lock().unwrap() = Some(url);
+    let res = pair_account(&w, ORIGIN);
+    assert_eq!(error_of(&res), (400, json!("invalid_pair_code")));
+    // Nothing new was saved: only the world's own pairing.
+    let state = crate::agent::pairing::read_state(&w.dir.0.join("config")).unwrap();
+    assert_eq!(state.tokens.len(), 1);
+}
+
+#[test]
+fn account_pairing_maps_api_errors() {
+    let cases = [
+        (
+            403,
+            json!({"error_code": "account_mismatch"}),
+            (403, "account_mismatch"),
+        ),
+        (
+            404,
+            json!({"error_code": "invalid_pair_code"}),
+            (400, "invalid_pair_code"),
+        ),
+        (
+            401,
+            json!({"detail": "Invalid token."}),
+            (409, "not_logged_in"),
+        ),
+        (
+            403,
+            json!({"errors": [{"code": "insufficient_scope", "detail": "Missing required scope: agent:run"}]}),
+            (409, "not_logged_in"),
+        ),
+        (500, json!({}), (502, "api_unreachable")),
+        (200, json!({}), (502, "api_unreachable")),
+    ];
+    for (status, body, (want_status, want_code)) in cases {
+        let w = world(OK_SCRIPT);
+        let (url, _) = fake_api_server(move |_| (status, body.clone()));
+        *w.api_url.lock().unwrap() = Some(url);
+        let res = pair_account(&w, ORIGIN);
+        assert_eq!(
+            error_of(&res),
+            (want_status, json!(want_code)),
+            "API {status}: {}",
+            res.body
+        );
+        assert!(
+            w.log
+                .lock()
+                .unwrap()
+                .contains(&format!("account pair refused for {ORIGIN}: {want_code}"))
+        );
+    }
+}
+
+#[test]
+fn account_pairing_needs_a_login_and_a_reachable_api() {
+    let w = world(OK_SCRIPT);
+    // No saved login.
+    let res = pair_account(&w, ORIGIN);
+    assert_eq!(error_of(&res), (409, json!("not_logged_in")));
+    // A login, but nothing listens at the API URL.
+    let closed = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let url = format!("http://127.0.0.1:{}", closed.local_addr().unwrap().port());
+    drop(closed);
+    *w.api_url.lock().unwrap() = Some(url);
+    let res = pair_account(&w, ORIGIN);
+    assert_eq!(error_of(&res), (502, json!("api_unreachable")));
+    // A code that is not one is refused before the API is called.
+    let (url, seen) = fake_api_server(|_| (200, json!({ "origin": ORIGIN })));
+    *w.api_url.lock().unwrap() = Some(url);
+    let bad = call(
+        w.port(),
+        "POST",
+        "/v1/pair/account",
+        &[],
+        Some(r#"{"code":"short"}"#),
+    );
+    assert_eq!(error_of(&bad), (400, json!("invalid_pair_code")));
+    let missing = call(w.port(), "POST", "/v1/pair/account", &[], Some("{}"));
+    assert_eq!(error_of(&missing), (400, json!("bad_request")));
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn account_pairing_answers_within_its_budget() {
+    let w = world(OK_SCRIPT);
+    // The API answers yes, but only after the 500 ms budget.
+    let (url, seen) = fake_api_server(|_| {
+        std::thread::sleep(Duration::from_millis(1500));
+        (200, json!({ "origin": ORIGIN }))
+    });
+    *w.api_url.lock().unwrap() = Some(url);
+    let started = Instant::now();
+    let res = pair_account(&w, ORIGIN);
+    assert_eq!(error_of(&res), (502, json!("api_unreachable")));
+    assert!(started.elapsed() < Duration::from_millis(1200));
+    // The late yes pairs nothing.
+    std::thread::sleep(Duration::from_millis(1200));
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    let state = crate::agent::pairing::read_state(&w.dir.0.join("config")).unwrap();
+    assert_eq!(state.tokens.len(), 1);
+}
+
+#[test]
+fn pair_routes_refuse_other_origins() {
+    let w = world(OK_SCRIPT);
+    let (url, seen) = fake_api_server(|_| (200, json!({ "origin": "https://evil.com" })));
+    *w.api_url.lock().unwrap() = Some(url);
+    let account = pair_account(&w, "https://evil.com");
+    assert_eq!(error_of(&account), (403, json!("forbidden")));
+    assert_eq!(account.header("access-control-allow-origin"), None);
+    let prompt = call(
+        w.port(),
+        "POST",
+        "/v1/pair/prompt",
+        &[("Origin", "https://evil.com")],
+        Some("{}"),
+    );
+    assert_eq!(error_of(&prompt), (403, json!("forbidden")));
+    assert!(seen.lock().unwrap().is_empty());
+    assert!(w.prompter.asked.lock().unwrap().is_empty());
+}
+
+fn pair_prompt(port: u16) -> Reply {
+    call(port, "POST", "/v1/pair/prompt", &[], Some("{}"))
+}
+
+#[test]
+fn prompt_allow_pairs_the_origin() {
+    let w = world(OK_SCRIPT);
+    let res = pair_prompt(w.port());
+    assert_eq!(res.status, 200, "{}", res.body);
+    let token = res.json()["token"].as_str().unwrap().to_string();
+    assert!(paired_with(&w, &token, ORIGIN));
+    assert_eq!(*w.prompter.asked.lock().unwrap(), vec![ORIGIN.to_string()]);
+    let log = w.log.lock().unwrap();
+    assert!(log.contains(&format!("paired {ORIGIN} (prompt)")));
+    assert!(log.iter().all(|l| !l.contains(&token)));
+}
+
+#[test]
+fn prompt_deny_then_cooldown_for_that_origin_only() {
+    let w = world(OK_SCRIPT);
+    *w.prompter.answer.lock().unwrap() = PromptAnswer::Deny;
+    assert_eq!(
+        error_of(&pair_prompt(w.port())),
+        (403, json!("prompt_denied"))
+    );
+    *w.prompter.answer.lock().unwrap() = PromptAnswer::Allow;
+    assert_eq!(
+        error_of(&pair_prompt(w.port())),
+        (429, json!("prompt_cooldown"))
+    );
+    assert_eq!(w.prompter.asked.lock().unwrap().len(), 1);
+    // Another allowed origin may still ask.
+    let other = call(
+        w.port(),
+        "POST",
+        "/v1/pair/prompt",
+        &[("Origin", "https://go.nocal.app")],
+        Some("{}"),
+    );
+    assert_eq!(other.status, 200, "{}", other.body);
+}
+
+#[test]
+fn prompt_timeout_counts_as_deny() {
+    let w = world(OK_SCRIPT);
+    // Answers Allow, but only after the 300 ms timeout.
+    *w.prompter.delay.lock().unwrap() = Duration::from_millis(800);
+    let res = pair_prompt(w.port());
+    assert_eq!(error_of(&res), (403, json!("prompt_denied")));
+    // The late Allow pairs nothing.
+    std::thread::sleep(Duration::from_millis(700));
+    let state = crate::agent::pairing::read_state(&w.dir.0.join("config")).unwrap();
+    assert_eq!(state.tokens.len(), 1);
+    assert_eq!(
+        error_of(&pair_prompt(w.port())),
+        (429, json!("prompt_cooldown"))
+    );
+}
+
+#[test]
+fn one_prompt_at_a_time() {
+    let w = world(OK_SCRIPT);
+    *w.prompter.delay.lock().unwrap() = Duration::from_millis(200);
+    let port = w.port();
+    let first = std::thread::spawn(move || pair_prompt(port));
+    std::thread::sleep(Duration::from_millis(80));
+    let second = call(
+        port,
+        "POST",
+        "/v1/pair/prompt",
+        &[("Origin", "https://go.nocal.app")],
+        Some("{}"),
+    );
+    assert_eq!(error_of(&second), (409, json!("prompt_busy")));
+    assert_eq!(first.join().unwrap().status, 200);
+    // Free again once the first prompt is answered.
+    *w.prompter.delay.lock().unwrap() = Duration::ZERO;
+    assert_eq!(pair_prompt(port).status, 200);
+}
+
+#[test]
+fn prompt_unavailable_is_501_and_not_listed() {
+    let w = world(OK_SCRIPT);
+    w.prompter.available.store(false, Ordering::SeqCst);
+    let status = call(w.port(), "GET", "/v1/status", &[], None).json();
+    assert_eq!(status["pair_methods"], json!(["link", "account"]));
+    assert_eq!(
+        error_of(&pair_prompt(w.port())),
+        (501, json!("prompt_unavailable"))
+    );
+    assert!(w.prompter.asked.lock().unwrap().is_empty());
+    // A prompt that fails to show is 501 too, with no cooldown.
+    w.prompter.available.store(true, Ordering::SeqCst);
+    *w.prompter.answer.lock().unwrap() = PromptAnswer::Unavailable;
+    assert_eq!(
+        error_of(&pair_prompt(w.port())),
+        (501, json!("prompt_unavailable"))
+    );
+    *w.prompter.answer.lock().unwrap() = PromptAnswer::Allow;
+    assert_eq!(pair_prompt(w.port()).status, 200);
 }

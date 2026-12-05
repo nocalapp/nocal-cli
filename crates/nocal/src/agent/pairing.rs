@@ -10,6 +10,10 @@
 //! 4. `proofs` (HMAC keyed by sha256(token)) prove the companion before the
 //!    page sends its token.
 //!
+//! Account pairing (`POST /v1/pair/account`) and the Allow prompt
+//! (`POST /v1/pair/prompt`) skip the pair code: they make a token with
+//! [`new_token`] and save it with [`save_token`], the same way.
+//!
 //! Random bytes, SHA-256 and HMAC come from `ring`.
 
 use crate::auth::pkce::{random_bytes, sha256 as sha256_bytes};
@@ -245,19 +249,41 @@ pub fn redeem_pair_code(config_dir: &Path, a: &str, origin: &str, now: f64) -> R
             write_state(config_dir, &state)?;
             return Ok(PairResult::WrongCode);
         }
-        let token = format!("{TOKEN_PREFIX}{}", base64url_encode(&random_bytes(32)));
+        let token = new_token();
         state.pending = None;
-        let mut entry = Map::new();
-        entry.insert("hash".into(), Value::String(sha256(&token)));
-        entry.insert("origin".into(), Value::String(origin.to_string()));
-        entry.insert("created_at".into(), Value::String(iso_string(now)));
-        state.tokens.push(entry);
-        if state.tokens.len() > MAX_TOKENS {
-            let drop = state.tokens.len() - MAX_TOKENS;
-            state.tokens.drain(..drop);
-        }
+        add_token(&mut state, &token, origin, now);
         write_state(config_dir, &state)?;
         Ok(PairResult::Ok(token))
+    })
+}
+
+/// A new pairing token: `nca_` and 32 random bytes in base64url.
+pub fn new_token() -> String {
+    format!("{TOKEN_PREFIX}{}", base64url_encode(&random_bytes(32)))
+}
+
+/// Adds `token` for `origin` to the state, and drops the oldest past
+/// MAX_TOKENS. Only the token's hash is kept.
+fn add_token(state: &mut CompanionState, token: &str, origin: &str, now: f64) {
+    let mut entry = Map::new();
+    entry.insert("hash".into(), Value::String(sha256(token)));
+    entry.insert("origin".into(), Value::String(origin.to_string()));
+    entry.insert("created_at".into(), Value::String(iso_string(now)));
+    state.tokens.push(entry);
+    if state.tokens.len() > MAX_TOKENS {
+        let drop = state.tokens.len() - MAX_TOKENS;
+        state.tokens.drain(..drop);
+    }
+}
+
+/// Saves a token made with [`new_token`] for `origin`, as `POST /v1/pair`
+/// does. For account pairing and the Allow prompt. Any open pair code
+/// stays.
+pub fn save_token(config_dir: &Path, token: &str, origin: &str, now: f64) -> Result<()> {
+    with_state_lock(config_dir, || {
+        let mut state = read_state(config_dir)?;
+        add_token(&mut state, token, origin, now);
+        write_state(config_dir, &state)
     })
 }
 
