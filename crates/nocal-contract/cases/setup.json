@@ -7,7 +7,8 @@
         "--no-agent"
       ],
       "env": {
-        "HOME": "{{WORK}}"
+        "HOME": "{{WORK}}",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "config": {
         "config.json": {
@@ -23,6 +24,9 @@
         "stdout_text": "Setup asks questions, so it needs a terminal. Here, run these:\n  nocal setup --yes        # tab completion and the Claude Code skill, no questions\n",
         "stderr": null,
         "requests": []
+      },
+      "files": {
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       }
     },
     {
@@ -33,7 +37,8 @@
         "--json"
       ],
       "env": {
-        "HOME": "{{WORK}}"
+        "HOME": "{{WORK}}",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "expect": {
         "exit": 0,
@@ -50,6 +55,9 @@
         },
         "stderr": null,
         "requests": []
+      },
+      "files": {
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       }
     },
     {
@@ -61,7 +69,8 @@
       "env": {
         "HOME": "{{WORK}}",
         "NOCAL_TOKEN": null,
-        "DISPLAY": ":0"
+        "DISPLAY": ":0",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "config": {
         "config.json": {
@@ -77,6 +86,9 @@
         "stdout_text": "Setup asks questions, so it needs a terminal. Here, run these:\n  nocal login              # sign in with your browser\n  nocal setup --yes        # tab completion and the Claude Code skill, no questions\n",
         "stderr": null,
         "requests": []
+      },
+      "files": {
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       }
     },
     {
@@ -88,7 +100,8 @@
       "env": {
         "HOME": "{{WORK}}",
         "NOCAL_TOKEN": null,
-        "SSH_TTY": "/dev/ttys001"
+        "SSH_TTY": "/dev/ttys001",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "config": {
         "config.json": {
@@ -104,6 +117,9 @@
         "stdout_text": "Setup asks questions, so it needs a terminal. Here, run these:\n  nocal login --with-token < token.txt   # sign in with a token, with no browser\n  nocal setup --yes        # tab completion and the Claude Code skill, no questions\n",
         "stderr": null,
         "requests": []
+      },
+      "files": {
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       }
     },
     {
@@ -115,7 +131,8 @@
         "--no-completions"
       ],
       "env": {
-        "HOME": "{{WORK}}"
+        "HOME": "{{WORK}}",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "config": {
         "config.json": {
@@ -131,6 +148,9 @@
         "stdout_text": "Setup asks questions, so it needs a terminal. Here, run these:\n",
         "stderr": null,
         "requests": []
+      },
+      "files": {
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       }
     },
     {
@@ -142,7 +162,8 @@
         "HOME": "{{WORK}}",
         "NOCAL_AGENT": "1",
         "NOCAL_TOKEN": null,
-        "SSH_TTY": "1"
+        "SSH_TTY": "1",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "config": {
         "config.json": {
@@ -158,6 +179,9 @@
         "stdout_text": "Setup asks questions, so it needs a terminal. Here, run these:\n  nocal login --with-token < token.txt   # sign in with a token, with no browser\n  nocal setup --yes        # tab completion and the Claude Code skill, no questions\n",
         "stderr": null,
         "requests": []
+      },
+      "files": {
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       }
     },
     {
@@ -168,7 +192,8 @@
       ],
       "env": {
         "HOME": "{{WORK}}",
-        "CLAUDECODE": "1"
+        "CLAUDECODE": "1",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "expect": {
         "exit": 2,
@@ -180,6 +205,9 @@
           }
         },
         "requests": []
+      },
+      "files": {
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       }
     },
     {
@@ -191,7 +219,8 @@
       ],
       "env": {
         "HOME": "{{WORK}}",
-        "NOCAL_AGENT": "1"
+        "NOCAL_AGENT": "1",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "config": {
         "config.json": {
@@ -207,6 +236,9 @@
         "stdout": null,
         "stderr_text": "error: An AI agent may not run `nocal setup --yes` (NOCAL_AGENT is set). The user runs it in a terminal.\n",
         "requests": []
+      },
+      "files": {
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       }
     },
     {
@@ -218,10 +250,12 @@
       ],
       "env": {
         "HOME": "{{WORK}}",
-        "SHELL": "/bin/zsh"
+        "SHELL": "/bin/zsh",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "files": {
-        ".claude/settings.json": "{}"
+        ".claude/settings.json": "{}",
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       },
       "config": {
         "config.json": {
@@ -255,10 +289,12 @@
       ],
       "env": {
         "HOME": "{{WORK}}",
-        "SHELL": "/usr/bin/fish"
+        "SHELL": "/usr/bin/fish",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "files": {
-        ".claude/settings.json": "{}"
+        ".claude/settings.json": "{}",
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       },
       "expect": {
         "exit": 0,
@@ -285,10 +321,12 @@
       ],
       "env": {
         "HOME": "{{WORK}}",
-        "SHELL": "/bin/zsh"
+        "SHELL": "/bin/zsh",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "files": {
-        ".zshrc": "fpath+=(~/.zfunc)\n"
+        ".zshrc": "fpath+=(~/.zfunc)\n",
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       },
       "config": {
         "config.json": {
@@ -321,10 +359,12 @@
         "--no-completions"
       ],
       "env": {
-        "HOME": "{{WORK}}"
+        "HOME": "{{WORK}}",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "files": {
-        ".claude/skills/nocal/SKILL.md": "mine\n"
+        ".claude/skills/nocal/SKILL.md": "mine\n",
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       },
       "config": {
         "config.json": {
@@ -357,7 +397,8 @@
         "--no-completions"
       ],
       "env": {
-        "HOME": "{{WORK}}"
+        "HOME": "{{WORK}}",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "config": {
         "config.json": {
@@ -373,6 +414,9 @@
         "stdout_text": "Signed in.\n",
         "stderr_text": "Claude Code is not set up here (no ~/.claude). Skipped the skill.\n",
         "requests": []
+      },
+      "files": {
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       }
     },
     {
@@ -387,7 +431,8 @@
       "env": {
         "HOME": "{{WORK}}",
         "NOCAL_TOKEN": null,
-        "CI": "true"
+        "CI": "true",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "config": {
         "config.json": {
@@ -403,6 +448,9 @@
         "stdout_text": "Not signed in.\n",
         "stderr_text": "CI is set, so setup did not sign in. Sign in with a token: nocal login --with-token < token.txt\n",
         "requests": []
+      },
+      "files": {
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       }
     },
     {
@@ -417,7 +465,8 @@
       "env": {
         "HOME": "{{WORK}}",
         "NOCAL_TOKEN": null,
-        "SSH_CONNECTION": "1 2 3 4"
+        "SSH_CONNECTION": "1 2 3 4",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "config": {
         "config.json": {
@@ -433,6 +482,9 @@
         "stdout_text": "Not signed in.\n",
         "stderr_text": "No browser here. Sign in with a token: nocal login --with-token < token.txt\n",
         "requests": []
+      },
+      "files": {
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       }
     },
     {
@@ -446,10 +498,12 @@
       ],
       "env": {
         "HOME": "{{WORK}}",
-        "CLAUDE_CONFIG_DIR": "{{WORK}}/cc"
+        "CLAUDE_CONFIG_DIR": "{{WORK}}/cc",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "files": {
-        "cc/settings.json": "{}"
+        "cc/settings.json": "{}",
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       },
       "expect": {
         "exit": 0,
@@ -476,10 +530,12 @@
       ],
       "env": {
         "HOME": "{{WORK}}",
-        "SHELL": "/bin/zsh"
+        "SHELL": "/bin/zsh",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "files": {
-        ".zfunc": "a file, not a folder"
+        ".zfunc": "a file, not a folder",
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       },
       "expect": {
         "exit": 1,
@@ -504,7 +560,8 @@
       "env": {
         "HOME": "{{WORK}}",
         "SHELL": "/bin/bash",
-        "XDG_DATA_HOME": "{{WORK}}/x\"$(id)\"`id`'q'"
+        "XDG_DATA_HOME": "{{WORK}}/x\"$(id)\"`id`'q'",
+        "NOCAL_APP_DIR": "{{WORK}}/apps"
       },
       "config": {
         "config.json": {
@@ -528,6 +585,9 @@
           ".bashrc": null,
           ".bash_profile": null
         }
+      },
+      "files": {
+        "apps/nocal.app/Contents/Info.plist": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleIdentifier</key><string>app.nocal</string>\n<key>CFBundleShortVersionString</key><string>4.6.1</string>\n</dict></plist>\n"
       }
     },
     {

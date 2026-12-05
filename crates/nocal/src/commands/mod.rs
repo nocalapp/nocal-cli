@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod api;
+pub mod app;
 pub mod ask;
 pub mod brief;
 pub mod calendars;
@@ -51,5 +52,6 @@ pub fn all() -> Vec<Cmd> {
         config::command(),
         completion::command(),
         update::command(),
+        app::command(),
     ]
 }

@@ -1,16 +1,18 @@
-//! `nocal setup`: sign in, tab completion, the Claude Code skill and the
-//! agent companion, as questions at a terminal; the commands to run
-//! without one.
+//! `nocal setup`: sign in, tab completion, the Claude Code skill, the
+//! agent companion and the desktop app, as questions at a terminal; the
+//! commands to run without one.
 
 use crate::agent::service::{Service, installed_port};
 use crate::args::{Action, Cmd, Opt, OptMap, OptMapExt, OptValue};
 use crate::commands::agent::{
     agent_not_allowed, agent_run, companion_service, install_companion, not_answering,
 };
+use crate::commands::app::{app_install_text, mac_verifier};
 use crate::commands::completion::completion_script;
 use crate::commands::login::browser_login;
 use crate::config::{Env, env_value, home_dir};
 use crate::context::Ctx;
+use crate::desktop_app::{AppResult, InstalledApp, Steps, app_os, install_app, installed_app};
 use crate::errors::{Result, plain_error, strip_control};
 use crate::http::VERSION;
 use crate::input::node_message;
@@ -36,13 +38,16 @@ pub const TRY_IT: [&str; 3] = [
 const WITH_TOKEN: &str = "nocal login --with-token < token.txt";
 const AGENT_INSTALL: &str = "nocal agent install";
 const PAIR: &str = "nocal agent pair";
+/// The command that installs the desktop app, for a run with no terminal.
+pub const APP_INSTALL: &str = "nocal app install --yes";
 
 /// Said after the companion is set up when no coding-agent CLI was found.
 pub const NO_HARNESS: &str = "No Claude Code, Codex or Gemini CLI was found on this computer. Install Claude Code (https://claude.com/claude-code), then press Check again in nocal.";
 
 const AFTER_HELP: &str = "
-At a terminal, setup asks up to five questions. Each one says what Enter
-does: it signs you in and turns on the agent companion, and skips the rest.
+At a terminal, setup asks up to six questions. Each one says what Enter
+does: it signs you in, turns on the agent companion and gets the desktop
+app, and skips the rest.
 Each answer is saved at once.
 
   1. Sign in with your browser (nocal login).
@@ -53,6 +58,8 @@ Each answer is saved at once.
   5. When Claude Code, Codex or Gemini CLI is installed: let the nocal web
      app use it (nocal agent install). Enter means yes. With
      --agent this question comes right after sign-in.
+  6. On macOS and Windows, when the nocal desktop app is not installed:
+     get it (nocal app install). Enter means yes.
 
 When the companion is already set up, setup checks that it answers (and
 starts it again if not). Setup does not pair a browser: run nocal agent
@@ -62,7 +69,8 @@ Without a terminal it asks nothing: it prints the commands to run instead.
 --yes does every step without asking, but never edits an rc file: it
 prints the line to add. It leaves a skill you edited, and with CI set it
 does not sign in. It does not set up the agent companion, which listens
-on 127.0.0.1, unless you also pass --agent. An AI agent may not run
+on 127.0.0.1, unless you also pass --agent, and it does not download the
+desktop app: it prints nocal app install --yes. An AI agent may not run
 setup --yes.";
 
 pub fn command() -> Cmd {
@@ -655,13 +663,15 @@ fn signed_in_as(ctx: &Ctx) -> Option<Option<String>> {
     Some(email)
 }
 
-const NUMBERS: [&str; 6] = [
+const NUMBERS: [&str; 8] = [
     "No questions",
     "One question",
     "Two questions",
     "Three questions",
     "Four questions",
     "Five questions",
+    "Six questions",
+    "Seven questions",
 ];
 
 /// The opening line's count: "Two questions", or "Up to two questions"
@@ -739,6 +749,7 @@ fn run_setup(ctx: &Ctx, options: &SetupOptions) -> Result<()> {
         let from_pnpm = install_method(&exe).pnpm();
         companion_plan(ctx, options, &home, from_npx || from_pnpm)
     };
+    let app = app_plan(platform, || installed_app(env, platform));
 
     if !options.yes && !can_ask(env, json) {
         // No person to ask: say what to run instead.
@@ -756,6 +767,9 @@ fn run_setup(ctx: &Ctx, options: &SetupOptions) -> Result<()> {
         if companion.offer && !companion.on {
             run.push(AGENT_INSTALL.into());
         }
+        if let Some(command) = app_command(&app) {
+            run.push(command.into());
+        }
         let result = setup_output(false, &run, signed_in, None, None, false, false);
         out.result(&result, |_| {
             let mut lines =
@@ -767,6 +781,8 @@ fn run_setup(ctx: &Ctx, options: &SetupOptions) -> Result<()> {
                     "  nocal login              # sign in with your browser".into()
                 } else if c == WITH_TOKEN {
                     format!("  {WITH_TOKEN}   # sign in with a token, with no browser")
+                } else if c == APP_INSTALL {
+                    format!("  {APP_INSTALL}  # get the nocal desktop app")
                 } else if c == AGENT_INSTALL {
                     format!(
                         "  {AGENT_INSTALL}      # let the nocal web app use {} on this computer",
@@ -880,6 +896,9 @@ fn run_setup(ctx: &Ctx, options: &SetupOptions) -> Result<()> {
                 companion.names
             ));
         }
+        if let Some(command) = app_command(&app) {
+            notes.push(format!("To get the nocal desktop app, run: {command}"));
+        }
         let signed_in = who.is_some();
         for note in &notes {
             out.note(note);
@@ -940,6 +959,7 @@ fn run_setup(ctx: &Ctx, options: &SetupOptions) -> Result<()> {
             want_completions: options.completions,
             companion: &companion,
             agent_first: options.agent == Some(true),
+            app: &app,
         },
     );
     Ok(())
@@ -1056,6 +1076,7 @@ struct Questions<'a> {
     companion: &'a CompanionPlan,
     /// `--agent`: ask about the companion right after sign-in.
     agent_first: bool,
+    app: &'a AppPlan,
 }
 
 /// How many questions setup asks, and whether some may be skipped by an
@@ -1069,6 +1090,7 @@ pub fn count_questions(
     completion_file_exists: bool,
     skill_asked: bool,
     companion_asked: bool,
+    app_asked: bool,
 ) -> (usize, bool) {
     let count = [
         from_npx,
@@ -1077,6 +1099,7 @@ pub fn count_questions(
         rc_needed,
         skill_asked,
         companion_asked,
+        app_asked,
     ]
     .iter()
     .filter(|b| **b)
@@ -1101,6 +1124,7 @@ fn questions(ctx: &Ctx, s: Questions) {
         from_npx,
         companion,
         agent_first,
+        app,
         ..
     } = s;
     let script = plan
@@ -1131,6 +1155,7 @@ fn questions(ctx: &Ctx, s: Questions) {
         plan.as_ref().is_some_and(|p| p.file.exists()),
         skill_asked,
         companion.offer && !companion.on,
+        *app == AppPlan::Offer,
     );
     let under = if count > 0 {
         format!(
@@ -1371,6 +1396,21 @@ fn questions(ctx: &Ctx, s: Questions) {
         companion_step(person, &mut more);
     }
 
+    // 5. The desktop app.
+    app_step(person, &pen, app, &mut more, &mut |say| {
+        let mut confirm = |_: &str, _: &str| Ok(());
+        install_app(
+            &ctx.env,
+            platform,
+            ctx.timeout_ms()?,
+            &mut Steps {
+                confirm: &mut confirm,
+                say,
+                verify_mac: mac_verifier(&ctx.env),
+            },
+        )
+    });
+
     person.tell(&format!("\n{}", pen.bold("Try it")));
     for command in TRY_IT {
         let shown = if installed {
@@ -1384,6 +1424,82 @@ fn questions(ctx: &Ctx, s: Questions) {
 
 fn person_tell(person: &mut dyn Ask, text: &str) {
     person.tell(text);
+}
+
+// ------------------------------------------------------------ the desktop app
+
+/// What setup does about the desktop app.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AppPlan {
+    /// No desktop app for this computer (Linux): say nothing.
+    Skip,
+    /// Installed already, with its version when it can be read.
+    Installed(Option<String>),
+    /// Not installed: offer it.
+    Offer,
+}
+
+/// The plan for this platform. `installed` looks on disk (no network), and
+/// only on macOS and Windows.
+pub fn app_plan(platform: &str, installed: impl FnOnce() -> Option<InstalledApp>) -> AppPlan {
+    if app_os(platform).is_none() {
+        return AppPlan::Skip;
+    }
+    match installed() {
+        Some(app) => AppPlan::Installed(app.version),
+        None => AppPlan::Offer,
+    }
+}
+
+/// The command to list when setup can't ask, or None.
+pub fn app_command(plan: &AppPlan) -> Option<&'static str> {
+    (*plan == AppPlan::Offer).then_some(APP_INSTALL)
+}
+
+/// Installs the app, with progress for the person. setup asked already.
+pub type InstallApp<'a> = &'a mut dyn FnMut(&mut dyn FnMut(&str)) -> Result<AppResult>;
+
+/// The desktop app question. Enter means yes. Installed: say so, with the
+/// version. Linux: nothing.
+pub fn app_step(
+    person: &mut dyn Ask,
+    pen: &Pen,
+    plan: &AppPlan,
+    more: &mut bool,
+    install: InstallApp,
+) {
+    if !*more {
+        return;
+    }
+    match plan {
+        AppPlan::Skip => {}
+        AppPlan::Installed(version) => person.tell(&pen.ok(&match version {
+            Some(v) => format!("The nocal desktop app {} is installed.", strip_control(v)),
+            None => "The nocal desktop app is installed.".into(),
+        })),
+        AppPlan::Offer => {
+            let yes = ask_yes(
+                person,
+                "Get the nocal desktop app?",
+                "Downloads it from nocal, checks its signature and installs it. It updates itself after that. Press Enter for yes, or type n to skip.",
+                Answer::Yes,
+            );
+            match yes {
+                None => *more = false,
+                Some(false) => person.tell(&pen.note("Get it later with: nocal app install")),
+                Some(true) => {
+                    let done = install(&mut |text| person.tell(&pen.note(text)));
+                    match done {
+                        Ok(result) => person.tell(&app_install_text(&result, pen)),
+                        Err(err) => {
+                            person.tell(&pen.fail(&strip_control(&err.message)));
+                            person.tell(&pen.note("Try again later with: nocal app install"));
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

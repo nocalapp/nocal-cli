@@ -18,6 +18,7 @@ pub mod config_file;
 pub mod confirm;
 pub mod context;
 pub mod dates;
+pub mod desktop_app;
 pub mod download;
 pub mod errors;
 pub mod guard;

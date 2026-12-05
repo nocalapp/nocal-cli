@@ -14,27 +14,34 @@ fn question_counts() {
     assert_eq!(question_count(1, true), "One question");
     assert_eq!(question_count(3, false), "Three questions");
     assert_eq!(question_count(3, true), "Up to three questions");
-    assert_eq!(question_count(6, false), "undefined");
-    assert_eq!(question_count(6, true), "Up to ");
+    assert_eq!(question_count(6, false), "Six questions");
+    assert_eq!(question_count(7, true), "Up to seven questions");
+    assert_eq!(question_count(8, false), "undefined");
+    assert_eq!(question_count(8, true), "Up to ");
 
     // sign in, completion file and rc line: the rc line waits on the file.
     assert_eq!(
-        count_questions(false, true, true, true, false, false, false),
+        count_questions(false, true, true, true, false, false, false, false),
         (3, true)
     );
     // The completion file is there already: the rc line is sure to be asked.
     assert_eq!(
-        count_questions(false, false, false, true, true, false, false),
+        count_questions(false, false, false, true, true, false, false, false),
         (1, false)
     );
     // From npx, a skipped install skips the questions after it.
     assert_eq!(
-        count_questions(true, false, false, false, false, true, false),
+        count_questions(true, false, false, false, false, true, false, false),
         (2, true)
     );
     assert_eq!(
-        count_questions(true, true, false, false, false, false, true),
+        count_questions(true, true, false, false, false, false, true, false),
         (3, false)
+    );
+    // The desktop app question counts too.
+    assert_eq!(
+        count_questions(false, true, false, false, false, false, false, true),
+        (2, false)
     );
 }
 
@@ -320,4 +327,150 @@ fn rc_line_never_runs_part_of_the_path() {
     )
     .unwrap();
     assert!(fish.rc.is_none());
+}
+
+// ------------------------------------------------------------ the desktop app
+
+use crate::desktop_app::{AppOs, AppResult, InstalledApp};
+
+/// A person who gives these answers in order, and the lines shown.
+struct FakeAsk {
+    answers: Vec<Option<String>>,
+    asked: Vec<String>,
+    told: Vec<String>,
+}
+
+impl FakeAsk {
+    fn new(answers: &[Option<&str>]) -> FakeAsk {
+        FakeAsk {
+            answers: answers
+                .iter()
+                .rev()
+                .map(|a| a.map(str::to_string))
+                .collect(),
+            asked: Vec::new(),
+            told: Vec::new(),
+        }
+    }
+}
+
+impl Ask for FakeAsk {
+    fn ask(&mut self, label: &str, _hint: &str) -> Option<String> {
+        self.asked.push(label.to_string());
+        self.answers.pop().flatten()
+    }
+
+    fn tell(&mut self, text: &str) {
+        self.told.push(text.to_string());
+    }
+}
+
+fn installed_result() -> AppResult {
+    AppResult {
+        version: "4.6.1".into(),
+        was: None,
+        installed: true,
+        path: Some(PathBuf::from("/Applications/nocal.app")),
+        os: AppOs::Mac,
+        signer: Some("team".into()),
+    }
+}
+
+/// Runs the step with an installer that counts its runs.
+fn app_run(plan: &AppPlan, answers: &[Option<&str>], ok: bool) -> (FakeAsk, usize, bool) {
+    let mut person = FakeAsk::new(answers);
+    let mut more = true;
+    let mut runs = 0;
+    app_step(&mut person, &Pen::PLAIN, plan, &mut more, &mut |say| {
+        runs += 1;
+        say("Downloading nocal 4.6.1 (141 MB)...");
+        if ok {
+            Ok(installed_result())
+        } else {
+            Err(crate::desktop_app::install_failed(
+                "The download does not match.",
+            ))
+        }
+    });
+    (person, runs, more)
+}
+
+#[test]
+fn app_question_accepted() {
+    // Enter means yes.
+    let (person, runs, more) = app_run(&AppPlan::Offer, &[Some("")], true);
+    assert_eq!(runs, 1);
+    assert!(more);
+    assert_eq!(person.asked, vec!["Get the nocal desktop app?"]);
+    assert_eq!(
+        person.told,
+        vec![
+            "Downloading nocal 4.6.1 (141 MB)...",
+            "Installed the nocal app 4.6.1 (/Applications/nocal.app).",
+        ]
+    );
+    // A failed install says why and how to try again; setup goes on.
+    let (person, runs, more) = app_run(&AppPlan::Offer, &[Some("y")], false);
+    assert_eq!(runs, 1);
+    assert!(more);
+    assert_eq!(
+        person.told[1..],
+        [
+            "The download does not match.".to_string(),
+            "Try again later with: nocal app install".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn app_question_declined() {
+    let (person, runs, more) = app_run(&AppPlan::Offer, &[Some("n")], true);
+    assert_eq!(runs, 0, "nothing installed");
+    assert!(more);
+    assert_eq!(person.told, vec!["Get it later with: nocal app install"]);
+    // Input ended (Ctrl-D): stop asking.
+    let (_, runs, more) = app_run(&AppPlan::Offer, &[None], true);
+    assert_eq!(runs, 0);
+    assert!(!more);
+}
+
+#[test]
+fn app_already_installed() {
+    let (person, runs, _) = app_run(&AppPlan::Installed(Some("4.6.1".into())), &[], true);
+    assert_eq!(runs, 0);
+    assert!(person.asked.is_empty(), "no question");
+    assert_eq!(
+        person.told,
+        vec!["The nocal desktop app 4.6.1 is installed."]
+    );
+    let (person, _, _) = app_run(&AppPlan::Installed(None), &[], true);
+    assert_eq!(person.told, vec!["The nocal desktop app is installed."]);
+    let plan = app_plan("darwin", || {
+        Some(InstalledApp {
+            path: None,
+            version: Some("5.0.0".into()),
+        })
+    });
+    assert_eq!(plan, AppPlan::Installed(Some("5.0.0".into())));
+    assert_eq!(app_command(&plan), None);
+}
+
+#[test]
+fn app_skipped_on_linux() {
+    let plan = app_plan("linux", || panic!("Linux never looks"));
+    assert_eq!(plan, AppPlan::Skip);
+    let (person, runs, more) = app_run(&plan, &[], true);
+    assert_eq!(runs, 0);
+    assert!(more);
+    assert!(person.asked.is_empty() && person.told.is_empty(), "quiet");
+    assert_eq!(app_command(&plan), None);
+}
+
+#[test]
+fn app_command_without_a_terminal() {
+    for platform in ["darwin", "win32"] {
+        let plan = app_plan(platform, || None);
+        assert_eq!(plan, AppPlan::Offer);
+        assert_eq!(app_command(&plan), Some("nocal app install --yes"));
+    }
 }

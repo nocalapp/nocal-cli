@@ -6,6 +6,25 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `nocal app install` installs the nocal desktop app on macOS and Windows.
+  It reads the same feed as the app's own updater, checks the download's
+  size and SHA-512 and its signature, then installs it. On macOS it moves
+  the app to `/Applications` (or `~/Applications`) with renames only, and
+  puts an older copy back if the move fails. On Windows it runs the signed
+  installer silently. When the same or a newer version is installed, it
+  does nothing. `--json` prints
+  `{"version","was","installed","path","method","signer"}`. On Linux it
+  fails with `no_desktop_app` (exit 2). Other failures are
+  `app_install_failed` (exit 1). `NOCAL_APP_FEED` and `NOCAL_APP_DIR`
+  change where it reads the feed and, on macOS, where the app goes.
+- `nocal setup` offers the desktop app on macOS and Windows when it is not
+  installed ("Get the nocal desktop app?", Enter means yes), and says its
+  version when it is. Without a terminal, `run` lists
+  `nocal app install --yes`. `--yes` does not download the app: it prints
+  that command.
+
 ### Changed
 
 - The TypeScript source is gone; no change for users. The CLI has been the
