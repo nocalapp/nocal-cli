@@ -66,6 +66,13 @@
     "--paginate",
     "--raw-field"
   ],
+  "nocal app": [
+    "--help"
+  ],
+  "nocal app install": [
+    "--help",
+    "--yes"
+  ],
   "nocal ask": [
     "--continue",
     "--conversation",

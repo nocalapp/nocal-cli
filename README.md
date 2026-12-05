@@ -103,8 +103,9 @@ For an npm install, run `nocal agent uninstall`, then
 nocal setup
 ```
 
-At a terminal, setup asks up to five questions. Enter signs you in and turns
-on the agent companion, and skips the other questions.
+At a terminal, setup asks up to six questions. Enter signs you in, turns
+on the agent companion and gets the desktop app, and skips the other
+questions.
 Each answer is saved at once.
 
 1. **Sign in.** It runs the browser login (`nocal login`), or says you are
@@ -135,6 +136,11 @@ Each answer is saved at once.
    `--agent`, this question comes right after sign-in, and when no CLI is
    found, setup says to install Claude Code and then press Check again in
    nocal. Setup does not ask from npx.
+5. **The desktop app.** On macOS and Windows, when the nocal desktop app
+   is not installed, setup asks "Get the nocal desktop app?". Enter means
+   yes: it runs the same steps as `nocal app install` (see "Desktop app").
+   When the app is installed, setup says so, with its version. On Linux
+   this step is skipped.
 
 When the companion is set up already, setup does not ask. It checks that
 the companion answers, and starts it again when it does not.
@@ -143,7 +149,8 @@ Without a terminal (a pipe, CI, `--json`, or an AI agent's run), setup asks
 nothing. It prints the commands to run instead, and `--json` prints
 `{"asked":false,"run":[...],"signed_in","completions","skill","installed","agent_companion"}`.
 When a coding-agent CLI is installed, `run` lists `nocal agent install`
-(not in an AI agent's run). `agent_companion` is true when this run set up
+(not in an AI agent's run). On macOS and Windows, when the desktop app is
+not installed, `run` lists `nocal app install --yes`. `agent_companion` is true when this run set up
 the companion (or checked one that was on) and it answered.
 From npx, `run` starts with `npm install -g @nocal/cli@<version>`, and
 `--yes` runs that install too. `installed` is true when this run installed
@@ -159,7 +166,52 @@ nocal with npm.
 
 `--yes` alone does not set up the agent companion, because it opens a
 listener on `127.0.0.1`: it prints `nocal agent install` instead. Pass
-`--yes --agent` to opt in.
+`--yes --agent` to opt in. `--yes` does not download the desktop app
+either: it prints `nocal app install --yes`.
+
+### Desktop app
+
+```sh
+nocal app install
+```
+
+Installs the nocal desktop app on macOS and Windows. It gets the newest
+version from the same feed the app's own updater reads, so after this the
+app updates itself. When the same or a newer version is installed, it does
+nothing and downloads nothing. When the app is open, it changes nothing
+and asks you to quit the app first.
+
+- **macOS.** It downloads the zip for this Mac (Apple Silicon, also under
+  Rosetta, or Intel), and checks its size and SHA-512 against the feed. It
+  unpacks it with `ditto`, then checks the app:
+  - `codesign` checks for nocal's Developer ID signature: a certificate
+    from Apple, team `2XLLK57AFU` and id `app.nocal`.
+  - Gatekeeper (`spctl`) must accept it, so it must be notarized.
+  - Its Info.plist must say `app.nocal` and the feed's version.
+
+  Then it moves the app to `/Applications/nocal.app`, or to
+  `~/Applications/nocal.app` when `/Applications` can't be written. An
+  installed app stays where it is. An older copy is moved aside, the new
+  one moved in, and only then is the old one deleted. If the new one can't
+  move in, the old one goes back. If an install was stopped, the next one
+  cleans up what it left.
+- **Windows.** It downloads the installer, checks its SHA-512 and its
+  Authenticode signature (`Get-AuthenticodeSignature` must say `Valid`, and
+  the signer must be nocal's), and runs it silently (`/S`).
+- **Linux.** There is no desktop app yet: it fails with `no_desktop_app`
+  (exit 2) and points to https://nocal.app/downloads.
+
+It asks first at a terminal. Without one, pass `--yes`, or it fails with
+`confirmation_required`. An AI agent may run it with `--yes`, for example
+to set up a teammate's computer.
+
+| Flag | What it does |
+| --- | --- |
+| `--yes` | Install without asking. |
+
+`--json` prints `{"version","was","installed","path"}`: the feed's
+version, the version installed before (or `null`), whether this run
+installed it, and where the app is (or `null`). Progress goes to stderr.
 
 ### Update
 
@@ -1277,7 +1329,7 @@ Scripts and agents can rely on this:
    | `insufficient_scope` | 4 | HTTP 403 "Missing required scope", or the agent body `{"error_code":"insufficient_scope","missing_scopes":[...]}`. Run `nocal login` once to pick up newer permissions. If the error comes back after a new login, the CLI cannot do this; use the nocal app. |
    | `not_available_to_apps` | 4 | HTTP 403: the endpoint takes no OAuth tokens at all. Use the nocal app for it. |
    | `organization_required` | 4 | You have no active organization and are in more than one. `details.choices` lists `{"id","name"}`. Pass one id with `--org <id>` (`nocal team list`) or `-f organization_id=<id>` (`nocal api`). |
-   | `network_error` | 5 | The CLI could not reach the API or the auth server. |
+   | `network_error` | 5 | The CLI could not reach the API or the auth server, or (`nocal update`, `nocal app install`) the download site. |
    | `conflict` | 6 | A write was refused because the data changed since it was read. |
    | `weekly_note_exists` | 6 | `nocal week start`: the week's note already has text, so it was not changed. The error has the note's id as `note_id`. |
    | `confirmation_required` | 2 | A command that deletes or discards data ran without a terminal and without `--yes`. Nothing was sent. |
@@ -1286,6 +1338,8 @@ Scripts and agents can rely on this:
    | `command_removed` | 2 | A command that was removed. The message names what to use instead. Nothing was sent. |
    | `agent_not_allowed` | 2 | An AI agent ran `nocal update`, `nocal setup --yes`, `nocal agent install` or `nocal agent uninstall`. Only the user runs those. Nothing was changed. Also `nocal ask` or `nocal agent test` inside a nocal agent run (`NOCAL_AGENT_RUN` or `NOCAL_RUN_TOKEN` is set). |
    | `update_failed` | 1 | `nocal update` could not check or put the new nocal in place: no build for this computer, a checksum that does not match, a new build that did not run, a source checkout, or a `nocal` that is a symlink or can't be written. Nothing was changed. |
+   | `no_desktop_app` | 2 | `nocal app install` on Linux or another system with no nocal desktop app. Nothing was changed. |
+   | `app_install_failed` | 1 | `nocal app install` could not install the desktop app: the feed can't be parsed or names a file outside its folder, the download does not match the feed's size or SHA-512, the app is not nocal's signed build of the feed's version, the app is open, the installer failed, or the folder can't be written. The message says whether anything was changed. When the feed or the download can't be reached or times out, the error is `network_error` (5) instead. |
    | `port_in_use` | 1 | `nocal agent serve`, `install`, `pair` or `setup`: another program has the companion's port, or `nocal agent serve` runs in a terminal. Close it, or pass `--port`. Nothing was registered. |
    | `install_failed` | 1 | `nocal agent install` could not set up the service: launchctl, systemctl or schtasks failed, Linux has no systemd user session, the system has no service nocal knows, or nocal runs from the npx cache. What it registered was removed. The message says what to do. |
    | `harness_missing` | 1 | `nocal ask`: the coding-agent CLI is not installed, or nocal can't start it. The message names the fix. |
@@ -1335,6 +1389,7 @@ Scripts and agents can rely on this:
 | `nocal completion` | A shell script, not JSON. |
 | `nocal setup` | `{"asked","run":[...],"signed_in","completions","skill","installed","agent_companion"}` (`completions` and `skill` are the paths this run wrote, or `null`; `installed` is true when this run installed nocal with npm, from npx; `agent_companion` is true when this run set up or checked the agent companion and it answered) |
 | `nocal update` | `{"version","was","updated","method"}` (`method` is `binary`, `npm` or `pnpm`) |
+| `nocal app install` | `{"version","was","installed","path"}` (`was` and `path` may be `null`) |
 | `nocal notes list` | `{"items":[note],"next"}` |
 | `nocal notes get` | `note` plus `"content_markdown"` |
 | `nocal notes create` | `note` |

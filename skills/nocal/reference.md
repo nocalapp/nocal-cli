@@ -39,6 +39,7 @@ appear. Ignore fields you do not know. A missing value is `null`.
 | `nocal needs-you dismiss` | `{"key","until"}` |
 | `nocal proposals list` | `{"items":[proposal],"next":null,"truncated"}` |
 | `nocal proposals get` | `proposal` |
+| `nocal app install` | `{"version","was","installed","path"}` (`was` and `path` may be `null`) |
 | `nocal login` | `{"logged_in":true,"api_url","user"}` (`user` may be `null`) |
 | `nocal config list` | `{"profile","values":{"api_url","output","org","timeout"}}` (unset keys are `null`) |
 | `nocal config get` | `{"profile","key","value"}` (`value` is `null` when not set) |
@@ -349,7 +350,8 @@ Error codes (exit code in brackets): `usage` (2), `approve_requires_nocal` (2),
 `harness_not_logged_in` (1), `harness_failed` (1), `budget_exceeded` (1),
 `run_cancelled` (1), `agent_runs_not_entitled` (4), `run_in_progress` (4),
 `rate_limited` (4), `invalid_previous_run_id` (4), `conversation_not_found`
-(4), `error` (1). More may be added.
+(4), `no_desktop_app` (2), `app_install_failed` (1), `error` (1). More may
+be added.
 
 - `agent_not_allowed`: an AI agent ran `nocal update`, `nocal setup --yes`,
   `nocal agent install` or `nocal agent uninstall`. Only the user runs
@@ -373,6 +375,12 @@ Error codes (exit code in brackets): `usage` (2), `approve_requires_nocal` (2),
 - `install_failed`: `nocal agent install` could not set up the service that
   starts the companion at login. What it registered was removed. Show the
   user the message: it says what to do.
+- `no_desktop_app`: `nocal app install` on Linux. There is no desktop app
+  for it yet. `app_install_failed`: the download, its signature or the
+  install failed, or the desktop app is open. Show the user the message:
+  it says what to do and whether anything was changed. When the feed or
+  the download can't be reached or times out, the error is
+  `network_error` (5): try again later.
 
 - `approve_requires_nocal`: the request targets an agent approve or reject
   path, or `/mcp`. The CLI never approves or rejects agent proposals;

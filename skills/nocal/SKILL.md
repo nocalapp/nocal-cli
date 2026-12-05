@@ -456,6 +456,24 @@ prints `{"path","bytes"}`. `-i` prints the status and headers to stderr.
 `/mcp`, for every method. It sends nothing and exits 2 with
 `approve_requires_nocal`.
 
+## 12. Install the desktop app
+
+Run this only when the user asked for the nocal desktop app, for example
+to set up their computer or a teammate's:
+
+```sh
+nocal app install --yes --json
+```
+
+- It works on macOS and Windows. On Linux it exits 2 with
+  `no_desktop_app`: tell the user to use nocal in the browser.
+- It checks the download and its signature before it installs anything.
+  When the same or a newer version is installed, it does nothing
+  (`"installed":false`). The app updates itself after that.
+- When the desktop app is open, it fails with `app_install_failed` and
+  changes nothing. Ask the user to quit the app, then run it again.
+- It downloads about 140 MB. Progress goes to stderr.
+
 ## Exit codes
 
 | Code | Meaning | What to do |

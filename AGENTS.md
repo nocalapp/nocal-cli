@@ -221,6 +221,7 @@ each command's help text byte for byte with `help-text.json`. See
 | `crates/nocal/src/style.rs` | `Pen`: the marks (`✓`, `!`, `✗`, `›`, `$`) and colours for setup, update and the notice. Colour only at a terminal, off with NO_COLOR or TERM=dumb. |
 | `crates/nocal/src/browser.rs` | Opens a URL in the browser, never through a shell. |
 | `crates/nocal/src/signals.rs` | Ctrl-C, SIGTERM and SIGHUP for `agent serve`, `agent test` and `ask`. |
+| `crates/nocal/src/desktop_app.rs`, `desktop_app/` | The desktop app for `nocal app install` and `setup`: the feeds (`mac/latest-mac.yml`, `win/latest.yml`), the zip choice, the streamed download (through `update::open_from_site`) with its SHA-512 check, the macOS checks (`codesign` against `MAC_REQUIREMENT`, `spctl`, bundle id, version), the running-app check, the rename-only swap and the cleanup of a stopped install (it puts an old copy back only when it passes the same checks), the install lock (`desktop-app.lock` in the config folder), and the Windows program lookup and signer check (`WINDOWS_SIGNER`) and silent installer. Programs run through `agent::service::exec_with`, with a timeout. `NOCAL_APP_FEED` and `NOCAL_APP_DIR` are read only by debug builds, for the tests. |
 | `crates/nocal/src/update.rs`, `update/` | The update helpers and the update notice (every 4 hours, in the background; `update-check.json`). |
 | `crates/nocal/src/auth/` | PKCE, the loopback callback server and its page, the OAuth client, the token store and the session. |
 | `crates/nocal/src/skill_tests.rs` | Checks that `skills/nocal/*.md` names only real commands and flags, and its frontmatter. |
@@ -241,7 +242,8 @@ each command's help text byte for byte with `help-text.json`. See
 | `crates/nocal/src/commands/proposals.rs` | `proposals list` and `proposals get` (read only; never approve or reject). |
 | `crates/nocal/src/commands/api.rs` | `api`: a raw request to the REST API. |
 | `crates/nocal/src/commands/login.rs`, `logout.rs` | `login` (browser or `--with-token`) and `logout`. |
-| `crates/nocal/src/commands/setup.rs`, `setup/` | `setup`: sign in, tab completion, the Claude Code skill and the agent companion, as questions at a terminal; the commands to run without one. |
+| `crates/nocal/src/commands/setup.rs`, `setup/` | `setup`: sign in, tab completion, the Claude Code skill, the agent companion and the desktop app, as questions at a terminal; the commands to run without one. |
+| `crates/nocal/src/commands/app.rs` | `app install`: install the desktop app on macOS and Windows; `no_desktop_app` elsewhere. Its signature check can be skipped only in a debug build (`NOCAL_TEST_SKIP_APP_SIGNATURE`, for the tests). Tests never start a program from a `.app` path: Gatekeeper would show a dialog. |
 | `crates/nocal/src/commands/update.rs` | `update`: replace the one-file binary (checksum, then a `--version` run, then a rename), or update an npm install with npm. |
 | `crates/nocal/src/commands/agent.rs` | `agent serve`, `install`, `uninstall`, `status`, `pair`, `unpair`, `engines` and `test`: the companion and its always-on service, and the engines `nocal ask` uses. Also `agent_run()`: the variables that mark an AI agent's run (`NOCAL_AGENT`, `CLAUDECODE` and others). Agents get no notice and may not run `update` or `setup --yes`. |
 | `crates/nocal/src/commands/ask.rs` | `ask`: run nocal's agent through the user's own Claude Code, Codex or Gemini CLI (`--engine`, `--model`, `--continue`, `--conversation`). Refuses inside a nocal agent run (`agent_not_allowed`). |

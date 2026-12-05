@@ -1,0 +1,23 @@
+{
+  "cases": [
+    {
+      "name": "unknown flag",
+      "argv": [
+        "app",
+        "install",
+        "--force"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": null,
+        "stderr": {
+          "error": {
+            "code": "usage",
+            "message": "Unknown option '--force'"
+          }
+        },
+        "requests": []
+      }
+    }
+  ]
+}

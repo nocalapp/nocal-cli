@@ -826,6 +826,17 @@ const MAX_REDIRECTS: usize = 20;
 /// `network_error` when the site can't be reached, and `update_failed`
 /// when a redirect ends on a host that is not allowed (see `allowed_download`).
 pub fn get_from_site(url: &str, timeout_ms: u64) -> Result<SiteReply> {
+    let (status, mut reader) = open_from_site(url, timeout_ms)?;
+    let mut body = Vec::new();
+    reader
+        .read_to_end(&mut body)
+        .map_err(|e| crate::http::read_error(url, &e))?;
+    Ok(SiteReply { status, body })
+}
+
+/// Like `get_from_site`, but gives the status and the body unread, to
+/// stream a large file.
+pub fn open_from_site(url: &str, timeout_ms: u64) -> Result<(u16, Box<dyn Read>)> {
     let start = Instant::now();
     let fail =
         |reason: &str| network_error(url, SendError::Other(format!("fetch failed ({reason})")));
@@ -862,15 +873,7 @@ pub fn get_from_site(url: &str, timeout_ms: u64) -> Result<SiteReply> {
                 "{url} sent nocal to {landed}, which is not a nocal download host. Nothing was changed."
             )));
         }
-        let mut body = Vec::new();
-        let mut reader = raw.body;
-        reader
-            .read_to_end(&mut body)
-            .map_err(|e| crate::http::read_error(url, &e))?;
-        return Ok(SiteReply {
-            status: raw.status,
-            body,
-        });
+        return Ok((raw.status, raw.body));
     }
     Err(fail("redirect count exceeded"))
 }
