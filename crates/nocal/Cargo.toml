@@ -1,7 +1,7 @@
 [package]
 name = "nocal"
 # Keep in step with npm/cli/package.json: a unit test checks it.
-version = "0.3.2"
+version = "0.4.0"
 description = "Command-line client for the nocal REST API, for scripts and coding agents."
 edition.workspace = true
 rust-version.workspace = true

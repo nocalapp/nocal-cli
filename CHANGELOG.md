@@ -6,6 +6,8 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
 ### Added
 
 - `nocal app install` installs the nocal desktop app on macOS and Windows.
