@@ -6,6 +6,8 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-07
+
 ### Added
 
 - The companion's `GET /v1/harnesses` adds `defaultModel` to each CLI: the
