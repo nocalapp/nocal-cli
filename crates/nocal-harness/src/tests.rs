@@ -1485,3 +1485,97 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK"}'"#,
     fake.setup.default_model = None;
     assert_eq!(model_arg(&fake, request("d4", None, 30)), None);
 }
+
+#[test]
+fn claude_settings_model_is_skipped_when_its_env_picks_another_provider() {
+    let home = TempDir::new();
+    let settings = home.0.join(".claude/settings.json");
+    for key in [
+        "ANTHROPIC_BASE_URL",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_VERTEX",
+        "ANTHROPIC_MODEL",
+    ] {
+        write(
+            &settings,
+            &format!(r#"{{"model":"opus","env":{{"{key}":"1"}}}}"#),
+        );
+        assert_eq!(
+            default_model_in(Harness::ClaudeCode, Some(&home.0), &no_env),
+            None,
+            "{key}"
+        );
+    }
+    // Other env keys, or a blank value, keep the model.
+    write(
+        &settings,
+        r#"{"model":"opus","env":{"DISABLE_TELEMETRY":"1","ANTHROPIC_BASE_URL":""}}"#,
+    );
+    assert_eq!(
+        default_model_in(Harness::ClaudeCode, Some(&home.0), &no_env).as_deref(),
+        Some("opus")
+    );
+    // The process env still counts: the run inherits it.
+    write(
+        &settings,
+        r#"{"model":"opus","env":{"CLAUDE_CODE_USE_BEDROCK":"1"}}"#,
+    );
+    let env = |k: &str| (k == "ANTHROPIC_MODEL").then(|| "sonnet".to_string());
+    assert_eq!(
+        default_model_in(Harness::ClaudeCode, Some(&home.0), &env).as_deref(),
+        Some("sonnet")
+    );
+}
+
+#[test]
+fn codex_config_model_is_none_for_another_provider_a_profile_or_oss() {
+    use super::codex::config_model;
+    let model = "model = \"gpt-6.2-sol\"\n";
+    assert_eq!(
+        config_model(&format!("model_provider = \"openai\"\n{model}")),
+        Some("gpt-6.2-sol".into())
+    );
+    assert_eq!(
+        config_model(&format!("oss = false\n{model}")),
+        Some("gpt-6.2-sol".into())
+    );
+    for setting in [
+        "model_provider = \"ollama\"",
+        "model_provider = \"azure\" # work",
+        "model_provider = 5",
+        "profile = \"fast\"",
+        "oss = true",
+    ] {
+        assert_eq!(
+            config_model(&format!("{model}{setting}\n")),
+            None,
+            "{setting}"
+        );
+        assert_eq!(
+            config_model(&format!("{setting}\n{model}")),
+            None,
+            "{setting}"
+        );
+    }
+    // Inside a table, they are not the top level.
+    assert_eq!(
+        config_model(&format!(
+            "{model}[model_providers.x]\nprofile = \"a\"\noss = true\n"
+        )),
+        Some("gpt-6.2-sol".into())
+    );
+}
+
+#[test]
+fn codex_config_model_is_none_after_a_top_level_multi_line_string() {
+    use super::codex::config_model;
+    for open in ["\"\"\"", "'''"] {
+        let text = format!("notes = {open}\nmodel = \"fake\"\n{open}\nmodel = \"gpt-6.2-sol\"\n");
+        assert_eq!(config_model(&text), None, "{open}");
+    }
+    // One in a table does not count.
+    assert_eq!(
+        config_model("model = \"gpt-6.2-sol\"\n[x]\nnotes = \"\"\"\n"),
+        Some("gpt-6.2-sol".into())
+    );
+}

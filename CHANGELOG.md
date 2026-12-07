@@ -18,7 +18,13 @@ All notable changes to the nocal CLI go here. The format follows
     `model`) in `~/.gemini/settings.json`.
 
   The files are only read. A value that is not a plain model name counts
-  as no default.
+  as no default. So does a default the run may not be able to use, because
+  runs skip the CLI's provider settings: a Claude Code settings `model`
+  whose file's `env` sets `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_BEDROCK`,
+  `CLAUDE_CODE_USE_VERTEX` or `ANTHROPIC_MODEL`, and a Codex config with a
+  top-level `model_provider` other than `openai`, a `profile`, `oss = true`
+  or a multi-line string. `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are read
+  from the companion's own env, not the login shell's.
 
 ### Changed
 

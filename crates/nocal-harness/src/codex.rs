@@ -47,7 +47,8 @@ pub const DISABLED_FEATURES: &[&str] = &[
 
 /// The user's default model: the top-level `model` in `$CODEX_HOME/config.toml`
 /// or `~/.codex/config.toml`. The run skips that file (`--ignore-user-config`),
-/// so `run` passes this as `--model` to keep the user's choice.
+/// so `run` passes this as `--model` to keep the user's choice. `CODEX_HOME`
+/// is read from the host process's own env, not the login shell's.
 pub fn default_model(home: Option<&Path>, var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     let dir = match super::set_var(var, "CODEX_HOME") {
         Some(dir) => PathBuf::from(dir),
@@ -56,32 +57,46 @@ pub fn default_model(home: Option<&Path>, var: &dyn Fn(&str) -> Option<String>) 
     config_model(&super::read_small(&dir.join("config.toml"))?)
 }
 
+/// A TOML value that is one quoted string on its line, with an optional
+/// comment after it. None for anything else.
+fn line_string(value: &str) -> Option<String> {
+    let quote = value.chars().next().filter(|q| *q == '"' || *q == '\'')?;
+    let rest = &value[1..];
+    let end = rest.find(quote)?;
+    let after = rest[end + 1..].trim();
+    (after.is_empty() || after.starts_with('#')).then(|| rest[..end].to_string())
+}
+
 /// A top-level `model = "..."` in TOML text: before the first `[table]`.
 /// A small line reader, not a full TOML parser; anything it can't read
-/// gives None.
+/// gives None. Also None when the top level picks another provider
+/// (`model_provider` not `openai`), a `profile` or `oss = true`: the run
+/// skips those settings, so the model may not work there. A multi-line
+/// string at the top level also gives None, since its lines can't be read
+/// one by one.
 pub fn config_model(text: &str) -> Option<String> {
+    let mut model = None;
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('[') {
-            return None;
+            break;
         }
         let Some((key, value)) = line.split_once('=') else {
             continue;
         };
-        if key.trim() != "model" {
-            continue;
-        }
         let value = value.trim();
-        let quote = value.chars().next().filter(|q| *q == '"' || *q == '\'')?;
-        let rest = &value[1..];
-        let end = rest.find(quote)?;
-        let after = rest[end + 1..].trim();
-        if !(after.is_empty() || after.starts_with('#')) {
+        if value.starts_with("\"\"\"") || value.starts_with("'''") {
             return None;
         }
-        return Some(rest[..end].to_string());
+        match key.trim() {
+            "model" => model = Some(line_string(value)?),
+            "model_provider" if line_string(value).as_deref() != Some("openai") => return None,
+            "profile" => return None,
+            "oss" if value.split('#').next().map(str::trim) != Some("false") => return None,
+            _ => {}
+        }
     }
-    None
+    model
 }
 
 /// A path or URL as a TOML string for a `-c key=value` override.
