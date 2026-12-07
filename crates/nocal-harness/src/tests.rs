@@ -263,7 +263,8 @@ fn args_without_model() {
             "--permission-mode",
             "default",
             "--settings",
-            r#"{"disableAllHooks":false}"#,
+            r#"{"disableAllHooks":false,"disableSkillShellExecution":true}"#,
+            "--no-session-persistence",
             "--append-system-prompt-file",
             "/cache/local-agent/run1/system.md",
             "--mcp-config",
@@ -278,7 +279,6 @@ fn args_without_model() {
         "--tools",
         "--strict-mcp-config",
         "--setting-sources",
-        "--no-session-persistence",
         "--system-prompt-file",
         "dontAsk",
         "bypass",
@@ -794,13 +794,17 @@ fn claude_ask(id: &str, tool: &str, input: Value) -> String {
 }
 
 fn claude_hook(id: &str, tool: &str) -> String {
+    claude_hook_with(id, tool, json!({}))
+}
+
+fn claude_hook_with(id: &str, tool: &str, tool_input: Value) -> String {
     json!({
         "type": "control_request",
         "request_id": id,
         "request": {
             "subtype": "hook_callback",
             "callback_id": "nocal_guard",
-            "input": { "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {} },
+            "input": { "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input },
             "tool_use_id": "tu"
         }
     })
@@ -830,19 +834,28 @@ fn claude_asks_for_shell_write_web_and_other_mcp_tools() {
             "Write",
             json!({"file_path": "/h/a.txt", "content": "x"}),
             "Edit a file",
-            "/h/a.txt",
+            "/h/a.txt\n\nNew text:\nx",
         ),
         (
             "Edit",
-            json!({"file_path": "/h/b.txt"}),
+            json!({"file_path": "/h/b.txt", "old_string": "a", "new_string": "b"}),
             "Edit a file",
-            "/h/b.txt",
+            "/h/b.txt\n\nReplace:\na\n\nWith:\nb",
+        ),
+        (
+            "MultiEdit",
+            json!({"file_path": "/h/c.txt", "edits": [
+                {"old_string": "1", "new_string": "2"},
+                {"old_string": "3", "new_string": "4"}
+            ]}),
+            "Edit a file",
+            "/h/c.txt\n\nReplace:\n1\n\nWith:\n2\n\nReplace:\n3\n\nWith:\n4",
         ),
         (
             "NotebookEdit",
-            json!({"notebook_path": "/h/n.ipynb"}),
+            json!({"notebook_path": "/h/n.ipynb", "cell_id": "c1", "new_source": "print(1)"}),
             "Edit a file",
-            "/h/n.ipynb",
+            "/h/n.ipynb\n\nCell:\nc1\n\nNew text:\nprint(1)",
         ),
         (
             "WebFetch",
@@ -888,7 +901,7 @@ fn claude_asks_for_shell_write_web_and_other_mcp_tools() {
 }
 
 #[test]
-fn claude_safe_tools_pass_without_asking() {
+fn claude_safe_tools_pass_the_hook() {
     let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
     parser.take_input();
     for tool in [
@@ -898,24 +911,10 @@ fn claude_safe_tools_pass_without_asking() {
         "TodoWrite",
         "Task",
         "Agent",
+        "Skill",
         "ExitPlanMode",
         "mcp__nocal__events_list",
     ] {
-        let input = json!({"x": 1});
-        assert_eq!(
-            parser.line(&claude_ask("r1", tool, input.clone())),
-            [],
-            "{tool}"
-        );
-        assert_eq!(
-            inputs(parser.as_mut()),
-            [json!({
-                "type": "control_response",
-                "response": { "subtype": "success", "request_id": "r1",
-                    "response": { "behavior": "allow", "updatedInput": input } }
-            })],
-            "{tool}"
-        );
         parser.line(&claude_hook("h1", tool));
         assert_eq!(
             inputs(parser.as_mut())[0]["response"]["response"],
@@ -923,6 +922,112 @@ fn claude_safe_tools_pass_without_asking() {
             "{tool}"
         );
     }
+}
+
+#[test]
+fn claude_a_subagent_with_isolation_asks() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    for (tool, isolation) in [("Agent", "remote"), ("Task", "worktree")] {
+        let input = json!({"prompt": "go", "isolation": isolation});
+        parser.line(&claude_hook_with("h1", tool, input.clone()));
+        assert_eq!(
+            inputs(parser.as_mut())[0]["response"]["response"]["hookSpecificOutput"]["permissionDecision"],
+            "ask",
+            "{tool}"
+        );
+        let events = parser.line(&claude_ask("r1", tool, input));
+        assert!(
+            matches!(&events[..], [LocalAgentEvent::Permission { tool: t, .. }] if t == tool),
+            "{tool}: {events:?}"
+        );
+    }
+}
+
+#[test]
+fn claude_asks_the_user_even_for_a_safe_tool_its_rules_sent() {
+    // can_use_tool only comes when the user's own rules say ask: the user
+    // answers, not nocal. Plan-mode tools are answered at once.
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    let events = parser.line(&claude_ask("r1", "Read", json!({"file_path": "/h/a"})));
+    assert_eq!(
+        events,
+        [LocalAgentEvent::Permission {
+            id: "p1".into(),
+            tool: "Read".into(),
+            title: "Use Read".into(),
+            detail: "file_path: /h/a".into(),
+        }]
+    );
+    assert!(inputs(parser.as_mut()).is_empty());
+    for tool in ["EnterPlanMode", "ExitPlanMode"] {
+        let input = json!({"plan": "x"});
+        assert_eq!(parser.line(&claude_ask("r2", tool, input.clone())), []);
+        assert_eq!(
+            inputs(parser.as_mut()),
+            [json!({
+                "type": "control_response",
+                "response": { "subtype": "success", "request_id": "r2",
+                    "response": { "behavior": "allow", "updatedInput": input } }
+            })],
+            "{tool}"
+        );
+    }
+}
+
+#[test]
+fn claude_denies_a_request_too_long_to_show() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    // Exactly the cap: shown whole.
+    let fits = "a".repeat(DETAIL_CHARS);
+    let events = parser.line(&claude_ask("r1", "Bash", json!({"command": fits})));
+    assert!(
+        matches!(&events[..], [LocalAgentEvent::Permission { detail, .. }] if *detail == fits),
+        "not shown whole"
+    );
+    // One more: denied at once, with no event to approve.
+    let long = "a".repeat(DETAIL_CHARS + 1);
+    assert_eq!(
+        parser.line(&claude_ask("r2", "Bash", json!({"command": long}))),
+        []
+    );
+    assert_eq!(
+        inputs(parser.as_mut()),
+        [json!({
+            "type": "control_response",
+            "response": { "subtype": "success", "request_id": "r2",
+                "response": { "behavior": "deny", "message": TOO_LONG } }
+        })]
+    );
+}
+
+#[test]
+fn claude_fails_closed_when_the_hook_is_refused() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    let events = parser.line(
+        r#"{"type":"control_response","response":{"subtype":"error","request_id":"nocal_init","error":"hooks off"}}"#,
+    );
+    assert!(
+        matches!(&events[..], [LocalAgentEvent::Done { ok: false, error: Some(e), .. }] if e.contains("hooks off")),
+        "{events:?}"
+    );
+    // The first message never goes.
+    assert!(inputs(parser.as_mut()).is_empty());
+    assert!(parser.input_done());
+}
+
+#[test]
+fn claude_a_cancelled_request_is_withdrawn() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    parser.line(&claude_ask("r1", "Bash", json!({"command": "ls"})));
+    parser.line(r#"{"type":"control_cancel_request","request_id":"r1"}"#);
+    assert_eq!(parser.take_withdrawn(), ["p1"]);
+    assert!(!parser.answer("p1", true));
+    assert!(inputs(parser.as_mut()).is_empty());
 }
 
 #[test]
@@ -1251,7 +1356,9 @@ fn codex_handshake_lists_servers_and_makes_them_ask() {
     // Two pages of servers: a plugin's server is not under mcp_servers.
     let (_, input) = feed(
         parser.as_mut(),
-        &[r#"{"id":2,"result":{"data":[{"name":"github","pluginId":null}],"nextCursor":"c2"}}"#],
+        &[
+            r#"{"id":2,"result":{"data":[{"name":"github","pluginId":null,"tools":{"create_issue":{},"a.b":{}}},{"name":"dotted.name","pluginId":null}],"nextCursor":"c2"}}"#,
+        ],
     );
     assert_eq!(input[0]["params"]["cursor"], "c2");
     let (_, input) = feed(
@@ -1269,11 +1376,13 @@ fn codex_handshake_lists_servers_and_makes_them_ask() {
     assert_eq!(p["approvalsReviewer"], "user");
     assert_eq!(p["sandbox"], "read-only");
     assert_eq!(p["developerInstructions"], "You are nocal.");
-    assert!(p.get("ephemeral").is_none());
+    assert_eq!(p["ephemeral"], true);
     assert_eq!(
         p["config"],
         json!({
             "mcp_servers.github.default_tools_approval_mode": "prompt",
+            "mcp_servers.github.tools.create_issue.approval_mode": "prompt",
+            "plugins.figma@x.mcp_servers.figma.default_tools_approval_mode": "prompt",
             "mcp_servers.linear.default_tools_approval_mode": "prompt",
         })
     );
@@ -1326,8 +1435,8 @@ fn codex_approvals_become_permission_events() {
         parser.as_mut(),
         &[
             r#"{"id":10,"method":"item/commandExecution/requestApproval","params":{"threadId":"t","turnId":"u","itemId":"i1","command":"rm -rf build","cwd":"/h"}}"#,
-            r#"{"method":"item/started","params":{"item":{"type":"fileChange","id":"i2","changes":[{"path":"/h/a.txt","kind":"add","diff":""},{"path":"/h/b.txt","kind":"update","diff":""}]}}}"#,
-            r#"{"id":11,"method":"item/fileChange/requestApproval","params":{"threadId":"t","turnId":"u","itemId":"i2"}}"#,
+            r#"{"method":"item/started","params":{"item":{"type":"fileChange","id":"i2","changes":[{"path":"/h/a.txt","kind":"add","diff":""},{"path":"/h/b.txt","kind":"update","diff":"-x\n+y"}]}}}"#,
+            r#"{"id":11,"method":"item/fileChange/requestApproval","params":{"threadId":"t","turnId":"u","itemId":"i2","grantRoot":"/h"}}"#,
             r#"{"id":12,"method":"mcpServer/elicitation/request","params":{"threadId":"t","turnId":"u","serverName":"github","mode":"form","message":"Allow create_issue?","requestedSchema":{},"_meta":{"codex_approval_kind":"mcp_tool_call","tool_name":"create_issue"}}}"#,
             r#"{"id":13,"method":"item/permissions/requestApproval","params":{"threadId":"t","turnId":"u","itemId":"i3","cwd":"/h","reason":"Needs the network","permissions":{"network":{"enabled":true}}}}"#,
             r#"{"id":14,"method":"item/tool/requestUserInput","params":{}}"#,
@@ -1343,7 +1452,12 @@ fn codex_approvals_become_permission_events() {
         events,
         [
             p("p1", "shell", "Run a command", "rm -rf build"),
-            p("p2", "apply_patch", "Edit a file", "/h/a.txt\n/h/b.txt"),
+            p(
+                "p2",
+                "apply_patch",
+                "Edit a file",
+                "/h/a.txt\n\n/h/b.txt\n-x\n+y\n\nAlso allows writes anywhere under: /h",
+            ),
             p(
                 "p3",
                 "github.create_issue",
@@ -2238,5 +2352,72 @@ fn codex_config_model_is_none_after_a_top_level_multi_line_string() {
     assert_eq!(
         config_model("model = \"gpt-6.2-sol\"\n[x]\nnotes = \"\"\"\n"),
         Some("gpt-6.2-sol".into())
+    );
+}
+
+#[test]
+fn gemini_never_picks_an_always_option() {
+    let mut parser =
+        Harness::GeminiCli.parser(&request_for(Harness::GeminiCli, "r", None), Path::new("/h"));
+    parser.take_input();
+    // Only "always" options: Allow and Deny both cancel, which denies.
+    let options = r#"[{"optionId":"a","name":"Always","kind":"allow_always"},{"optionId":"r","name":"Never","kind":"reject_always"}]"#;
+    let ask = |id: u32| {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":{id},"method":"session/request_permission","params":{{"sessionId":"s-1","toolCall":{{"toolCallId":"x","title":"ls","kind":"execute","rawInput":{{"command":"ls"}}}},"options":{options}}}}}"#
+        )
+    };
+    feed(parser.as_mut(), &[&ask(30), &ask(31)]);
+    assert!(parser.answer("p1", true));
+    assert!(parser.answer("p2", false));
+    let cancelled = json!({ "outcome": "cancelled" });
+    let replies = inputs(parser.as_mut());
+    assert_eq!(replies[0]["result"]["outcome"], cancelled);
+    assert_eq!(replies[1]["result"]["outcome"], cancelled);
+}
+
+#[test]
+fn gemini_rejects_a_request_too_long_to_show() {
+    let mut parser =
+        Harness::GeminiCli.parser(&request_for(Harness::GeminiCli, "r", None), Path::new("/h"));
+    parser.take_input();
+    let long = "a".repeat(DETAIL_CHARS + 1);
+    let line = format!(
+        r#"{{"jsonrpc":"2.0","id":40,"method":"session/request_permission","params":{{"sessionId":"s-1","toolCall":{{"toolCallId":"x","title":"run","kind":"execute","rawInput":{{"command":"{long}"}}}},"options":[{{"optionId":"no","name":"Deny","kind":"reject_once"}}]}}}}"#
+    );
+    let (events, input) = feed(parser.as_mut(), &[&line]);
+    assert_eq!(events, []);
+    assert_eq!(
+        input,
+        [
+            json!({ "jsonrpc": "2.0", "id": 40, "result": { "outcome": { "outcome": "selected", "optionId": "no" } } })
+        ]
+    );
+}
+
+#[test]
+fn codex_a_resolved_request_is_withdrawn_and_a_long_one_declined() {
+    let mut parser =
+        Harness::Codex.parser(&request_for(Harness::Codex, "r", None), Path::new("/h"));
+    parser.take_input();
+    let (events, _) = feed(
+        parser.as_mut(),
+        &[
+            r#"{"id":10,"method":"item/commandExecution/requestApproval","params":{"threadId":"t","turnId":"u","itemId":"i1","command":"ls"}}"#,
+            r#"{"method":"serverRequest/resolved","params":{"threadId":"t","requestId":10}}"#,
+        ],
+    );
+    assert_eq!(events.len(), 1);
+    assert_eq!(parser.take_withdrawn(), ["p1"]);
+    assert!(!parser.answer("p1", true));
+    let long = "a".repeat(DETAIL_CHARS + 1);
+    let line = format!(
+        r#"{{"id":11,"method":"item/commandExecution/requestApproval","params":{{"threadId":"t","turnId":"u","itemId":"i2","command":"{long}"}}}}"#
+    );
+    let (events, input) = feed(parser.as_mut(), &[&line]);
+    assert_eq!(events, []);
+    assert_eq!(
+        input,
+        [json!({ "id": 11, "result": { "decision": "decline" } })]
     );
 }

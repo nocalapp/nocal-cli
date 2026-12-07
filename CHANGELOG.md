@@ -11,7 +11,9 @@ All notable changes to the nocal CLI go here. The format follows
 - Local runs (the companion, `nocal ask` and `nocal agent test`) now use
   your full setup for Claude Code, Codex and Gemini CLI: built-in tools,
   your MCP servers, instruction files, settings, plugins and extensions,
-  with session history on. They work in your home folder. nocal's prompt is
+  with session history off for nocal's own runs (Claude Code
+  `--no-session-persistence`, an ephemeral Codex thread). They work in your
+  home folder. nocal's prompt is
   added after the CLI's own prompt instead of replacing it.
   - Claude Code runs with stream-json input, `--permission-mode default`
     and `--append-system-prompt-file`.
@@ -21,8 +23,12 @@ All notable changes to the nocal CLI go here. The format follows
 - A guard is always on. Shell commands, file writes and edits, web fetch
   and search, and tools on MCP servers other than nocal's ask first, even
   when your own allow list permits them. Reads, todo and plan tools,
-  subagents and nocal's tools run without asking. Stop, the end of the
-  time budget, or the stream going away denies every open ask.
+  subagents and nocal's tools run without asking; a Claude Code subagent
+  with an `isolation` asks, and skills can't run shell commands inline.
+  Stop, the end of the time budget, or the stream going away denies every
+  open ask. An ask's detail shows the full command or change; one over
+  20000 characters is denied at once. The README and
+  `crates/nocal-harness/CONTRACT.md` list the known limits.
 - `nocal ask` asks on the terminal (stderr, `y` to allow). Without a
   terminal it denies and prints a note. `nocal agent test` denies every
   ask.
@@ -34,7 +40,8 @@ All notable changes to the nocal CLI go here. The format follows
   `{"type":"permission","id","tool","title","detail"}`.
 - `POST /v1/runs/<runId>/permissions/<id>` with `{"allow": bool}` answers
   it: 204, or 404 `no_request` when the run has no open request with that
-  id. Same pairing and checks as the other run routes.
+  id, or the CLI took the request back, or another origin started the run.
+  Same pairing and checks as the other run routes.
 - `nocal-harness`: `RunControl` (`cancel`, `answer(id, allow)`) replaces
   the cancel flag `run` took, and `RunSetup` gains `work_dir`. See
   `crates/nocal-harness/CONTRACT.md`.

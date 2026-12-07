@@ -130,7 +130,8 @@ struct DetectCache {
 struct Inner {
     opts: CompanionOptions,
     port: u16,
-    running: Mutex<HashMap<String, RunControl>>,
+    /// Each running run: its control and the origin that started it.
+    running: Mutex<HashMap<String, (RunControl, String)>>,
     detect_cache: Mutex<DetectCache>,
     detecting: Mutex<()>,
     connections: AtomicUsize,
@@ -159,7 +160,7 @@ impl Companion {
     pub fn close(&self) {
         let inner = &self.inner;
         inner.stop.store(true, Ordering::SeqCst);
-        for control in inner.running.lock().unwrap().values() {
+        for (control, _) in inner.running.lock().unwrap().values() {
             control.cancel();
         }
         let deadline = Instant::now() + CLOSE_WAIT;
@@ -170,7 +171,7 @@ impl Companion {
                     break;
                 }
                 // A run that got in while closing is stopped too.
-                for control in running.values() {
+                for (control, _) in running.values() {
                     control.cancel();
                 }
             }
@@ -639,7 +640,7 @@ fn handle(
         ));
     }
     if req.method == "POST" && path == "/v1/runs" {
-        return start_run(req, stream, headers, inner);
+        return start_run(req, stream, headers, inner, &origin);
     }
     if req.method == "POST"
         && let Some(id) = path
@@ -648,7 +649,7 @@ fn handle(
         && !id.is_empty()
         && !id.contains('/')
     {
-        if let Some(control) = inner.running.lock().unwrap().get(id) {
+        if let Some((control, _)) = inner.running.lock().unwrap().get(id) {
             control.cancel();
         }
         return Ok(Answer::NoContent);
@@ -662,18 +663,20 @@ fn handle(
         && !pid.is_empty()
         && !pid.contains('/')
     {
-        return answer_permission(req, stream, inner, id, pid);
+        return answer_permission(req, stream, inner, &origin, id, pid);
     }
     Err(http(404, "not_found", "No such route."))
 }
 
 /// `POST /v1/runs/<id>/permissions/<pid>` `{"allow": bool}`: the user's
 /// answer to a run's permission request. 404 `no_request` when the run has
-/// no such open request (unknown, answered already, or the run ended).
+/// no such open request (unknown, answered already, or the run ended), and
+/// when the run was started by another origin.
 fn answer_permission(
     req: &Request,
     stream: &mut TcpStream,
     inner: &Arc<Inner>,
+    origin: &str,
     run_id: &str,
     pid: &str,
 ) -> Result<Answer, Failure> {
@@ -681,7 +684,13 @@ fn answer_permission(
     let Some(allow) = body.get("allow").and_then(Value::as_bool) else {
         return Err(http(400, "bad_request", "allow must be true or false."));
     };
-    let control = inner.running.lock().unwrap().get(run_id).cloned();
+    let control = inner
+        .running
+        .lock()
+        .unwrap()
+        .get(run_id)
+        .filter(|(_, started_by)| started_by == origin)
+        .map(|(control, _)| control.clone());
     if control.is_some_and(|c| c.answer(pid, allow)) {
         (inner.opts.log)(&format!(
             "{} {pid} for {run_id}",
@@ -1037,6 +1046,7 @@ fn start_run(
     stream: &mut TcpStream,
     headers: &mut Vec<(String, String)>,
     inner: &Arc<Inner>,
+    origin: &str,
 ) -> Result<Answer, Failure> {
     let opts = &inner.opts;
     let body = read_json(req, stream)?;
@@ -1056,7 +1066,7 @@ fn start_run(
             return Err(http(409, "busy", "Another local run is still running."));
         }
         // Taken before `locate` waits, so a second request can't slip in.
-        running.insert(run.run_id.clone(), control.clone());
+        running.insert(run.run_id.clone(), (control.clone(), origin.to_string()));
     }
     let mut slot = Some(Slot {
         inner,

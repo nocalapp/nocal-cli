@@ -5,7 +5,6 @@
 use crate::http::{ApiClient, ApiRequest, RequestBody};
 use nocal_harness::{CODE_STOPPED, LocalAgentEvent};
 use serde_json::{Map, Value, json};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -301,11 +300,6 @@ fn send(shared: &Shared, mut beat: bool) {
     shared.state.lock().unwrap().in_flight = false;
 }
 
-/// Set by the reporter's `stop`: the run should end.
-pub fn stop_flag(cancel: Arc<AtomicBool>) -> Arc<dyn Fn() + Send + Sync> {
-    Arc::new(move || cancel.store(true, Ordering::SeqCst))
-}
-
 /// A fake API on 127.0.0.1 for tests: records "METHOD path body" and
 /// answers with `answer(n, method, path)` -> (status, JSON body).
 #[cfg(test)]
@@ -373,7 +367,7 @@ pub(crate) mod fake {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn reporter(base: &str, stops: Arc<AtomicUsize>) -> RunReporter {
         let stop: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {

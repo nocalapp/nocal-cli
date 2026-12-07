@@ -53,7 +53,8 @@
         "--permission-mode",
         "default",
         "--settings",
-        "{\"disableAllHooks\":false}",
+        "{\"disableAllHooks\":false,\"disableSkillShellExecution\":true}",
+        "--no-session-persistence",
         "--append-system-prompt-file",
         "/runs/run-1/system.md",
         "--mcp-config",
@@ -73,7 +74,8 @@
         "--permission-mode",
         "default",
         "--settings",
-        "{\"disableAllHooks\":false}",
+        "{\"disableAllHooks\":false,\"disableSkillShellExecution\":true}",
+        "--no-session-persistence",
         "--append-system-prompt-file",
         "/runs/run-1/system.md",
         "--mcp-config",
@@ -267,7 +269,7 @@
           "model": null,
           "lines": [
             "{\"type\":\"control_request\",\"request_id\":\"r1\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"Bash\",\"input\":{\"command\":\"git push\"},\"tool_use_id\":\"tu1\"}}",
-            "{\"type\":\"control_request\",\"request_id\":\"r2\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"Read\",\"input\":{\"file_path\":\"/home/u/a.txt\"},\"tool_use_id\":\"tu2\"}}"
+            "{\"type\":\"control_request\",\"request_id\":\"r2\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"ExitPlanMode\",\"input\":{\"file_path\":\"/home/u/a.txt\"},\"tool_use_id\":\"tu2\"}}"
           ],
           "events": [
             {
@@ -454,6 +456,7 @@
                 "config": {},
                 "cwd": "/home/u",
                 "developerInstructions": "You are nocal.",
+                "ephemeral": true,
                 "model": "gpt-5",
                 "sandbox": "read-only"
               }
@@ -535,6 +538,7 @@
                 "config": {},
                 "cwd": "/home/u",
                 "developerInstructions": "You are nocal.",
+                "ephemeral": true,
                 "model": null,
                 "sandbox": "read-only"
               }

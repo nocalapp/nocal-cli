@@ -911,7 +911,7 @@ fn test(ctx: &Ctx, opts: &OptMap) -> Result<()> {
     }
     let runs = ask_runs_dir(ctx)?;
     let control = nocal_harness::RunControl::new();
-    let result = with_interrupt(control.cancel_flag(), || {
+    let result = with_interrupt(&control, || {
         test_harness(
             h.id,
             model,

@@ -13,13 +13,15 @@ Each run uses the user's full setup for that CLI:
 - all built-in tools, the user's MCP servers, instruction files
   (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`), settings, plugins and
   extensions;
-- session history on;
+- session history off for nocal's own runs (Claude Code
+  `--no-session-persistence`, an ephemeral Codex thread); the run can
+  still read the user's other sessions;
 - the user's home folder as the working folder;
 - nocal's prompt added after the CLI's own prompt, not in place of it;
 - nocal's MCP server added, with the run's token.
 
-A guard is always on. It does not depend on the user's own allow lists or
-modes.
+A guard is always on. For the tools below it overrides the user's own
+allow lists and modes, with the exceptions in Known limits.
 
 | Kind of tool | What happens |
 | --- | --- |
@@ -30,7 +32,10 @@ modes.
 | Reads, todo and plan tools, subagents | Run |
 | nocal's MCP tools | Run |
 
-The user's own deny rules still apply.
+The user's own deny rules still apply. A subagent (Claude Code `Agent` or
+`Task`) with an `isolation` asks, since it can write or run where nocal
+can't see. Claude Code skills can't run shell commands inline
+(`disableSkillShellExecution`).
 
 An ask becomes a `Permission` event. The run waits until the host answers
 it. The host shows it to the user (the nocal app shows an Allow or Deny
@@ -66,10 +71,9 @@ impl RunControl {
     /// Stops the run. Every open permission request is denied.
     pub fn cancel(&self);
     pub fn is_canceled(&self) -> bool;
-    /// The stop flag, for code that sets a flag (a Ctrl-C watcher).
-    pub fn cancel_flag(&self) -> &AtomicBool;
     /// Answers a `Permission` event. False when the run has no such open
-    /// request: unknown, answered already, or the run ended.
+    /// request: unknown, answered already, taken back by the CLI, or the
+    /// run ended.
     pub fn answer(&self, id: &str, allow: bool) -> bool;
 }
 ```
@@ -95,8 +99,12 @@ camelCase. The new event:
 - `title`: a short plain action: `Run a command`, `Edit a file`,
   `Open a web page`, `Search the web`, `Allow more access` or
   `Use <server>`.
-- `detail`: the full command, the file paths, the URL or a summary of the
-  arguments. At most 2000 characters; a longer one ends with `…`.
+- `detail`: the full command; for a file change, the path and the new
+  text or each old and new string (Codex: the paths and the diff, and the
+  folder an Allow also lets it write to); the URL; or the arguments. It
+  is never cut. A request whose detail is over 20000 characters gets no
+  event: the crate denies it at once and tells the model to split it into
+  smaller steps.
 
 The other events (`started`, `text`, `stderr`, `done`) are unchanged.
 
@@ -104,8 +112,8 @@ The other events (`started`, `text`, `stderr`, `done`) are unchanged.
 
 | CLI | How it runs | How it asks |
 | --- | --- | --- |
-| Claude Code | `claude -p` with `--input-format stream-json`, `--permission-prompt-tool stdio`, `--permission-mode default`, `--append-system-prompt-file`, nocal's server in `--mcp-config`, `--allowedTools mcp__nocal` | A `PreToolUse` hook (registered at `initialize` on stdin) answers `ask` for every tool that is not safe, so the user's allow rules and modes cannot skip it. Claude Code then sends `can_use_tool`, which becomes the event. |
-| Codex | `codex app-server` with `approval_policy="on-request"`, `sandbox_mode="read-only"`, web search off, and nocal's server set with `-c` and its tools approved | `thread/start` sets every other MCP server's tools to `prompt`, and `developerInstructions` to nocal's prompt. Approval requests for commands, file changes, more access and MCP tools become the event. |
+| Claude Code | `claude -p` with `--input-format stream-json`, `--permission-prompt-tool stdio`, `--permission-mode default`, `--settings {"disableAllHooks":false,"disableSkillShellExecution":true}`, `--no-session-persistence`, `--append-system-prompt-file`, nocal's server in `--mcp-config`, `--allowedTools mcp__nocal` | A `PreToolUse` hook (registered at `initialize` on stdin) answers `ask` for every tool that is not safe, so the user's allow rules and modes cannot skip it. If Claude Code does not take the hook, the run fails before the first message. Every `can_use_tool` becomes the event (the user's own ask rules included), except the plan-mode tools. |
+| Codex | `codex app-server` with `approval_policy="on-request"`, `sandbox_mode="read-only"`, web search off, and nocal's server set with `-c` and its tools approved | An ephemeral `thread/start` sets every other MCP server to `prompt`, as its default and for each tool it lists (plugin servers under `plugins.<id>`), and `developerInstructions` to nocal's prompt. Approval requests for commands, file changes, more access and MCP tools become the event. `serverRequest/resolved` takes a request back. |
 | Gemini CLI | `gemini --acp --approval-mode default --admin-policy <run folder>/policy.toml` | The admin policy asks for every tool, then allows the safe tools and nocal's server. The admin tier wins over the user's policies. `session/request_permission` becomes the event. nocal's server is added in `session/new`. |
 
 ## Companion HTTP API
@@ -121,7 +129,34 @@ The companion (`nocal agent serve`) streams events as NDJSON on
   open request with that id (unknown, answered already, or the run ended).
 - 400 `bad_request`: the body has no boolean `allow`.
 - The route has the same Host, Origin and pairing checks as the other run
-  routes.
+  routes, and only the origin that started the run can answer (404
+  otherwise).
+- A request the CLI took back gets 404, so the app can drop its card.
 
 The companion reports version 0.6.0 or later in `GET /v1/status` when it
 has this route. The app can require that version before it runs.
+
+## Known limits
+
+The guard can't close these:
+
+- Codex: an `allow` rule in your execpolicy (`rules/*.rules`) runs that
+  command without an ask.
+- Codex: a command the read-only sandbox can run (one that only reads)
+  runs without an ask.
+- Claude Code: your own `PermissionRequest` hooks decide before nocal sees
+  the ask. A hook that allows a tool skips the ask.
+- Claude Code: managed settings with `allowManagedHooksOnly` can turn off
+  nocal's guard hook. If Claude Code refuses the hook, the run fails before
+  it starts; if it takes the hook but never calls it, your own allow rules
+  decide.
+- Codex: nocal sets `shell_environment_policy.exclude` to keep the run
+  token out of shell commands. This replaces your own `exclude` list for
+  the run.
+- Codex: an MCP tool or plugin server whose name has a `.` can't be set
+  to ask in the run's config, so a saved "Always allow" for it still
+  holds. Apps (connectors) are not listed by Codex, so only their default
+  is set to ask, not each tool.
+- Gemini CLI: checked only against a fake CLI in tests, not a real one.
+- Gemini CLI: nocal can't turn its session history off, so its runs may
+  be saved as sessions.

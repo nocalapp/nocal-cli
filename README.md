@@ -1237,12 +1237,13 @@ How it stays safe:
   when the API URL is local.
 - Each run uses your own setup for that CLI: its built-in tools, your MCP
   servers, instruction files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`),
-  settings, plugins and extensions, with session history on. It works in
-  your home folder. nocal's prompt is added after the CLI's own prompt, and
+  settings, plugins and extensions. Its own session is not saved (your
+  other sessions can still be read). It works in your home folder. nocal's prompt is added after the CLI's own prompt, and
   nocal's MCP server is added with the run's token. The run's own files go
   in a private folder (`agent-runs` in the config directory, mode 0700),
   deleted when the run ends.
-- A guard is always on, whatever your own allow lists say. Shell commands,
+- A guard is always on, and for these tools it overrides your own allow
+  lists, with the exceptions in Known limits below. Shell commands,
   file writes and edits, web fetch and search, and tools on any MCP server
   other than nocal's ask first. Reads, todo and plan tools, subagents and
   nocal's tools run without asking. Each ask streams to the page as a
@@ -1275,6 +1276,31 @@ How it stays safe:
 - One run at a time. A run stops at its time budget, on Stop, or when the
   page goes away. A run that does not exit is ended a second after its
   budget plus the kill grace.
+
+### Known limits
+
+The guard can't close these:
+
+- Codex: an `allow` rule in your execpolicy (`rules/*.rules`) runs that
+  command without an ask.
+- Codex: a command the read-only sandbox can run (one that only reads)
+  runs without an ask.
+- Claude Code: your own `PermissionRequest` hooks decide before nocal sees
+  the ask. A hook that allows a tool skips the ask.
+- Claude Code: managed settings with `allowManagedHooksOnly` can turn off
+  nocal's guard hook. If Claude Code refuses the hook, the run fails before
+  it starts; if it takes the hook but never calls it, your own allow rules
+  decide.
+- Codex: nocal sets `shell_environment_policy.exclude` to keep the run
+  token out of shell commands. This replaces your own `exclude` list for
+  the run.
+- Codex: an MCP tool or plugin server whose name has a `.` can't be set
+  to ask in the run's config, so a saved "Always allow" for it still
+  holds. Apps (connectors) are not listed by Codex, so only their default
+  is set to ask, not each tool.
+- Gemini CLI: checked only against a fake CLI in tests, not a real one.
+- Gemini CLI: nocal can't turn its session history off, so its runs may
+  be saved as sessions.
 
 The companion's HTTP API is `/v1`, and it only grows: new fields and routes
 may be added, but none are renamed or removed, and no meaning changes. The

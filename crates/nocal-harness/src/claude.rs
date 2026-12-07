@@ -11,7 +11,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::{LocalAgentEvent, Pending, StartRequest, StreamParser};
+use super::{
+    LocalAgentEvent, NOCAL_SERVER, Pending, StartRequest, StreamParser, TITLE_COMMAND, TITLE_EDIT,
+    TITLE_FETCH, TITLE_SEARCH, title_use,
+};
 
 pub const INSTALL_FIX: &str =
     "Install Claude Code (https://claude.com/claude-code), then run `claude` once and log in.";
@@ -23,10 +26,12 @@ pub const ENV: &[(&str, &str)] = &[];
 pub const SYSTEM_FILE: &str = "system.md";
 pub const MCP_FILE: &str = "mcp.json";
 
-/// Tools that run without asking: reads, todo and plan tools, subagents
-/// (their own tools are checked one by one) and skills (instructions only).
-/// nocal's own tools (`mcp__nocal__*`) run without asking too. Every other
-/// tool asks, even when the user's allow list permits it.
+/// Tools the guard hook lets through: reads, todo and plan tools, subagents
+/// (their own tools are checked one by one) and skills (instructions only;
+/// their inline shell is off, `disableSkillShellExecution`). nocal's own
+/// tools (`mcp__nocal__*`) pass too. The hook makes every other tool ask,
+/// even when the user's allow list permits it. The user's own ask and deny
+/// rules still apply to these.
 pub const SAFE_TOOLS: &[&str] = &[
     "Read",
     "Glob",
@@ -47,10 +52,24 @@ pub const SAFE_TOOLS: &[&str] = &[
     "Skill",
 ];
 
-/// True for a tool that runs without asking.
-pub fn safe_tool(name: &str) -> bool {
-    SAFE_TOOLS.contains(&name) || name == "mcp__nocal" || name.starts_with("mcp__nocal__")
+/// Plan-mode tools: the host answers them at once, as the SDK does.
+pub const PLAN_TOOLS: &[&str] = &["EnterPlanMode", "ExitPlanMode"];
+
+/// True for a tool call the guard hook lets through. A subagent with an
+/// `isolation` (a worktree, or a remote agent whose tools nocal never
+/// sees) asks.
+pub fn safe_tool(name: &str, input: &Value) -> bool {
+    let nocal = format!("mcp__{NOCAL_SERVER}");
+    if matches!(name, "Agent" | "Task") && !input["isolation"].is_null() {
+        return false;
+    }
+    SAFE_TOOLS.contains(&name) || name == nocal || name.starts_with(&format!("{nocal}__"))
 }
+
+/// `--settings`: the guard hook runs even when the user's settings turn
+/// hooks off, and skills can't run shell commands inline (that skips
+/// PreToolUse).
+pub const SETTINGS: &str = r#"{"disableAllHooks":false,"disableSkillShellExecution":true}"#;
 
 /// The CLI's arguments for one run in `dir`.
 pub fn args(req: &StartRequest, dir: &Path) -> Vec<String> {
@@ -69,9 +88,10 @@ pub fn args(req: &StartRequest, dir: &Path) -> Vec<String> {
         // acceptEdits would run tools without asking.
         "--permission-mode",
         "default",
-        // The guard hook runs even when the user's settings turn hooks off.
         "--settings",
-        r#"{"disableAllHooks":false}"#,
+        SETTINGS,
+        // nocal's runs are not saved as sessions.
+        "--no-session-persistence",
         // nocal's prompt goes after Claude Code's own.
         "--append-system-prompt-file",
     ]
@@ -82,7 +102,7 @@ pub fn args(req: &StartRequest, dir: &Path) -> Vec<String> {
     args.push("--mcp-config".into());
     args.push(path(MCP_FILE));
     args.push("--allowedTools".into());
-    args.push("mcp__nocal".into());
+    args.push(format!("mcp__{NOCAL_SERVER}"));
     if let Some(model) = super::model_name(req) {
         args.push("--model".into());
         args.push(model);
@@ -133,7 +153,7 @@ pub fn write_files(req: &StartRequest, dir: &Path) -> std::io::Result<()> {
     super::write_private(&dir.join(SYSTEM_FILE), &req.system_prompt)?;
     let config = serde_json::json!({
         "mcpServers": {
-            "nocal": {
+            NOCAL_SERVER: {
                 "type": "http",
                 "url": req.mcp_url,
                 "headers": { "Authorization": format!("Bearer {}", req.run_token) }
@@ -158,6 +178,8 @@ pub struct Parser {
     input: Vec<String>,
     /// `can_use_tool` requests open: request id and tool input.
     pending: Pending<(String, Value)>,
+    /// Requests Claude Code took back, for the run.
+    withdrawn: Vec<String>,
     done: bool,
 }
 
@@ -178,6 +200,7 @@ impl Parser {
             first_message: req.first_message.clone(),
             input: vec![init.to_string()],
             pending: Pending::default(),
+            withdrawn: vec![],
             done: false,
         }
     }
@@ -197,9 +220,12 @@ impl Parser {
         let request = &v["request"];
         match request["subtype"].as_str() {
             Some("hook_callback") => {
-                let tool = request["input"]["tool_name"].as_str().unwrap_or_default();
+                let input = &request["input"];
+                let tool = input["tool_name"].as_str().unwrap_or_default();
                 // `ask` wins over the user's allow rules and modes.
-                let answer = if request["callback_id"] == HOOK_ID && !safe_tool(tool) {
+                let answer = if request["callback_id"] == HOOK_ID
+                    && !safe_tool(tool, &input["tool_input"])
+                {
                     json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "permissionDecision": "ask" } })
                 } else {
                     json!({})
@@ -213,7 +239,9 @@ impl Parser {
                     .unwrap_or_default()
                     .to_string();
                 let input = request["input"].clone();
-                if safe_tool(&tool) {
+                // Every ask goes to the user, even for a safe tool: the
+                // user's own ask rules sent it here.
+                if PLAN_TOOLS.contains(&tool.as_str()) {
                     self.reply(
                         request_id,
                         json!({ "behavior": "allow", "updatedInput": input }),
@@ -221,6 +249,13 @@ impl Parser {
                     return vec![];
                 }
                 let (title, detail) = describe(&tool, &input);
+                if !super::fits(&detail) {
+                    self.reply(
+                        request_id,
+                        json!({ "behavior": "deny", "message": super::TOO_LONG }),
+                    );
+                    return vec![];
+                }
                 let Some(rid) = request_id.as_str() else {
                     return vec![];
                 };
@@ -243,11 +278,12 @@ impl Parser {
 pub fn describe(tool: &str, input: &Value) -> (String, String) {
     let field = |k: &str| input[k].as_str().unwrap_or_default().to_string();
     match tool {
-        "Bash" | "PowerShell" => ("Run a command".into(), field("command")),
-        "Write" | "Edit" | "MultiEdit" => ("Edit a file".into(), field("file_path")),
-        "NotebookEdit" => ("Edit a file".into(), field("notebook_path")),
-        "WebFetch" => ("Open a web page".into(), field("url")),
-        "WebSearch" => ("Search the web".into(), field("query")),
+        "Bash" | "PowerShell" => (TITLE_COMMAND.into(), field("command")),
+        "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => {
+            (TITLE_EDIT.into(), super::edit_detail(input))
+        }
+        "WebFetch" => (TITLE_FETCH.into(), field("url")),
+        "WebSearch" => (TITLE_SEARCH.into(), field("query")),
         _ => match tool.strip_prefix("mcp__").and_then(|t| t.split_once("__")) {
             Some((server, name)) => {
                 let args = super::args_summary(input);
@@ -256,9 +292,9 @@ pub fn describe(tool: &str, input: &Value) -> (String, String) {
                 } else {
                     format!("{name}\n{args}")
                 };
-                (format!("Use {server}"), detail)
+                (title_use(server), detail)
             }
-            None => (format!("Use {tool}"), super::args_summary(input)),
+            None => (title_use(tool), super::args_summary(input)),
         },
     }
 }
@@ -270,8 +306,16 @@ impl StreamParser for Parser {
         };
         match v["type"].as_str() {
             Some("control_request") => self.control_request(&v),
-            // The hook is in place: the first message goes now.
+            // The hook is in place: the first message goes now. Without
+            // the hook, nothing runs.
             Some("control_response") if v["response"]["request_id"] == INIT_ID => {
+                if v["response"]["subtype"] != "success" {
+                    self.done = true;
+                    let why = v["response"]["error"].as_str().unwrap_or("no reason given");
+                    let error = format!("Claude Code did not take nocal's permission hook: {why}");
+                    let code = super::error_code(&error);
+                    return vec![LocalAgentEvent::failed(error, code)];
+                }
                 let message = json!({
                     "type": "user",
                     "message": { "role": "user", "content": self.first_message },
@@ -283,7 +327,8 @@ impl StreamParser for Parser {
             }
             Some("control_cancel_request") => {
                 let rid = v["request_id"].as_str().unwrap_or_default();
-                self.pending.open.retain(|(_, (r, _))| r != rid);
+                let gone = self.pending.withdraw(|(r, _)| r == rid);
+                self.withdrawn.extend(gone);
                 vec![]
             }
             _ => {
@@ -318,6 +363,10 @@ impl StreamParser for Parser {
 
     fn input_done(&self) -> bool {
         self.done
+    }
+
+    fn take_withdrawn(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.withdrawn)
     }
 }
 

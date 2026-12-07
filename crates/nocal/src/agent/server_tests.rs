@@ -1530,6 +1530,32 @@ fn a_permission_event_is_streamed_and_answered() {
             (other.status, other.json()["error"]["code"].clone()),
             (404, json!("no_request"))
         );
+        // A page on another allowed origin, paired too, did not start
+        // the run: 404.
+        let other_token = crate::agent::pairing::new_token();
+        crate::agent::pairing::save_token(
+            &w.dir.0.join("config"),
+            &other_token,
+            "https://go.nocal.app",
+            crate::auth::session::now_ms(),
+        )
+        .unwrap();
+        let elsewhere = call(
+            w.port(),
+            "POST",
+            "/v1/runs/run-ask/permissions/p1",
+            &[
+                ("Authorization", &format!("Bearer {other_token}")),
+                ("Origin", "https://go.nocal.app"),
+            ],
+            Some(r#"{"allow":true}"#),
+        );
+        assert_eq!(
+            (elsewhere.status, elsewhere.json()["error"]["code"].clone()),
+            (404, json!("no_request")),
+            "{}",
+            elsewhere.body
+        );
         let ok = answer(&w, "run-ask", "p1", &json!({ "allow": allow }).to_string());
         assert_eq!(ok.status, 204, "{}", ok.body);
         // Answered once only.

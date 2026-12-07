@@ -151,6 +151,11 @@ pub trait StreamParser {
     fn input_done(&self) -> bool {
         false
     }
+    /// Requests the CLI took back since the last call (the tool call ended
+    /// some other way). The run closes them, so a late answer gets false.
+    fn take_withdrawn(&mut self) -> Vec<String> {
+        vec![]
+    }
 }
 
 /// The permission requests a parser has open, by the id the host sees.
@@ -181,23 +186,96 @@ impl<T> Pending<T> {
         let at = self.open.iter().position(|(k, _)| k == id)?;
         Some(self.open.remove(at).1)
     }
+
+    /// Closes every open request `gone` matches, and gives their ids.
+    pub(crate) fn withdraw(&mut self, gone: impl Fn(&T) -> bool) -> Vec<String> {
+        let mut ids = vec![];
+        self.open.retain(|(id, value)| {
+            let keep = !gone(value);
+            if !keep {
+                ids.push(id.clone());
+            }
+            keep
+        });
+        ids
+    }
 }
 
-/// The most characters a permission request's `detail` keeps.
-const DETAIL_CHARS: usize = 2000;
+/// nocal's MCP server name, in every CLI's config. No `_`: Gemini CLI
+/// splits tool names on the first one.
+pub const NOCAL_SERVER: &str = "nocal";
 
-/// A `Permission` event. `detail` is cut to `DETAIL_CHARS`.
+/// The titles of `Permission` events.
+pub const TITLE_COMMAND: &str = "Run a command";
+pub const TITLE_EDIT: &str = "Edit a file";
+pub const TITLE_FETCH: &str = "Open a web page";
+pub const TITLE_SEARCH: &str = "Search the web";
+pub const TITLE_ACCESS: &str = "Allow more access";
+
+/// The title for a tool of another MCP server, or another tool.
+pub fn title_use(name: &str) -> String {
+    format!("Use {name}")
+}
+
+/// The most characters a permission request's `detail` may have. A longer
+/// request is denied at once: Allow would approve text nobody saw.
+pub const DETAIL_CHARS: usize = 20000;
+
+/// What the model hears when its request is too long to show.
+pub const TOO_LONG: &str = "This action is too long to show the user; split it into smaller steps.";
+
+/// True when `detail` can be shown whole.
+pub(crate) fn fits(detail: &str) -> bool {
+    detail.trim().chars().count() <= DETAIL_CHARS
+}
+
+/// A `Permission` event. Check `fits` first: `detail` is never cut.
 pub(crate) fn permission(id: String, tool: &str, title: String, detail: &str) -> LocalAgentEvent {
-    let mut detail: String = detail.trim().chars().take(DETAIL_CHARS + 1).collect();
-    if detail.chars().count() > DETAIL_CHARS {
-        detail = detail.chars().take(DETAIL_CHARS - 1).collect::<String>() + "…";
-    }
     LocalAgentEvent::Permission {
         id,
         tool: tool.to_string(),
         title,
-        detail,
+        detail: detail.trim().to_string(),
     }
+}
+
+/// A file change as readable text: the path, then the new text, or each
+/// old and new string. Takes Claude Code's and Gemini CLI's input names.
+pub(crate) fn edit_detail(input: &serde_json::Value) -> String {
+    let text = |k: &str| input[k].as_str();
+    let mut out = ["file_path", "notebook_path", "path", "absolute_path"]
+        .iter()
+        .find_map(|k| text(k))
+        .unwrap_or_default()
+        .to_string();
+    let mut add = |label: &str, body: &str| {
+        out.push_str(&format!("\n\n{label}:\n{body}"));
+    };
+    if let Some(cell) = text("cell_id") {
+        add("Cell", cell);
+    }
+    if let Some(content) = text("content").or_else(|| text("new_source")) {
+        add("New text", content);
+    }
+    let pair = |e: &serde_json::Value| {
+        (
+            e["old_string"].as_str().map(str::to_string),
+            e["new_string"].as_str().map(str::to_string),
+        )
+    };
+    let mut pairs = vec![pair(input)];
+    if let Some(edits) = input["edits"].as_array() {
+        pairs.extend(edits.iter().map(pair));
+    }
+    for (old, new) in pairs {
+        if let Some(old) = old {
+            add("Replace", &old);
+        }
+        if let Some(new) = new {
+            add("With", &new);
+        }
+    }
+    out
 }
 
 /// A tool's input as short text: a JSON object's values, else the JSON.
@@ -280,7 +358,9 @@ pub enum LocalAgentEvent {
         /// A short plain action: `Run a command`, `Edit a file`, `Open a web
         /// page`, `Use <server>`.
         title: String,
-        /// The full command, path, URL or a summary of the arguments.
+        /// The full command, the file and its new text, the URL or the
+        /// arguments, never cut: a request longer than `DETAIL_CHARS` is
+        /// denied without an event.
         detail: String,
     },
     /// The run ended. Always the last event.
@@ -705,11 +785,6 @@ impl RunControl {
         self.0.cancel.load(Ordering::SeqCst)
     }
 
-    /// The stop flag, for code that sets a flag (a Ctrl-C watcher).
-    pub fn cancel_flag(&self) -> &AtomicBool {
-        &self.0.cancel
-    }
-
     /// Answers the permission request `id` from a `Permission` event. False
     /// when the run has no such open request: unknown, answered already, or
     /// the run stopped.
@@ -724,6 +799,13 @@ impl RunControl {
 
     fn open(&self, id: &str) {
         self.0.asks.lock().unwrap().open.insert(id.to_string());
+    }
+
+    /// The CLI took the request back: a late answer gets false.
+    fn withdraw(&self, id: &str) {
+        let mut asks = self.0.asks.lock().unwrap();
+        asks.open.remove(id);
+        asks.answers.retain(|(a, _)| a != id);
     }
 
     fn take_answers(&self) -> Vec<(String, bool)> {
@@ -1121,7 +1203,11 @@ fn run_in(
         if stdout_open {
             match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(line) => {
-                    for event in parser.line(&line) {
+                    let events = parser.line(&line);
+                    for id in parser.take_withdrawn() {
+                        control.withdraw(&id);
+                    }
+                    for event in events {
                         match event {
                             // Held back: the stderr tail goes first.
                             LocalAgentEvent::Done { .. } => done = Some(event),

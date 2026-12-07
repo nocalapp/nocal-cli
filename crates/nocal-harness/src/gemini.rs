@@ -14,7 +14,10 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::{LocalAgentEvent, Pending, StartRequest, StreamParser};
+use super::{
+    LocalAgentEvent, NOCAL_SERVER, Pending, StartRequest, StreamParser, TITLE_COMMAND, TITLE_EDIT,
+    TITLE_FETCH, title_use,
+};
 
 pub const INSTALL_FIX: &str = "Install Gemini CLI (https://github.com/google-gemini/gemini-cli), then run `gemini` once and log in.";
 pub const LOGIN_FIX: &str =
@@ -22,8 +25,6 @@ pub const LOGIN_FIX: &str =
 
 pub const POLICY_FILE: &str = "policy.toml";
 const CREDS_FILE: &str = "oauth_creds.json";
-/// The MCP server's alias. No `_`: Gemini splits tool names on the first one.
-pub const SERVER: &str = "nocal";
 
 /// Built-in tools that run without asking: reads, todo and plan tools.
 pub const SAFE_TOOLS: &[&str] = &[
@@ -96,7 +97,7 @@ pub fn policy() -> String {
         ));
     }
     text.push_str(&format!(
-        "\n[[rule]]\nmcpName = \"{SERVER}\"\ntoolName = \"*\"\ndecision = \"allow\"\npriority = 200\n"
+        "\n[[rule]]\nmcpName = \"{NOCAL_SERVER}\"\ntoolName = \"*\"\ndecision = \"allow\"\npriority = 200\n"
     ));
     text
 }
@@ -238,7 +239,7 @@ impl Parser {
             ID_INIT => {
                 let server = json!({
                     "type": "http",
-                    "name": SERVER,
+                    "name": NOCAL_SERVER,
                     "url": self.mcp_url,
                     "headers": [{ "name": "Authorization", "value": format!("Bearer {}", self.run_token) }]
                 });
@@ -299,19 +300,27 @@ impl Parser {
         let input = &call["rawInput"];
         let field = |k: &str| input[k].as_str().map(str::to_string);
         let (title, detail) = match kind {
-            "execute" => ("Run a command".to_string(), field("command")),
-            "edit" | "delete" | "move" => (
-                "Edit a file".to_string(),
-                field("file_path")
-                    .or_else(|| call["locations"][0]["path"].as_str().map(str::to_string)),
-            ),
+            "execute" => (TITLE_COMMAND.to_string(), field("command")),
+            "edit" | "delete" | "move" => {
+                let mut detail = super::edit_detail(input);
+                if detail.is_empty() {
+                    detail = call["locations"][0]["path"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string();
+                }
+                (
+                    TITLE_EDIT.to_string(),
+                    Some(detail).filter(|d| !d.is_empty()),
+                )
+            }
             "fetch" => (
-                "Open a web page".to_string(),
+                TITLE_FETCH.to_string(),
                 field("url").or_else(|| field("prompt")),
             ),
             _ => match tool.strip_prefix("mcp_").and_then(|t| t.split_once('_')) {
-                Some((server, _)) => (format!("Use {server}"), None),
-                None => (format!("Use {tool}"), None),
+                Some((server, _)) => (title_use(server), None),
+                None => (title_use(tool), None),
             },
         };
         let detail = detail.unwrap_or_else(|| {
@@ -322,6 +331,15 @@ impl Parser {
                 format!("{call_title}\n{args}")
             }
         });
+        if !super::fits(&detail) {
+            // Too long to show: rejected at once.
+            let outcome = pick(&v["params"]["options"], false);
+            self.input.push(
+                json!({ "jsonrpc": "2.0", "id": v["id"], "result": { "outcome": outcome } })
+                    .to_string(),
+            );
+            return vec![];
+        }
         let pid = self
             .pending
             .add((v["id"].clone(), v["params"]["options"].clone()));
@@ -373,23 +391,7 @@ impl StreamParser for Parser {
         let Some((rid, options)) = self.pending.take(id) else {
             return false;
         };
-        let want = if allow { "allow_once" } else { "reject_once" };
-        let prefix = if allow { "allow" } else { "reject" };
-        let options = options.as_array().cloned().unwrap_or_default();
-        let pick = options
-            .iter()
-            .find(|o| o["kind"] == want)
-            .or_else(|| {
-                options
-                    .iter()
-                    .find(|o| o["kind"].as_str().is_some_and(|k| k.starts_with(prefix)))
-            })
-            .and_then(|o| o["optionId"].as_str());
-        let outcome = match pick {
-            Some(option) => json!({ "outcome": "selected", "optionId": option }),
-            // No reject option: cancel the request, which denies it.
-            None => json!({ "outcome": "cancelled" }),
-        };
+        let outcome = pick(&options, allow);
         self.input.push(
             json!({ "jsonrpc": "2.0", "id": rid, "result": { "outcome": outcome } }).to_string(),
         );
@@ -399,4 +401,19 @@ impl StreamParser for Parser {
     fn input_done(&self) -> bool {
         self.done
     }
+}
+
+/// The outcome for an answer: the `allow_once` or `reject_once` option.
+/// Never an "always" option, which Gemini CLI would save. With no such
+/// option, the request is cancelled, which denies it.
+fn pick(options: &Value, allow: bool) -> Value {
+    let want = if allow { "allow_once" } else { "reject_once" };
+    options
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|o| o["kind"] == want)
+        .and_then(|o| o["optionId"].as_str())
+        .map(|option| json!({ "outcome": "selected", "optionId": option }))
+        .unwrap_or_else(|| json!({ "outcome": "cancelled" }))
 }

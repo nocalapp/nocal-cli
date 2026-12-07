@@ -3,17 +3,20 @@
 //! bindings from `codex app-server generate-ts` (v0.169.0). See CONTRACT.md
 //! for why each one is there.
 //!
-//! The run uses the user's own config, MCP servers, AGENTS.md, plugins and
-//! saved sessions. Its strict settings: approvals on request, a read-only
-//! sandbox (so a command that writes or uses the network asks), no web
-//! search (it can't ask), and every MCP server but nocal's asks before each
-//! tool.
+//! The run uses the user's own config, MCP servers, AGENTS.md and plugins.
+//! Its strict settings: approvals on request, a read-only sandbox (so a
+//! command that writes or uses the network asks), no web search (it can't
+//! ask), every MCP server but nocal's asks before each tool, and an
+//! ephemeral thread (not saved).
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use super::{LocalAgentEvent, Pending, StartRequest, StreamParser};
+use super::{
+    LocalAgentEvent, NOCAL_SERVER, Pending, StartRequest, StreamParser, TITLE_ACCESS,
+    TITLE_COMMAND, TITLE_EDIT, title_use,
+};
 
 pub const INSTALL_FIX: &str =
     "Install Codex (https://developers.openai.com/codex/cli), then run `codex login`.";
@@ -106,9 +109,12 @@ pub fn args(req: &StartRequest, dir: &Path) -> Vec<String> {
         format!("shell_environment_policy.exclude=[\"{TOKEN_ENV}\"]"),
         format!("log_dir={}", toml_string(&log_dir)),
         // nocal's server. Its tools run without asking.
-        format!("mcp_servers.nocal.url={}", toml_string(&req.mcp_url)),
-        format!("mcp_servers.nocal.bearer_token_env_var=\"{TOKEN_ENV}\""),
-        "mcp_servers.nocal.default_tools_approval_mode=\"approve\"".into(),
+        format!(
+            "mcp_servers.{NOCAL_SERVER}.url={}",
+            toml_string(&req.mcp_url)
+        ),
+        format!("mcp_servers.{NOCAL_SERVER}.bearer_token_env_var=\"{TOKEN_ENV}\""),
+        format!("mcp_servers.{NOCAL_SERVER}.default_tools_approval_mode=\"approve\""),
     ];
     let mut args = vec!["app-server".to_string()];
     for value in overrides {
@@ -165,8 +171,11 @@ pub struct Parser {
     first_message: String,
     cwd: String,
     input: Vec<String>,
-    /// The user's MCP servers, from `mcpServerStatus/list`.
-    servers: Vec<String>,
+    /// The thread/start config that makes the user's MCP servers ask, from
+    /// `mcpServerStatus/list`.
+    server_config: Map<String, Value>,
+    /// Requests Codex took back, for the run.
+    withdrawn: Vec<String>,
     /// The paths of each file change, by item id, for its approval.
     changes: Map<String, Value>,
     pending: Pending<(Value, Ask)>,
@@ -185,7 +194,8 @@ impl Parser {
             first_message: req.first_message.clone(),
             cwd: cwd.display().to_string(),
             input: vec![],
-            servers: vec![],
+            server_config: Map::new(),
+            withdrawn: vec![],
             changes: Map::new(),
             pending: Pending::default(),
             last_text: None,
@@ -218,19 +228,39 @@ impl Parser {
         );
     }
 
+    /// Makes one listed MCP server ask before each tool: its default and
+    /// every tool it lists, since a tool the user set to "approve" would
+    /// win over the default. A plugin's server is under its plugin. A name
+    /// with a `.` can't be a config key, so it is skipped.
+    fn add_server(&mut self, server: &Value) {
+        let Some(name) = server["name"].as_str() else {
+            return;
+        };
+        if name == NOCAL_SERVER || name.contains('.') {
+            return;
+        }
+        let base = match server["pluginId"].as_str() {
+            None => format!("mcp_servers.{name}"),
+            Some(plugin) if !plugin.contains('.') => {
+                format!("plugins.{plugin}.mcp_servers.{name}")
+            }
+            Some(_) => return,
+        };
+        let prompt = json!("prompt");
+        self.server_config.insert(
+            format!("{base}.default_tools_approval_mode"),
+            prompt.clone(),
+        );
+        if let Some(tools) = server["tools"].as_object() {
+            for tool in tools.keys().filter(|t| !t.contains('.')) {
+                self.server_config
+                    .insert(format!("{base}.tools.{tool}.approval_mode"), prompt.clone());
+            }
+        }
+    }
+
     fn start_thread(&mut self) {
-        // Every MCP server but nocal's asks before each tool.
-        let config: Map<String, Value> = self
-            .servers
-            .iter()
-            .filter(|name| *name != "nocal")
-            .map(|name| {
-                (
-                    format!("mcp_servers.{name}.default_tools_approval_mode"),
-                    json!("prompt"),
-                )
-            })
-            .collect();
+        let config = std::mem::take(&mut self.server_config);
         let params = json!({
             "model": self.model,
             "cwd": self.cwd,
@@ -238,6 +268,8 @@ impl Parser {
             "approvalsReviewer": "user",
             "sandbox": "read-only",
             "config": config,
+            // Not saved: nocal keeps the run's history itself.
+            "ephemeral": true,
             // nocal's prompt goes after Codex's own instructions.
             "developerInstructions": self.system_prompt,
         });
@@ -270,12 +302,7 @@ impl Parser {
             }
             ID_SERVERS => {
                 for server in result["data"].as_array().into_iter().flatten() {
-                    // A plugin's server is not under `mcp_servers`.
-                    if server["pluginId"].is_null()
-                        && let Some(name) = server["name"].as_str()
-                    {
-                        self.servers.push(name.to_string());
-                    }
+                    self.add_server(server);
                 }
                 match result["nextCursor"].as_str() {
                     Some(cursor) => {
@@ -320,7 +347,7 @@ impl Parser {
                 }
                 (
                     "shell".to_string(),
-                    "Run a command".to_string(),
+                    TITLE_COMMAND.to_string(),
                     detail,
                     Ask::Decision,
                 )
@@ -330,20 +357,31 @@ impl Parser {
                     .changes
                     .get(&text("itemId"))
                     .and_then(Value::as_array)
-                    .map(|paths| {
-                        paths
+                    .map(|changes| {
+                        changes
                             .iter()
-                            .filter_map(Value::as_str)
+                            .map(|c| {
+                                let path = c["path"].as_str().unwrap_or_default();
+                                match c["diff"].as_str().filter(|d| !d.is_empty()) {
+                                    Some(diff) => format!("{path}\n{diff}"),
+                                    None => path.to_string(),
+                                }
+                            })
                             .collect::<Vec<_>>()
-                            .join("\n")
+                            .join("\n\n")
                     })
                     .unwrap_or_default();
                 if detail.is_empty() {
                     detail = text("reason");
                 }
+                // Allow also lets it write anywhere under this folder.
+                let root = text("grantRoot");
+                if !root.is_empty() {
+                    detail = format!("{detail}\n\nAlso allows writes anywhere under: {root}");
+                }
                 (
                     "apply_patch".to_string(),
-                    "Edit a file".to_string(),
+                    TITLE_EDIT.to_string(),
                     detail,
                     Ask::Decision,
                 )
@@ -352,7 +390,7 @@ impl Parser {
                 let detail = format!("{}\n{}", text("reason"), params["permissions"]);
                 (
                     "request_permissions".to_string(),
-                    "Allow more access".to_string(),
+                    TITLE_ACCESS.to_string(),
                     detail,
                     Ask::Permissions(params["permissions"].clone()),
                 )
@@ -363,12 +401,7 @@ impl Parser {
                     .as_str()
                     .map(|t| format!("{server}.{t}"))
                     .unwrap_or_else(|| server.clone());
-                (
-                    tool,
-                    format!("Use {server}"),
-                    text("message"),
-                    Ask::Elicitation,
-                )
+                (tool, title_use(&server), text("message"), Ask::Elicitation)
             }
             _ => {
                 let error =
@@ -377,6 +410,12 @@ impl Parser {
                 return vec![];
             }
         };
+        if !super::fits(&detail) {
+            // Too long to show: declined at once.
+            self.input
+                .push(json!({ "id": id, "result": deny(&ask) }).to_string());
+            return vec![];
+        }
         let pid = self.pending.add((id, ask));
         vec![super::permission(pid, &tool, title, &detail)]
     }
@@ -404,15 +443,17 @@ impl StreamParser for Parser {
         let params = &v["params"];
         match method {
             Some("item/started") if params["item"]["type"] == "fileChange" => {
-                let paths: Vec<Value> = params["item"]["changes"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|c| c["path"].clone())
-                    .collect();
                 if let Some(id) = params["item"]["id"].as_str() {
-                    self.changes.insert(id.to_string(), Value::Array(paths));
+                    self.changes
+                        .insert(id.to_string(), params["item"]["changes"].clone());
                 }
+                vec![]
+            }
+            // Codex took a request back (the turn ended some other way).
+            Some("serverRequest/resolved") => {
+                let rid = &params["requestId"];
+                let gone = self.pending.withdraw(|(r, _)| r == rid);
+                self.withdrawn.extend(gone);
                 vec![]
             }
             Some("item/completed") if params["item"]["type"] == "agentMessage" => {
@@ -475,13 +516,9 @@ impl StreamParser for Parser {
         };
         let result = match (ask, allow) {
             (Ask::Decision, true) => json!({ "decision": "accept" }),
-            (Ask::Decision, false) => json!({ "decision": "decline" }),
             (Ask::Permissions(asked), true) => json!({ "permissions": asked, "scope": "turn" }),
-            (Ask::Permissions(_), false) => json!({ "permissions": {}, "scope": "turn" }),
             (Ask::Elicitation, true) => json!({ "action": "accept", "content": {}, "_meta": null }),
-            (Ask::Elicitation, false) => {
-                json!({ "action": "decline", "content": null, "_meta": null })
-            }
+            (ask, false) => deny(&ask),
         };
         self.input
             .push(json!({ "id": rid, "result": result }).to_string());
@@ -490,5 +527,18 @@ impl StreamParser for Parser {
 
     fn input_done(&self) -> bool {
         self.done
+    }
+
+    fn take_withdrawn(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.withdrawn)
+    }
+}
+
+/// The answer that denies a request.
+fn deny(ask: &Ask) -> Value {
+    match ask {
+        Ask::Decision => json!({ "decision": "decline" }),
+        Ask::Permissions(_) => json!({ "permissions": {}, "scope": "turn" }),
+        Ask::Elicitation => json!({ "action": "decline", "content": null, "_meta": null }),
     }
 }

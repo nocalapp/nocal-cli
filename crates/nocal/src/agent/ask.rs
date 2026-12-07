@@ -273,15 +273,15 @@ pub fn test_harness(
     })
 }
 
-/// Watch for Ctrl-C while `work` runs, and set `cancel` when it comes.
-pub fn with_interrupt<T>(cancel: &AtomicBool, work: impl FnOnce() -> T) -> T {
+/// Watch for Ctrl-C while `work` runs, and stop the run when it comes.
+pub fn with_interrupt<T>(control: &nocal_harness::RunControl, work: impl FnOnce() -> T) -> T {
     crate::signals::catch_stop_signals();
     let finished = AtomicBool::new(false);
     std::thread::scope(|scope| {
         scope.spawn(|| {
             while !finished.load(Ordering::SeqCst) {
                 if crate::signals::stop_requested() {
-                    cancel.store(true, Ordering::SeqCst);
+                    control.cancel();
                 }
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
