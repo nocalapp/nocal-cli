@@ -1,6 +1,7 @@
-{"type":"thread.started","thread_id":"01a2377c-9ef0-76a2-bc5d-9ca2f10aa423"}
-{"type":"turn.started"}
-{"type":"error","message":"Reconnecting... 2/5 (unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: wss://api.openai.com/v1/responses)"}
-{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Falling back from WebSockets to HTTPS transport. unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: wss://api.openai.com/v1/responses"}}
-{"type":"error","message":"unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses"}
-{"type":"turn.failed","error":{"message":"unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses"}}
+{"id":1,"result":{"userAgent":"codex_cli_rs/0.169.0"}}
+{"id":2,"result":{"data":[{"name":"nocal","pluginId":null,"tools":{}}],"nextCursor":null}}
+{"id":3,"result":{"thread":{"id":"019a2377-9ef0-76a2-bc5d-9ca2f10aa423"},"model":"gpt-6.2-sol"}}
+{"id":4,"result":{"turn":{"id":"turn_1","status":"inProgress","items":[],"error":null}}}
+{"method":"error","params":{"threadId":"019a2377-9ef0-76a2-bc5d-9ca2f10aa423","turnId":"turn_1","willRetry":true,"error":{"message":"Reconnecting... 2/5 (unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: wss://api.openai.com/v1/responses)"}}}
+{"method":"error","params":{"threadId":"019a2377-9ef0-76a2-bc5d-9ca2f10aa423","turnId":"turn_1","willRetry":false,"error":{"message":"unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses"}}}
+{"method":"turn/completed","params":{"threadId":"019a2377-9ef0-76a2-bc5d-9ca2f10aa423","turn":{"id":"turn_1","status":"failed","items":[],"error":{"message":"unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses"}}}}

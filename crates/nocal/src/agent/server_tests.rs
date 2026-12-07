@@ -200,7 +200,7 @@ fn write_script(dir: &Path, body: &str) -> PathBuf {
 
 use std::path::Path;
 
-const OK_SCRIPT: &str = r#"cat >/dev/null
+const OK_SCRIPT: &str = r#"read -r _ || true
 echo '{"type":"system","subtype":"init","model":"claude-test"}'
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"First."}]}}'
 echo 'not json'
@@ -209,9 +209,16 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"Second.","
 
 // Only the Unix-only tests below use it: the fake claude is a sh script.
 #[cfg(unix)]
-const HANG_SCRIPT: &str = r#"cat >/dev/null
+const HANG_SCRIPT: &str = r#"read -r _ || true
 echo '{"type":"system","subtype":"init","model":"claude-test"}'
 sleep 30"#;
+
+/// A fake home folder for runs to work in: the real one is never used.
+fn home_in(dir: &Path) -> PathBuf {
+    let home = dir.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    home
+}
 
 fn world(script: &str) -> World {
     let dir = TempDir::new();
@@ -239,6 +246,7 @@ fn world(script: &str) -> World {
         allowed_origins: vec![ORIGIN.into(), "https://go.nocal.app".into()],
         api_urls: vec!["http://localhost:8000".into()],
         runs_dir: dir.0.join("runs"),
+        work_dir: Some(home_in(&dir.0)),
         version: "0.0.0-test".into(),
         detect: Arc::new(move || {
             d.fetch_add(1, Ordering::SeqCst);
@@ -629,7 +637,7 @@ fn runs_the_cli_and_streams_its_events() {
 fn a_run_with_no_model_uses_the_users_default() {
     let w = world(
         r#"printf '%s\n' "$@" > "$(dirname "$0")/args.txt"
-cat >/dev/null
+read -r _ || true
 echo '{"type":"result","subtype":"success","is_error":false,"result":"OK"}'"#,
     );
     let auth = w.auth();
@@ -807,6 +815,7 @@ fn a_taken_port_is_addr_in_use() {
         allowed_origins: vec![],
         api_urls: vec![],
         runs_dir: w.dir.0.clone(),
+        work_dir: None,
         version: String::new(),
         detect: Arc::new(Vec::new),
         locate: Arc::new(|_| None),
@@ -904,6 +913,7 @@ fn bare_companion(dir: &TempDir, deadline: Duration, cap: usize) -> Companion {
             allowed_origins: vec![ORIGIN.into()],
             api_urls: vec![],
             runs_dir: dir.0.join("runs"),
+            work_dir: None,
             version: "0.0.0-test".into(),
             detect: Arc::new(Vec::new),
             locate: Arc::new(|_| None),
@@ -1009,7 +1019,7 @@ fn a_page_that_stops_reading_stops_the_run_and_its_engine() {
         "x".repeat(4000)
     );
     let script = format!(
-        "cat >/dev/null\necho '{{\"type\":\"system\",\"subtype\":\"init\"}}'\nyes '{line}' &\necho $! > \"$(dirname \"$0\")/flood.pid\"\nwait"
+        "read -r _ || true\necho '{{\"type\":\"system\",\"subtype\":\"init\"}}'\nyes '{line}' &\necho $! > \"$(dirname \"$0\")/flood.pid\"\nwait"
     );
     let w = world(&script);
     let auth = w.auth();
@@ -1416,4 +1426,221 @@ fn prompt_unavailable_is_501_and_not_listed() {
     );
     *w.prompter.answer.lock().unwrap() = PromptAnswer::Allow;
     assert_eq!(pair_prompt(w.port()).status, 200);
+}
+
+// --- permission requests ----------------------------------------------------
+
+/// A fake Claude Code that asks to run `rm x`, logs what it reads to
+/// `stdin.log`, then ends with the answer as its result. It ignores
+/// SIGTERM, so a stop's denial still reaches the log.
+#[cfg(unix)]
+const ASK_SCRIPT: &str = r#"trap '' TERM
+log="$(dirname "$0")/stdin.log"
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"type":"control_response","response":{"subtype":"success","request_id":"nocal_init","response":{}}}'
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"type":"system","subtype":"init","model":"claude-test"}'
+echo '{"type":"control_request","request_id":"perm-1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"rm x"},"tool_use_id":"tu1"}}'
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"type":"result","subtype":"success","is_error":false,"result":"answered"}'"#;
+
+/// The behavior the fake engine got for its ask.
+#[cfg(unix)]
+fn answer_seen(w: &World) -> Option<String> {
+    let log = std::fs::read_to_string(w.dir.0.join("stdin.log")).ok()?;
+    let line: Value = serde_json::from_str(log.lines().nth(2)?).ok()?;
+    line["response"]["response"]["behavior"]
+        .as_str()
+        .map(str::to_string)
+}
+
+/// Starts a run on a thread, reads its stream up to the permission event,
+/// and returns that event and a join for the rest of the stream.
+#[cfg(unix)]
+fn run_until_ask(
+    w: &World,
+    run_id: &str,
+) -> (Value, TcpStream, std::thread::JoinHandle<Vec<Value>>) {
+    use std::io::BufRead;
+    let body = run_body(run_id).to_string();
+    let mut stream = TcpStream::connect(("127.0.0.1", w.port())).unwrap();
+    write!(
+        stream,
+        "POST /v1/runs HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: {ORIGIN}\r\nAuthorization: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        w.port(),
+        w.auth(),
+        body.len()
+    )
+    .unwrap();
+    let keep = stream.try_clone().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let handle = std::thread::spawn(move || {
+        // Chunked NDJSON: each event line is its own chunk.
+        let mut events = vec![];
+        let mut reader = std::io::BufReader::new(stream);
+        let mut line = String::new();
+        while reader.read_line(&mut line).unwrap_or(0) > 0 {
+            // Chunk sizes such as `10` parse as numbers: keep objects only.
+            if let Ok(event @ Value::Object(_)) = serde_json::from_str::<Value>(line.trim()) {
+                if event["type"] == "permission" {
+                    let _ = tx.send(event.clone());
+                }
+                events.push(event);
+            }
+            line.clear();
+        }
+        events
+    });
+    let ask = rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("no permission event");
+    (ask, keep, handle)
+}
+
+#[cfg(unix)]
+fn answer(w: &World, run_id: &str, id: &str, body: &str) -> Reply {
+    call(
+        w.port(),
+        "POST",
+        &format!("/v1/runs/{run_id}/permissions/{id}"),
+        &[("Authorization", &w.auth())],
+        Some(body),
+    )
+}
+
+#[cfg(unix)]
+#[test]
+fn a_permission_event_is_streamed_and_answered() {
+    for allow in [true, false] {
+        let w = world(ASK_SCRIPT);
+        let (ask, _keep, rest) = run_until_ask(&w, "run-ask");
+        assert_eq!(
+            ask,
+            json!({"type":"permission","id":"p1","tool":"Bash","title":"Run a command","detail":"rm x"})
+        );
+        // A bad body is refused and leaves the request open.
+        let bad = answer(&w, "run-ask", "p1", r#"{"allow":"yes"}"#);
+        assert_eq!(
+            (bad.status, bad.json()["error"]["code"].clone()),
+            (400, json!("bad_request"))
+        );
+        // Another run's id is unknown.
+        let other = answer(&w, "run-other", "p1", r#"{"allow":true}"#);
+        assert_eq!(
+            (other.status, other.json()["error"]["code"].clone()),
+            (404, json!("no_request"))
+        );
+        // A page on another allowed origin, paired too, did not start
+        // the run: 404.
+        let other_token = crate::agent::pairing::new_token();
+        crate::agent::pairing::save_token(
+            &w.dir.0.join("config"),
+            &other_token,
+            "https://go.nocal.app",
+            crate::auth::session::now_ms(),
+        )
+        .unwrap();
+        let elsewhere = call(
+            w.port(),
+            "POST",
+            "/v1/runs/run-ask/permissions/p1",
+            &[
+                ("Authorization", &format!("Bearer {other_token}")),
+                ("Origin", "https://go.nocal.app"),
+            ],
+            Some(r#"{"allow":true}"#),
+        );
+        assert_eq!(
+            (elsewhere.status, elsewhere.json()["error"]["code"].clone()),
+            (404, json!("no_request")),
+            "{}",
+            elsewhere.body
+        );
+        let ok = answer(&w, "run-ask", "p1", &json!({ "allow": allow }).to_string());
+        assert_eq!(ok.status, 204, "{}", ok.body);
+        // Answered once only.
+        let twice = answer(&w, "run-ask", "p1", r#"{"allow":true}"#);
+        assert_eq!(
+            (twice.status, twice.json()["error"]["code"].clone()),
+            (404, json!("no_request"))
+        );
+        let events = rest.join().unwrap();
+        let last = events.last().unwrap();
+        assert_eq!(
+            (last["type"].clone(), last["ok"].clone()),
+            (json!("done"), json!(true))
+        );
+        let want = if allow { "allow" } else { "deny" };
+        assert_eq!(answer_seen(&w).as_deref(), Some(want));
+        // The run is over: its ids are gone.
+        let after = answer(&w, "run-ask", "p1", r#"{"allow":true}"#);
+        assert_eq!(after.status, 404);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_permission_route_needs_pairing() {
+    let w = world(OK_SCRIPT);
+    let res = call(
+        w.port(),
+        "POST",
+        "/v1/runs/run-1/permissions/p1",
+        &[],
+        Some(r#"{"allow":true}"#),
+    );
+    assert_eq!(res.status, 401, "{}", res.body);
+    let res = call(
+        w.port(),
+        "POST",
+        "/v1/runs/run-1/permissions/p1",
+        &[("Authorization", &w.auth()), ("Origin", "https://evil.com")],
+        Some(r#"{"allow":true}"#),
+    );
+    assert_eq!(res.status, 403, "{}", res.body);
+}
+
+#[cfg(unix)]
+#[test]
+fn stop_denies_an_open_permission_request() {
+    let w = world(ASK_SCRIPT);
+    let (_, _keep, rest) = run_until_ask(&w, "run-ask-stop");
+    let stop = call(
+        w.port(),
+        "POST",
+        "/v1/runs/run-ask-stop/stop",
+        &[("Authorization", &w.auth())],
+        Some("{}"),
+    );
+    assert_eq!(stop.status, 204);
+    let events = rest.join().unwrap();
+    // The fake ends with a result after the denial; a result counts even
+    // after a stop.
+    assert_eq!(events.last().unwrap()["type"], "done", "{events:?}");
+    assert_eq!(answer_seen(&w).as_deref(), Some("deny"));
+    assert_eq!(
+        answer(&w, "run-ask-stop", "p1", r#"{"allow":true}"#).status,
+        404
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_dropped_stream_denies_an_open_permission_request() {
+    let w = world(ASK_SCRIPT);
+    let (_, keep, rest) = run_until_ask(&w, "run-ask-drop");
+    keep.shutdown(std::net::Shutdown::Both).unwrap();
+    drop(keep);
+    rest.join().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !w
+        .log
+        .lock()
+        .unwrap()
+        .contains(&"ended run-ask-drop".to_string())
+    {
+        assert!(Instant::now() < deadline, "the run did not stop");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(answer_seen(&w).as_deref(), Some("deny"));
 }

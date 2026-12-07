@@ -1,10 +1,11 @@
 //! nocal's local agent harness: nocal's agent, run through a coding-agent
 //! CLI the user installed and logged in to: Claude Code, Codex or Gemini CLI.
 //!
-//! The API owns the run. This crate only finds the CLI, starts it in an empty
-//! private folder with nocal's MCP server as its only tool source, turns its
-//! output into `LocalAgentEvent`s, and stops it. It is sync and has no
-//! runtime: `run` blocks its thread and reports through a callback.
+//! The API owns the run. This crate finds the CLI, starts it in the user's
+//! home folder with the user's own setup plus nocal's MCP server, turns its
+//! output into `LocalAgentEvent`s, passes permission requests to the host
+//! and the answers back, and stops it. It is sync and has no runtime: `run`
+//! blocks its thread and reports through a callback. See CONTRACT.md.
 //!
 //! Two programs use it: the nocal desktop app (through its own Tauri glue)
 //! and the nocal CLI. `fixtures/harness-golden.json` holds the flags, env,
@@ -16,6 +17,7 @@ pub mod codex;
 pub mod gemini;
 pub mod program;
 
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -115,17 +117,18 @@ impl Harness {
         }
     }
 
-    /// A new parser for one run's stdout.
-    pub fn parser(self, req: &StartRequest) -> Box<dyn StreamParser> {
+    /// A new parser for one run, which works in `cwd` (the user's home).
+    pub fn parser(self, req: &StartRequest, cwd: &Path) -> Box<dyn StreamParser + Send> {
         match self {
-            Harness::ClaudeCode => Box::new(claude::Parser),
-            Harness::Codex => Box::new(codex::Parser::new(req)),
-            Harness::GeminiCli => Box::new(gemini::Parser::new(req)),
+            Harness::ClaudeCode => Box::new(claude::Parser::new(req)),
+            Harness::Codex => Box::new(codex::Parser::new(req, cwd)),
+            Harness::GeminiCli => Box::new(gemini::Parser::new(req, cwd)),
         }
     }
 }
 
-/// Turns a CLI's stdout lines into events. One per run, so it can keep state.
+/// Speaks one CLI's stdio protocol: turns its stdout lines into events, and
+/// gives the lines to write to its stdin. One per run, so it can keep state.
 pub trait StreamParser {
     /// One stdout line as events. Lines that are not JSON give nothing.
     fn line(&mut self, line: &str) -> Vec<LocalAgentEvent>;
@@ -133,6 +136,161 @@ pub trait StreamParser {
     /// CLI exits without a result.
     fn last_error(&self) -> Option<String> {
         None
+    }
+    /// Lines to write to the CLI's stdin since the last call, the opening
+    /// lines first.
+    fn take_input(&mut self) -> Vec<String> {
+        vec![]
+    }
+    /// Answers the open permission request `id` (from a `Permission`
+    /// event). False when no such request is open.
+    fn answer(&mut self, _id: &str, _allow: bool) -> bool {
+        false
+    }
+    /// True once the CLI needs no more input: the run closes its stdin.
+    fn input_done(&self) -> bool {
+        false
+    }
+    /// Requests the CLI took back since the last call (the tool call ended
+    /// some other way). The run closes them, so a late answer gets false.
+    fn take_withdrawn(&mut self) -> Vec<String> {
+        vec![]
+    }
+}
+
+/// The permission requests a parser has open, by the id the host sees.
+pub(crate) struct Pending<T> {
+    next: u64,
+    open: Vec<(String, T)>,
+}
+
+impl<T> Default for Pending<T> {
+    fn default() -> Self {
+        Pending {
+            next: 0,
+            open: vec![],
+        }
+    }
+}
+
+impl<T> Pending<T> {
+    /// Opens a request and gives its id: `p1`, `p2`, ...
+    pub(crate) fn add(&mut self, value: T) -> String {
+        self.next += 1;
+        let id = format!("p{}", self.next);
+        self.open.push((id.clone(), value));
+        id
+    }
+
+    pub(crate) fn take(&mut self, id: &str) -> Option<T> {
+        let at = self.open.iter().position(|(k, _)| k == id)?;
+        Some(self.open.remove(at).1)
+    }
+
+    /// Closes every open request `gone` matches, and gives their ids.
+    pub(crate) fn withdraw(&mut self, gone: impl Fn(&T) -> bool) -> Vec<String> {
+        let mut ids = vec![];
+        self.open.retain(|(id, value)| {
+            let keep = !gone(value);
+            if !keep {
+                ids.push(id.clone());
+            }
+            keep
+        });
+        ids
+    }
+}
+
+/// nocal's MCP server name, in every CLI's config. No `_`: Gemini CLI
+/// splits tool names on the first one.
+pub const NOCAL_SERVER: &str = "nocal";
+
+/// The titles of `Permission` events.
+pub const TITLE_COMMAND: &str = "Run a command";
+pub const TITLE_EDIT: &str = "Edit a file";
+pub const TITLE_FETCH: &str = "Open a web page";
+pub const TITLE_SEARCH: &str = "Search the web";
+pub const TITLE_ACCESS: &str = "Allow more access";
+
+/// The title for a tool of another MCP server, or another tool.
+pub fn title_use(name: &str) -> String {
+    format!("Use {name}")
+}
+
+/// The most characters a permission request's `detail` may have. A longer
+/// request is denied at once: Allow would approve text nobody saw.
+pub const DETAIL_CHARS: usize = 20000;
+
+/// What the model hears when its request is too long to show.
+pub const TOO_LONG: &str = "This action is too long to show the user; split it into smaller steps.";
+
+/// True when `detail` can be shown whole.
+pub(crate) fn fits(detail: &str) -> bool {
+    detail.trim().chars().count() <= DETAIL_CHARS
+}
+
+/// A `Permission` event. Check `fits` first: `detail` is never cut.
+pub(crate) fn permission(id: String, tool: &str, title: String, detail: &str) -> LocalAgentEvent {
+    LocalAgentEvent::Permission {
+        id,
+        tool: tool.to_string(),
+        title,
+        detail: detail.trim().to_string(),
+    }
+}
+
+/// A file change as readable text: the path, then the new text, or each
+/// old and new string. Takes Claude Code's and Gemini CLI's input names.
+pub(crate) fn edit_detail(input: &serde_json::Value) -> String {
+    let text = |k: &str| input[k].as_str();
+    let mut out = ["file_path", "notebook_path", "path", "absolute_path"]
+        .iter()
+        .find_map(|k| text(k))
+        .unwrap_or_default()
+        .to_string();
+    let mut add = |label: &str, body: &str| {
+        out.push_str(&format!("\n\n{label}:\n{body}"));
+    };
+    if let Some(cell) = text("cell_id") {
+        add("Cell", cell);
+    }
+    if let Some(content) = text("content").or_else(|| text("new_source")) {
+        add("New text", content);
+    }
+    let pair = |e: &serde_json::Value| {
+        (
+            e["old_string"].as_str().map(str::to_string),
+            e["new_string"].as_str().map(str::to_string),
+        )
+    };
+    let mut pairs = vec![pair(input)];
+    if let Some(edits) = input["edits"].as_array() {
+        pairs.extend(edits.iter().map(pair));
+    }
+    for (old, new) in pairs {
+        if let Some(old) = old {
+            add("Replace", &old);
+        }
+        if let Some(new) = new {
+            add("With", &new);
+        }
+    }
+    out
+}
+
+/// A tool's input as short text: a JSON object's values, else the JSON.
+pub(crate) fn args_summary(input: &serde_json::Value) -> String {
+    match input {
+        serde_json::Value::Object(map) if !map.is_empty() => map
+            .iter()
+            .map(|(k, v)| match v {
+                serde_json::Value::String(s) => format!("{k}: {s}"),
+                other => format!("{k}: {other}"),
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        serde_json::Value::Object(_) | serde_json::Value::Null => String::new(),
+        other => other.to_string(),
     }
 }
 
@@ -188,6 +346,23 @@ pub enum LocalAgentEvent {
     Text { text: String },
     /// The last stderr lines, sent once before `Done` when there are any.
     Stderr { tail: String },
+    /// The CLI asks before it uses a tool: a shell command, a file write, a
+    /// web request or another MCP server's tool. Answer with
+    /// `RunControl::answer(id, allow)`; the run waits until then (or until
+    /// it stops, which denies every open request).
+    Permission {
+        /// Unique in the run: `p1`, `p2`, ...
+        id: String,
+        /// The CLI's own tool name, such as `Bash` or `mcp__github__create_issue`.
+        tool: String,
+        /// A short plain action: `Run a command`, `Edit a file`, `Open a web
+        /// page`, `Use <server>`.
+        title: String,
+        /// The full command, the file and its new text, the URL or the
+        /// arguments, never cut: a request longer than `DETAIL_CHARS` is
+        /// denied without an event.
+        detail: String,
+    },
     /// The run ended. Always the last event.
     Done {
         ok: bool,
@@ -570,9 +745,81 @@ pub struct RunSetup {
     /// `<app cache dir>/local-agent`. The run's own folder goes inside.
     pub base_dir: PathBuf,
     /// The model for a request that names none: the user's default from
-    /// `default_model`. The run skips the CLI's own settings, so without
-    /// this the CLI's built-in default runs instead of the user's.
+    /// `default_model`, so the run uses the user's choice even where the
+    /// CLI would not read it the same way.
     pub default_model: Option<String>,
+    /// The folder the CLI works in. None: the user's home folder.
+    pub work_dir: Option<PathBuf>,
+}
+
+/// The host's handle on one run: stop it, and answer its permission
+/// requests. Clone it to another thread; every clone is the same run.
+#[derive(Clone, Default)]
+pub struct RunControl(Arc<ControlState>);
+
+#[derive(Default)]
+struct ControlState {
+    cancel: AtomicBool,
+    asks: Mutex<Asks>,
+}
+
+#[derive(Default)]
+struct Asks {
+    /// Requests sent to the host and not answered yet.
+    open: HashSet<String>,
+    /// Answers the run has not passed to the CLI yet.
+    answers: Vec<(String, bool)>,
+}
+
+impl RunControl {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Stops the run. Every open permission request is denied.
+    pub fn cancel(&self) {
+        self.0.cancel.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_canceled(&self) -> bool {
+        self.0.cancel.load(Ordering::SeqCst)
+    }
+
+    /// Answers the permission request `id` from a `Permission` event. False
+    /// when the run has no such open request: unknown, answered already, or
+    /// the run stopped.
+    pub fn answer(&self, id: &str, allow: bool) -> bool {
+        let mut asks = self.0.asks.lock().unwrap();
+        if !asks.open.remove(id) {
+            return false;
+        }
+        asks.answers.push((id.to_string(), allow));
+        true
+    }
+
+    fn open(&self, id: &str) {
+        self.0.asks.lock().unwrap().open.insert(id.to_string());
+    }
+
+    /// The CLI took the request back: a late answer gets false.
+    fn withdraw(&self, id: &str) {
+        let mut asks = self.0.asks.lock().unwrap();
+        asks.open.remove(id);
+        asks.answers.retain(|(a, _)| a != id);
+    }
+
+    fn take_answers(&self) -> Vec<(String, bool)> {
+        std::mem::take(&mut self.0.asks.lock().unwrap().answers)
+    }
+
+    /// Ends every request the CLI still waits on: open ones and answers not
+    /// passed on yet. Gives their ids, to deny.
+    fn close_all(&self) -> Vec<String> {
+        let mut asks = self.0.asks.lock().unwrap();
+        let mut ids: Vec<String> = asks.open.drain().collect();
+        ids.extend(asks.answers.drain(..).map(|(id, _)| id));
+        ids
+    }
 }
 
 /// The request's model, trimmed. None when it is empty.
@@ -729,12 +976,13 @@ enum StopReason {
 
 /// Runs the CLI to the end. Calls `on_event` for each event, ending with
 /// exactly one `Done`. `on_event` returns false when nobody listens any more,
-/// which stops the run. Stops the process group when `cancel` is set or the
-/// budget runs out. The run's folder is gone when this returns.
+/// which stops the run. Stops the process group when `control` is canceled
+/// or the budget runs out; a stop denies every open permission request.
+/// The run's folder is gone when this returns.
 pub fn run(
     req: &StartRequest,
     setup: &RunSetup,
-    cancel: &AtomicBool,
+    control: &RunControl,
     mut on_event: impl FnMut(LocalAgentEvent) -> bool,
 ) {
     let filled;
@@ -774,7 +1022,9 @@ pub fn run(
         return;
     }
     let dir = setup.base_dir.join(&req.run_id);
-    let result = run_in(req, setup, &dir, cancel, &mut on_event);
+    let result = run_in(req, setup, &dir, control, &mut on_event);
+    // A late answer finds nothing open.
+    control.close_all();
     let _ = std::fs::remove_dir_all(&dir);
     if let Err(error) = result {
         on_event(LocalAgentEvent::failed(
@@ -784,22 +1034,42 @@ pub fn run(
     }
 }
 
+/// Writes the parser's stdin lines, and closes stdin once it needs no more.
+fn send_input(
+    parser: &mut dyn StreamParser,
+    stdin: &mpsc::Sender<Option<String>>,
+    closed: &mut bool,
+) {
+    for line in parser.take_input() {
+        let _ = stdin.send(Some(line));
+    }
+    if parser.input_done() && !*closed {
+        let _ = stdin.send(None);
+        *closed = true;
+    }
+}
+
 fn run_in(
     req: &StartRequest,
     setup: &RunSetup,
     dir: &Path,
-    cancel: &AtomicBool,
+    control: &RunControl,
     on_event: &mut impl FnMut(LocalAgentEvent) -> bool,
 ) -> std::io::Result<()> {
     create_private_dir(dir)?;
     let harness = req.harness;
     harness.write_files(req, dir)?;
-    let mut parser = harness.parser(req);
+    let work_dir = setup
+        .work_dir
+        .clone()
+        .or_else(home_dir)
+        .unwrap_or_else(|| dir.to_path_buf());
+    let mut parser = harness.parser(req, &work_dir);
     let mut command = command(&setup.program.program);
     command
         .args(&setup.program.args)
         .args(harness.args(req, dir))
-        .current_dir(dir)
+        .current_dir(&work_dir)
         .env("PATH", &setup.path_env);
     for key in REMOVED_ENV {
         command.env_remove(key);
@@ -825,13 +1095,24 @@ fn run_in(
         ),
     )?;
 
-    // The first message, then EOF, so the CLI answers once and exits.
+    // The protocol's lines, one per line; `None` (or the run's end) closes
+    // stdin, so the CLI exits once it has answered.
+    let (stdin_tx, stdin_rx) = mpsc::channel::<Option<String>>();
     if let Some(mut stdin) = child.stdin.take() {
-        let message = req.first_message.clone();
         std::thread::spawn(move || {
-            let _ = stdin.write_all(message.as_bytes());
+            while let Ok(Some(line)) = stdin_rx.recv() {
+                if stdin
+                    .write_all(format!("{line}\n").as_bytes())
+                    .and_then(|_| stdin.flush())
+                    .is_err()
+                {
+                    return;
+                }
+            }
         });
     }
+    let mut stdin_closed = false;
+    send_input(parser.as_mut(), &stdin_tx, &mut stdin_closed);
 
     let stderr = child.stderr.take().expect("stderr is piped");
     let stderr_lines: Arc<Mutex<Vec<String>>> = Arc::default();
@@ -874,7 +1155,11 @@ fn run_in(
     let mut done: Option<LocalAgentEvent> = None;
     let status: Option<ExitStatus> = loop {
         if stop.is_none() {
-            let reason = if cancel.load(Ordering::Relaxed) {
+            for (id, allow) in control.take_answers() {
+                parser.answer(&id, allow);
+            }
+            send_input(parser.as_mut(), &stdin_tx, &mut stdin_closed);
+            let reason = if control.is_canceled() {
                 Some(StopReason::Stopped)
             } else if past(deadline) {
                 Some(StopReason::Budget)
@@ -882,6 +1167,11 @@ fn run_in(
                 None
             };
             if let Some(reason) = reason {
+                // Every open request is denied before the CLI goes.
+                for id in control.close_all() {
+                    parser.answer(&id, false);
+                }
+                send_input(parser.as_mut(), &stdin_tx, &mut stdin_closed);
                 signal_group(pgid, Signal::Term);
                 stop = Some((reason, Instant::now()));
             }
@@ -913,14 +1203,36 @@ fn run_in(
         if stdout_open {
             match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(line) => {
-                    for event in parser.line(&line) {
-                        if matches!(event, LocalAgentEvent::Done { .. }) {
+                    let events = parser.line(&line);
+                    for id in parser.take_withdrawn() {
+                        control.withdraw(&id);
+                    }
+                    for event in events {
+                        match event {
                             // Held back: the stderr tail goes first.
-                            done = Some(event);
-                        } else if !on_event(event) {
-                            cancel.store(true, Ordering::Relaxed);
+                            LocalAgentEvent::Done { .. } => done = Some(event),
+                            // A stopping run asks nobody: denied at once.
+                            LocalAgentEvent::Permission { ref id, .. }
+                                if stop.is_some() || control.is_canceled() =>
+                            {
+                                parser.answer(id, false);
+                            }
+                            LocalAgentEvent::Permission { ref id, .. } => {
+                                // Open before the host sees it, so an answer
+                                // that comes at once counts.
+                                control.open(id);
+                                if !on_event(event) {
+                                    control.cancel();
+                                }
+                            }
+                            _ => {
+                                if !on_event(event) {
+                                    control.cancel();
+                                }
+                            }
                         }
                     }
+                    send_input(parser.as_mut(), &stdin_tx, &mut stdin_closed);
                 }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => stdout_open = false,
@@ -944,13 +1256,17 @@ fn run_in(
             break;
         };
         for event in parser.line(&line) {
-            if matches!(event, LocalAgentEvent::Done { .. }) {
-                done = Some(event);
-            } else {
-                on_event(event);
+            match event {
+                LocalAgentEvent::Done { .. } => done = Some(event),
+                // The CLI is gone: nobody waits for an answer.
+                LocalAgentEvent::Permission { .. } => {}
+                _ => {
+                    on_event(event);
+                }
             }
         }
     }
+    drop(stdin_tx);
     let _ = stderr_done.recv_timeout(STDERR_WAIT);
     let lines = stderr_lines.lock().unwrap().clone();
     let stderr_tail = tail(&lines, STDERR_TAIL_LINES);

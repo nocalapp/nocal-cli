@@ -335,6 +335,10 @@ nocal conversations get <conversation-id> --json   # one conversation's turns
 - A coding agent may run `nocal ask`. It runs the user's CLI and can take
   a few minutes. It refuses (exit 2, `agent_not_allowed`) inside a nocal
   agent run.
+- The engine runs with the user's own setup. Its shell commands, file
+  edits, web requests and other MCP servers' tools ask first on the
+  terminal. Without a terminal (as when you run it), they are denied, so
+  the answer uses nocal's tools and reads only.
 - Errors with exit 1 (`harness_missing`, `harness_not_logged_in`,
   `harness_failed`) name the fix in `error.message`. Show it to the user;
   do not run the login yourself.

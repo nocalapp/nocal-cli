@@ -7,9 +7,7 @@ use super::conversations::{conversation_not_found, conversation_runs, latest_ask
 use crate::agent::ask::{
     harness_error, harness_id, launch_of, parse_engine, parse_model, pick_harness, with_interrupt,
 };
-use crate::agent::report::{
-    FLUSH_MS, HEARTBEAT_MS, REPORT_TIMEOUT_MS, RunReporter, finish_for, stop_flag,
-};
+use crate::agent::report::{FLUSH_MS, HEARTBEAT_MS, REPORT_TIMEOUT_MS, RunReporter, finish_for};
 use crate::agent::server::validate_start;
 use crate::args::{Action, Arg, Cmd, Opt, OptMap, OptMapExt};
 use crate::auth::session::Session;
@@ -20,18 +18,20 @@ use crate::errors::{
 use crate::http::{ApiClient, ApiRequest, RequestBody, error_detail};
 use crate::output::Mode;
 use nocal_harness::program::Launch;
-use nocal_harness::{CODE_BUDGET, CODE_NOT_LOGGED_IN, CODE_STOPPED, Harness, LocalAgentEvent};
+use nocal_harness::{
+    CODE_BUDGET, CODE_NOT_LOGGED_IN, CODE_STOPPED, Harness, LocalAgentEvent, RunControl,
+};
 use serde_json::{Map, Value, json};
 use std::io::{IsTerminal, Write};
 use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 
 const ASK_HELP: &str = "
 nocal ask runs nocal's agent through a coding-agent CLI on this computer:
-Claude Code, Codex or Gemini CLI, run headless with your own login. The
-model runs in that CLI, with nocal's tools as its only tools. The nocal CLI
-never runs nocal's cloud AI.
+Claude Code, Codex or Gemini CLI, run headless with your own login and
+setup, plus nocal's tools. The model runs in that CLI. Shell commands, file
+edits, web requests and other MCP servers' tools ask first on the terminal;
+without one they are denied. The nocal CLI never runs nocal's cloud AI.
 
 Examples:
   nocal ask \"What's on my calendar tomorrow?\"
@@ -251,7 +251,7 @@ struct Printer {
 }
 
 impl Printer {
-    fn show(&mut self, text: &str, cancel: &AtomicBool) {
+    fn show(&mut self, text: &str, control: &RunControl) {
         if !self.human || self.broken {
             return;
         }
@@ -269,8 +269,76 @@ impl Printer {
             .is_err()
         {
             self.broken = true;
-            cancel.store(true, Ordering::SeqCst);
+            control.cancel();
         }
+    }
+}
+
+/// One permission request for the terminal: id, title and detail.
+type Ask = (String, String, String);
+
+/// Asks on the terminal whether the run may use a tool. One thread asks,
+/// one request at a time, so each answer goes to the request it was asked
+/// for. Without a terminal, each request is denied with a note.
+struct Asker {
+    tty: bool,
+    queue: Option<mpsc::Sender<Ask>>,
+}
+
+impl Asker {
+    fn new() -> Self {
+        Asker {
+            tty: std::io::stdin().is_terminal() && std::io::stderr().is_terminal(),
+            queue: None,
+        }
+    }
+
+    fn ask(&mut self, ctx: &Ctx, control: &RunControl, id: &str, title: &str, detail: &str) {
+        let title = strip_control(title);
+        let detail = sanitize_body(detail);
+        if !self.tty {
+            ctx.output().note(&format!(
+                "warning: denied ({title}: {}). Run `nocal ask` in a terminal to answer permission requests, or use the nocal app.",
+                detail.trim()
+            ));
+            control.answer(id, false);
+            return;
+        }
+        let queue = self.queue.get_or_insert_with(|| {
+            let (tx, rx) = mpsc::channel();
+            let control = control.clone();
+            std::thread::spawn(move || {
+                ask_each(
+                    rx,
+                    std::io::stdin().lock(),
+                    std::io::stderr(),
+                    |id, allow| {
+                        control.answer(id, allow);
+                    },
+                )
+            });
+            tx
+        });
+        let _ = queue.send((id.to_string(), title, detail));
+    }
+}
+
+/// Asks each request in turn: one prompt, one line read, one answer. Ends
+/// when the queue closes or the input ends; a request with no line is
+/// denied.
+fn ask_each(
+    queue: mpsc::Receiver<Ask>,
+    mut input: impl std::io::BufRead,
+    mut out: impl Write,
+    answer: impl Fn(&str, bool),
+) {
+    for (id, title, detail) in queue {
+        let _ = write!(out, "\n{title}:\n{}\nAllow? [y/N] ", detail.trim_end());
+        let _ = out.flush();
+        let mut line = String::new();
+        let read = input.read_line(&mut line).unwrap_or(0);
+        let allow = read > 0 && matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes");
+        answer(&id, allow);
     }
 }
 
@@ -332,7 +400,7 @@ fn run_ask(
     };
     let fields = field_map(&run_id, &conversation_id);
 
-    let cancel = Arc::new(AtomicBool::new(false));
+    let control = nocal_harness::RunControl::new();
     if crate::js::truthy(started.get("done")) {
         // nocal answered without a model; nothing to run.
         let path = format!("/agent/runs/{}/", crate::js::encode_uri_component(&run_id));
@@ -344,7 +412,7 @@ fn run_ask(
             Some(v) => crate::js::to_js_string(v),
         };
         if !answer.is_empty() {
-            printer.show(&answer, &cancel);
+            printer.show(&answer, &control);
         }
         return Ok(output(
             Value::Null,
@@ -364,7 +432,10 @@ fn run_ask(
     let reporter = RunReporter::new(
         run_api,
         &run_id,
-        stop_flag(cancel.clone()),
+        {
+            let control = control.clone();
+            Arc::new(move || control.cancel())
+        },
         HEARTBEAT_MS,
         FLUSH_MS,
     );
@@ -413,13 +484,15 @@ fn run_ask(
         path_env: nocal_harness::run_path(),
         base_dir: runs_dir.to_path_buf(),
         default_model: req.default_model.clone(),
+        work_dir: None,
     };
     let mut texts: Vec<String> = Vec::new();
     let mut model: Option<String> = req.model.clone();
     let mut done: Option<LocalAgentEvent> = None;
+    let mut asker = Asker::new();
     reporter.start_heartbeat();
-    with_interrupt(&cancel, || {
-        nocal_harness::run(&start_req, &setup, &cancel, |event| {
+    with_interrupt(&control, || {
+        nocal_harness::run(&start_req, &setup, &control, |event| {
             match &event {
                 LocalAgentEvent::Started { model: m } => {
                     if let Some(m) = m {
@@ -428,7 +501,7 @@ fn run_ask(
                 }
                 LocalAgentEvent::Text { text } => {
                     texts.push(text.clone());
-                    printer.show(text, &cancel);
+                    printer.show(text, &control);
                     reporter.text(text);
                 }
                 LocalAgentEvent::Done {
@@ -440,12 +513,15 @@ fn run_ask(
                         && let Some(r) = result_text.as_deref().filter(|r| !r.trim().is_empty())
                     {
                         texts.push(r.to_string());
-                        printer.show(r, &cancel);
+                        printer.show(r, &control);
                         reporter.text(r);
                     }
                     reporter.finish(finish_for(&event, model.as_deref()));
                     done = Some(event.clone());
                 }
+                LocalAgentEvent::Permission {
+                    id, title, detail, ..
+                } => asker.ask(ctx, &control, id, title, detail),
                 LocalAgentEvent::Stderr { .. } => {}
             }
             true
@@ -563,6 +639,38 @@ fn ask(ctx: &Ctx, question: &str, opts: &OptMap) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ask_each_answers_each_request_with_its_own_line() {
+        let (tx, rx) = mpsc::channel();
+        tx.send(("p1".into(), "Run a command".into(), "rm x".into()))
+            .unwrap();
+        tx.send(("p2".into(), "Edit a file".into(), "/h/a.txt".into()))
+            .unwrap();
+        tx.send(("p3".into(), "Open a web page".into(), "https://x".into()))
+            .unwrap();
+        drop(tx);
+        let answers = std::sync::Mutex::new(vec![]);
+        let mut out = Vec::new();
+        // Two lines for three requests: the last one has no line, so it is denied.
+        ask_each(rx, "n\nyes\n".as_bytes(), &mut out, |id, allow| {
+            answers.lock().unwrap().push((id.to_string(), allow))
+        });
+        assert_eq!(
+            answers.into_inner().unwrap(),
+            [
+                ("p1".to_string(), false),
+                ("p2".to_string(), true),
+                ("p3".to_string(), false)
+            ]
+        );
+        let out = String::from_utf8(out).unwrap();
+        // One prompt per request, in order.
+        let first = out.find("rm x").unwrap();
+        let second = out.find("/h/a.txt").unwrap();
+        assert!(first < second, "{out}");
+        assert_eq!(out.matches("Allow? [y/N]").count(), 3);
+    }
     use crate::agent::report::fake;
     use crate::errors::http_status_error;
 

@@ -778,10 +778,16 @@ nocal conversations get <conversation-id>                # one conversation, que
 ```
 
 `nocal ask` runs nocal's agent through an engine on this computer: Claude
-Code, Codex or Gemini CLI, run headless with your own login for it. The
-model runs in that engine. Its only tools are nocal's, through nocal's MCP
+Code, Codex or Gemini CLI, run headless with your own login and setup for
+it. The model runs in that engine. nocal's tools come through nocal's MCP
 server, with a token that works for this one run. Your nocal login is not
 passed to it. The nocal CLI never calls nocal's cloud AI.
+
+The engine has your own tools, MCP servers and instruction files, and works
+in your home folder. Shell commands, file edits, web requests and other MCP
+servers' tools ask first: at a terminal, `nocal ask` shows the request on
+stderr and waits for `y`. Without a terminal, it denies the request and
+prints a note.
 
 1. The CLI picks a ready engine: `--engine claude`, `codex` or `gemini`,
    or by default the first ready one in that order. Pick the model with
@@ -1148,9 +1154,6 @@ Notes:
   installed but not runnable, with the reason.
 - `nocal agent uninstall` stops the service and removes its files. Run it
   before you remove nocal.
-- Gemini CLI on Windows: a run's private home links to your Google login.
-  When Windows refuses a symbolic link, the companion uses a hard link, and
-  then a private copy (mode 0600) that is deleted when the run ends.
 
 | Command | What it does |
 | --- | --- |
@@ -1229,39 +1232,79 @@ How it stays safe:
   the token's hash. A program that took the port while the companion was
   down cannot answer.
 - The web app sends only the run's token, nocal's MCP URL, the prompts and
-  a model name. The companion fixes every CLI flag itself. Every run uses
-  an empty private folder as its working folder (`agent-runs` in the config
-  directory, mode 0700), deleted when the run ends. The MCP URL must be the
-  `/mcp` of nocal's API or of `--api-url`; a local MCP URL works only when
-  the API URL is local.
-  - Claude Code: no built-in tools (`--tools ""`), nocal's MCP server as
-    the only tool source (`--strict-mcp-config`), `--permission-mode
-    dontAsk`, no user settings or hooks (`--setting-sources project`), no
-    `CLAUDE.md` memory (`CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`), no saved
-    transcript.
-  - Codex: `codex exec --ephemeral --ignore-user-config --ignore-rules
-    --sandbox read-only`, `approval_policy="never"`, nocal's MCP server set
-    with `-c` and its tools approved, web search off, and the shell, apps,
-    plugins, browser, image, hooks, memory and sub-agent features turned
-    off. nocal's prompt replaces Codex's (`model_instructions_file`). The
-    run token goes in the `NOCAL_RUN_TOKEN` env var, not the command line.
-    Codex still reads your global `~/.codex/AGENTS.md`: no flag turns it off.
-  - Gemini CLI: a private home for the run (`GEMINI_CLI_HOME`) that holds
-    only nocal's settings and a link to your Google login, so your own
-    settings, hooks, `GEMINI.md` memory and saved chats are not used.
-    Built-in tools are off (`tools.core`, `tools.exclude`), only nocal's MCP
-    server connects (`--allowed-mcp-server-names nocal`), no extensions
-    (`--extensions none`), and nocal's prompt replaces Gemini's
-    (`GEMINI_SYSTEM_MD`). An API key kept only in a `.env` file is not seen;
-    set `GEMINI_API_KEY` in your shell instead.
+  a model name. The companion fixes every CLI flag itself. The MCP URL must
+  be the `/mcp` of nocal's API or of `--api-url`; a local MCP URL works only
+  when the API URL is local.
+- Each run uses your own setup for that CLI: its built-in tools, your MCP
+  servers, instruction files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`),
+  settings, plugins and extensions. Its own session is not saved (your
+  other sessions can still be read). It works in your home folder. nocal's prompt is added after the CLI's own prompt, and
+  nocal's MCP server is added with the run's token. The run's own files go
+  in a private folder (`agent-runs` in the config directory, mode 0700),
+  deleted when the run ends.
+- A guard is always on, and for these tools it overrides your own allow
+  lists, with the exceptions in Known limits below. Shell commands,
+  file writes and edits, web fetch and search, and tools on any MCP server
+  other than nocal's ask first. Reads, todo and plan tools, subagents and
+  nocal's tools run without asking. Each ask streams to the page as a
+  `permission` event, and the app shows Allow and Deny. The run waits for
+  the answer. Stop, the end of the time budget, or the page going away
+  denies every open ask.
+  - Claude Code: `--permission-mode default`, a `PreToolUse` hook that
+    answers "ask" for every tool that is not safe, and the asks over stdin
+    (`--permission-prompt-tool stdio`). nocal's prompt goes in
+    `--append-system-prompt-file`.
+  - Codex: `codex app-server` with `approval_policy="on-request"`, a
+    read-only sandbox, and every MCP server but nocal's set to ask. Web
+    search is off. nocal's prompt goes in `developerInstructions`. The run
+    token goes in the `NOCAL_RUN_TOKEN` env var, not the command line, and
+    shell commands do not get it.
+  - Gemini CLI: `gemini --acp` with an admin policy for the run that asks
+    for every tool but the safe ones and nocal's. The admin policy wins
+    over your own policies.
 - Each run sets `NOCAL_AGENT=1`, so a `nocal` command inside the run counts
   as an AI agent's: it gets no update notice and cannot run `nocal update`
   or `nocal setup --yes`. It also sets `NOCAL_AGENT_RUN=1`, so `nocal ask`
   inside the run refuses to start a run inside a run. The run does not get
   `NOCAL_TOKEN`.
+- To answer an ask, the page sends
+  `POST /v1/runs/<runId>/permissions/<id>` with `{"allow": true}` or
+  `{"allow": false}`. The companion answers 204, or 404 `no_request` when
+  the run has no open ask with that id. The event is
+  `{"type":"permission","id","tool","title","detail"}`. See
+  `crates/nocal-harness/CONTRACT.md`.
 - One run at a time. A run stops at its time budget, on Stop, or when the
   page goes away. A run that does not exit is ended a second after its
   budget plus the kill grace.
+
+### Known limits
+
+The guard can't close these:
+
+- Codex: an `allow` rule in your execpolicy (`rules/*.rules`) runs that
+  command without an ask.
+- Codex: a command the read-only sandbox can run (one that only reads)
+  runs without an ask.
+- Claude Code: your own `PermissionRequest` hooks decide before nocal sees
+  the ask. A hook that allows a tool skips the ask.
+- Claude Code: managed settings with `allowManagedHooksOnly` can turn off
+  nocal's guard hook. If Claude Code refuses the hook, the run fails before
+  it starts; if it takes the hook but never calls it, your own allow rules
+  decide.
+- Codex: nocal sets `shell_environment_policy.exclude` to keep the run
+  token out of shell commands. This replaces your own `exclude` list for
+  the run.
+- Codex: an MCP server or tool whose name has a `.`, or a plugin whose id
+  has a `.`, can't be set to ask in the run's config, so a saved "Always
+  allow" for it still holds.
+- Codex: apps (connectors) are not listed by Codex, so only their default
+  is set to ask, not each tool.
+- Claude Code: a user agent that reuses a built-in name (`general-purpose`,
+  `Explore`, `Plan`) runs as a subagent without an ask, even if its own
+  definition sets an `isolation`.
+- Gemini CLI: checked only against a fake CLI in tests, not a real one.
+- Gemini CLI: nocal can't turn its session history off, so its runs may
+  be saved as sessions.
 
 The companion's HTTP API is `/v1`, and it only grows: new fields and routes
 may be added, but none are renamed or removed, and no meaning changes. The

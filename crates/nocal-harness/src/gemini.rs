@@ -1,53 +1,40 @@
-//! Gemini CLI: the flags, the private home in the run folder, and the
-//! `stream-json` parser. Gemini CLI is not installed on the machine this was
-//! built on, so the flags, settings keys and stream shape come from the
-//! official docs and source (google-gemini/gemini-cli, v0.72.0) and are
-//! covered by fake-CLI tests only. See "Local agent" in CONTRACT.md.
+//! Gemini CLI: the flags, the policy file and the Agent Client Protocol
+//! (ACP, `gemini --acp`): JSON-RPC over stdio. Gemini CLI is not installed
+//! on the machine this was built on, so the flags, the policy format and the
+//! protocol come from the official docs (google-gemini/gemini-cli, and
+//! agentclientprotocol.com) and are covered by fake-CLI tests only. See
+//! CONTRACT.md.
 //!
-//! Gemini CLI has no flag that turns off the user's settings, GEMINI.md
-//! memory or saved chats. So each run gets its own home: `GEMINI_CLI_HOME`
-//! points at `<run>/home`, which holds only nocal's settings and a link to
-//! the user's `oauth_creds.json`: a symlink, else a hard link, else (Windows
-//! without symlink rights, or another drive) a 0600 copy. The run's cleanup
-//! deletes the run folder, and the copy with it.
-//! Admin system settings still apply, as they must.
+//! The run uses the user's own settings, GEMINI.md, extensions, MCP servers
+//! and saved chats. nocal's server is added with `session/new`, and nocal's
+//! prompt goes before the first message. An admin-tier policy file makes
+//! every tool ask, except reads, todo and plan tools and nocal's tools.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::{LocalAgentEvent, StartRequest, StreamParser};
+use super::{
+    LocalAgentEvent, NOCAL_SERVER, Pending, StartRequest, StreamParser, TITLE_COMMAND, TITLE_EDIT,
+    TITLE_FETCH, title_use,
+};
 
 pub const INSTALL_FIX: &str = "Install Gemini CLI (https://github.com/google-gemini/gemini-cli), then run `gemini` once and log in.";
 pub const LOGIN_FIX: &str =
     "Run `gemini` in a terminal and log in with Google, or set GEMINI_API_KEY.";
 
-pub const SYSTEM_FILE: &str = "system.md";
-/// The run's home folder, inside the run folder.
-pub const HOME_DIR: &str = "home";
+pub const POLICY_FILE: &str = "policy.toml";
 const CREDS_FILE: &str = "oauth_creds.json";
-/// The MCP server's alias. No `_`: Gemini splits tool names on the first one.
-pub const SERVER: &str = "nocal";
 
-/// Every built-in tool, denied as well, in case a version ignores
-/// `tools.core`. `tools.exclude` wins over any allow rule.
-pub const BUILT_IN_TOOLS: &[&str] = &[
-    "run_shell_command",
+/// Built-in tools that run without asking: reads, todo and plan tools.
+pub const SAFE_TOOLS: &[&str] = &[
+    "read_file",
+    "read_many_files",
     "glob",
     "grep_search",
     "search_file_content",
     "list_directory",
-    "read_file",
-    "read_many_files",
-    "replace",
-    "write_file",
-    "ask_user",
     "write_todos",
-    "web_fetch",
-    "google_web_search",
-    "save_memory",
-    "activate_skill",
-    "get_internal_docs",
     "enter_plan_mode",
     "exit_plan_mode",
     "update_topic",
@@ -72,21 +59,19 @@ const AUTH_ENV: &[&str] = &[
     "GOOGLE_GENAI_USE_GCA",
 ];
 
-/// The CLI's arguments. The prompt goes on stdin; a piped stdin makes the
-/// run headless. Few flags, since an unknown flag stops the CLI.
-pub fn args(req: &StartRequest, _dir: &Path) -> Vec<String> {
+/// The CLI's arguments. The prompts go over the protocol.
+pub fn args(req: &StartRequest, dir: &Path) -> Vec<String> {
     let mut args: Vec<String> = [
-        "--output-format",
-        "stream-json",
-        // Only nocal's server connects; its tools need no approval.
-        "--allowed-mcp-server-names",
-        SERVER,
-        // No extensions: they bring their own MCP servers, tools and context.
-        "--extensions",
-        "none",
+        "--acp",
+        // Not the user's default mode: yolo or auto_edit would not ask.
+        "--approval-mode",
+        "default",
+        // Admin tier: beats the user's own policies and allow lists.
+        "--admin-policy",
     ]
     .map(String::from)
     .to_vec();
+    args.push(dir.join(POLICY_FILE).display().to_string());
     if let Some(model) = super::model_name(req) {
         args.push("--model".into());
         args.push(model);
@@ -95,24 +80,31 @@ pub fn args(req: &StartRequest, _dir: &Path) -> Vec<String> {
 }
 
 /// The run's own env vars.
-pub fn env(_req: &StartRequest, dir: &Path) -> Vec<(String, String)> {
-    let path = |name: &str| dir.join(name).display().to_string();
-    vec![
-        // The run's private home: nocal's settings only, no user GEMINI.md,
-        // hooks, policies or extensions, and saved chats die with the folder.
-        ("GEMINI_CLI_HOME".into(), path(HOME_DIR)),
-        // nocal's prompt replaces Gemini's coding prompt.
-        ("GEMINI_SYSTEM_MD".into(), path(SYSTEM_FILE)),
-        // Without a saved login, fail at once instead of asking on stdin.
-        ("NO_BROWSER".into(), "true".into()),
-        // The empty run folder holds nothing to distrust.
-        ("GEMINI_CLI_TRUST_WORKSPACE".into(), "true".into()),
-    ]
+pub fn env(_req: &StartRequest, _dir: &Path) -> Vec<(String, String)> {
+    // Without a saved login, fail at once instead of opening a browser.
+    vec![("NO_BROWSER".into(), "true".into())]
 }
 
-/// The user's real home, where Gemini keeps its login.
-fn user_home() -> Option<PathBuf> {
-    super::home_dir()
+/// The policy: every tool asks; reads, todo and plan tools and nocal's
+/// tools run. Higher priority wins inside the admin tier.
+pub fn policy() -> String {
+    let mut text = String::from(
+        "# nocal: every tool asks, except reads, todo and plan tools and nocal's tools.\n\n[[rule]]\ntoolName = \"*\"\ndecision = \"ask_user\"\npriority = 100\n",
+    );
+    for tool in SAFE_TOOLS {
+        text.push_str(&format!(
+            "\n[[rule]]\ntoolName = \"{tool}\"\ndecision = \"allow\"\npriority = 200\n"
+        ));
+    }
+    text.push_str(&format!(
+        "\n[[rule]]\nmcpName = \"{NOCAL_SERVER}\"\ntoolName = \"*\"\ndecision = \"allow\"\npriority = 200\n"
+    ));
+    text
+}
+
+/// Writes `policy.toml` (mode 0600).
+pub fn write_files(_req: &StartRequest, dir: &Path) -> std::io::Result<()> {
+    super::write_private(&dir.join(POLICY_FILE), &policy())
 }
 
 /// The auth type in the user's own settings, when it is one Gemini knows.
@@ -126,9 +118,8 @@ pub fn user_auth_type(home: &Path) -> Option<String> {
 }
 
 /// The user's default model: `GEMINI_MODEL`, else `model.name` (or an older
-/// top-level `model` string) in `~/.gemini/settings.json`. The run has its
-/// own home with nocal's settings only, so `run` passes this as `--model`
-/// to keep the user's choice.
+/// top-level `model` string) in `~/.gemini/settings.json`. `run` passes it
+/// as `--model` for a run with no model.
 pub fn default_model(home: Option<&Path>, var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     if let Some(model) = super::set_var(var, "GEMINI_MODEL") {
         return Some(model);
@@ -139,90 +130,6 @@ pub fn default_model(home: Option<&Path>, var: &dyn Fn(&str) -> Option<String>) 
         .as_str()
         .or_else(|| v["model"].as_str())
         .map(str::to_string)
-}
-
-/// nocal's settings for the run's home.
-pub fn settings(req: &StartRequest, auth_type: Option<&str>) -> Value {
-    let mut settings = json!({
-        "mcpServers": {
-            SERVER: {
-                "httpUrl": req.mcp_url,
-                "headers": { "Authorization": format!("Bearer {}", req.run_token) },
-                "trust": true
-            }
-        },
-        "mcp": { "allowed": [SERVER] },
-        "tools": {
-            // Built-ins allowed: none. MCP tools of nocal only.
-            "core": [format!("mcp_{SERVER}_*")],
-            "exclude": BUILT_IN_TOOLS,
-        },
-        "useWriteTodos": false,
-        "context": {
-            "memoryBoundaryMarkers": [],
-            "includeDirectoryTree": false,
-            "loadMemoryFromIncludeDirectories": false
-        },
-        "general": { "checkpointing": { "enabled": false } },
-        "privacy": { "usageStatisticsEnabled": false },
-        "telemetry": { "enabled": false },
-        "security": { "folderTrust": { "enabled": false } }
-    });
-    if let Some(auth) = auth_type {
-        settings["security"]["auth"] = json!({ "selectedType": auth });
-    }
-    settings
-}
-
-/// Writes `system.md`, and the private home: `home/.gemini/settings.json`
-/// (mode 0600) and a link to the user's `oauth_creds.json` when there is one.
-pub fn write_files(req: &StartRequest, dir: &Path) -> std::io::Result<()> {
-    write_files_for(req, dir, user_home().as_deref())
-}
-
-pub fn write_files_for(req: &StartRequest, dir: &Path, home: Option<&Path>) -> std::io::Result<()> {
-    super::write_private(&dir.join(SYSTEM_FILE), &req.system_prompt)?;
-    let gemini_dir = dir.join(HOME_DIR).join(".gemini");
-    super::create_private_dir(&gemini_dir)?;
-    let creds = home
-        .map(|h| h.join(".gemini").join(CREDS_FILE))
-        .filter(|p| p.is_file());
-    let mut auth = home.and_then(user_auth_type);
-    if let Some(creds) = &creds {
-        link_or_copy(creds, &gemini_dir.join(CREDS_FILE))?;
-        auth.get_or_insert_with(|| "oauth-personal".into());
-    }
-    super::write_private(
-        &gemini_dir.join("settings.json"),
-        &settings(req, auth.as_deref()).to_string(),
-    )
-}
-
-/// How `link_or_copy` put the file in place.
-#[derive(Debug, PartialEq)]
-pub enum Linked {
-    Symlink,
-    Hardlink,
-    Copy,
-}
-
-/// Puts `source` at `target`: a symlink, else a hard link (Windows refuses a
-/// symlink without Developer Mode), else a private copy (mode 0600).
-pub fn link_or_copy(source: &Path, target: &Path) -> std::io::Result<Linked> {
-    #[cfg(unix)]
-    let symlink = std::os::unix::fs::symlink(source, target);
-    #[cfg(windows)]
-    let symlink = std::os::windows::fs::symlink_file(source, target);
-    #[cfg(not(any(unix, windows)))]
-    let symlink: std::io::Result<()> = Err(std::io::ErrorKind::Unsupported.into());
-    if symlink.is_ok() {
-        return Ok(Linked::Symlink);
-    }
-    if std::fs::hard_link(source, target).is_ok() {
-        return Ok(Linked::Hardlink);
-    }
-    super::write_private(target, &std::fs::read_to_string(source)?)?;
-    Ok(Linked::Copy)
 }
 
 /// Whether Gemini CLI is logged in. It has no status command, so this reads
@@ -243,85 +150,136 @@ pub fn logged_in(home: Option<&Path>, var: &dyn Fn(&str) -> Option<String>) -> O
     }
 }
 
-/// Reads `--output-format stream-json` lines. Assistant text comes in
-/// `delta` chunks, so it is gathered and sent as one `Text` per turn: when a
-/// tool call starts or the result arrives.
+const ID_INIT: u64 = 1;
+const ID_SESSION: u64 = 2;
+const ID_PROMPT: u64 = 3;
+
+/// ACP for one run: `initialize`, `session/new` with nocal's server, one
+/// `session/prompt`, and `session/request_permission` to the host.
+/// Assistant text comes in chunks, gathered into one `Text` per turn: when
+/// a tool call starts or the prompt ends.
 pub struct Parser {
     model: Option<String>,
-    pending: String,
+    prompt: String,
+    cwd: String,
+    mcp_url: String,
+    run_token: String,
+    input: Vec<String>,
+    session: Option<String>,
+    /// Open `session/request_permission` requests: request id and options.
+    pending: Pending<(Value, Value)>,
+    text: String,
     last_text: Option<String>,
-    last_error: Option<String>,
+    done: bool,
 }
 
 impl Parser {
-    pub fn new(req: &StartRequest) -> Self {
-        Parser {
+    pub fn new(req: &StartRequest, cwd: &Path) -> Self {
+        let mut parser = Parser {
             model: super::model_name(req),
-            pending: String::new(),
+            // nocal's prompt goes before the first message.
+            prompt: format!("{}\n\n{}", req.system_prompt.trim_end(), req.first_message),
+            cwd: cwd.display().to_string(),
+            mcp_url: req.mcp_url.clone(),
+            run_token: req.run_token.clone(),
+            input: vec![],
+            session: None,
+            pending: Pending::default(),
+            text: String::new(),
             last_text: None,
-            last_error: None,
-        }
+            done: false,
+        };
+        parser.request(
+            ID_INIT,
+            "initialize",
+            json!({
+                "protocolVersion": 1,
+                "clientCapabilities": {
+                    "fs": { "readTextFile": false, "writeTextFile": false },
+                    "terminal": false
+                }
+            }),
+        );
+        parser
+    }
+
+    fn request(&mut self, id: u64, method: &str, params: Value) {
+        self.input.push(
+            json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string(),
+        );
     }
 
     fn flush(&mut self) -> Vec<LocalAgentEvent> {
-        let text = std::mem::take(&mut self.pending);
+        let text = std::mem::take(&mut self.text);
         if text.trim().is_empty() {
             return vec![];
         }
         self.last_text = Some(text.clone());
         vec![LocalAgentEvent::Text { text }]
     }
-}
 
-impl StreamParser for Parser {
-    /// `init` -> `Started`; assistant `message` chunks -> one `Text` per turn;
-    /// `result` -> `Done`. Tool lines give nothing (the API emits the tool
-    /// frames itself); `error` lines are warnings and are only remembered.
-    fn line(&mut self, line: &str) -> Vec<LocalAgentEvent> {
-        let Ok(v) = serde_json::from_str::<Value>(line) else {
-            return vec![];
-        };
-        match v["type"].as_str() {
-            Some("init") => vec![LocalAgentEvent::Started {
-                model: v["model"]
-                    .as_str()
-                    .map(str::to_string)
-                    .or_else(|| self.model.clone()),
-            }],
-            Some("message") if v["role"] == "assistant" => {
-                self.pending
-                    .push_str(v["content"].as_str().unwrap_or_default());
-                if v["delta"].as_bool().unwrap_or(false) {
-                    vec![]
-                } else {
-                    self.flush()
-                }
+    fn fail(&mut self, error: String) -> Vec<LocalAgentEvent> {
+        self.done = true;
+        let mut events = self.flush();
+        let code = super::error_code(&error);
+        events.push(LocalAgentEvent::failed(error, code));
+        events
+    }
+
+    fn response(&mut self, id: u64, v: &Value) -> Vec<LocalAgentEvent> {
+        if let Some(message) = v["error"]["message"].as_str() {
+            let mut error = message.to_string();
+            if let Some(details) = v["error"]["data"]["details"].as_str() {
+                error = format!("{error}: {details}");
             }
-            Some("tool_use") => self.flush(),
-            Some("error") => {
-                if let Some(message) = v["message"].as_str() {
-                    self.last_error = Some(message.to_string());
-                }
+            return self.fail(error);
+        }
+        let result = &v["result"];
+        match id {
+            ID_INIT => {
+                let server = json!({
+                    "type": "http",
+                    "name": NOCAL_SERVER,
+                    "url": self.mcp_url,
+                    "headers": [{ "name": "Authorization", "value": format!("Bearer {}", self.run_token) }]
+                });
+                self.request(
+                    ID_SESSION,
+                    "session/new",
+                    json!({ "cwd": self.cwd, "mcpServers": [server] }),
+                );
                 vec![]
             }
-            Some("result") => {
+            ID_SESSION => {
+                let session = result["sessionId"].as_str().unwrap_or_default().to_string();
+                let prompt = json!([{ "type": "text", "text": self.prompt }]);
+                self.request(
+                    ID_PROMPT,
+                    "session/prompt",
+                    json!({ "sessionId": session, "prompt": prompt }),
+                );
+                self.session = Some(session);
+                let model = result["models"]["currentModelId"]
+                    .as_str()
+                    .map(str::to_string)
+                    .or_else(|| self.model.clone());
+                vec![LocalAgentEvent::Started { model }]
+            }
+            ID_PROMPT => {
+                let stop = result["stopReason"].as_str().unwrap_or("end_turn");
+                if stop == "refusal" || stop == "cancelled" {
+                    return self.fail(format!("Gemini CLI stopped ({stop})."));
+                }
+                self.done = true;
                 let mut events = self.flush();
-                let ok = v["status"] == "success";
-                let error = (!ok).then(|| {
-                    v["error"]["message"]
-                        .as_str()
-                        .map(str::to_string)
-                        .or_else(|| self.last_error.clone())
-                        .unwrap_or_else(|| "Gemini CLI stopped with an error.".into())
-                });
-                let error_code = error.as_deref().map(|e| super::error_code(e).to_string());
+                let usage = &result["usage"];
                 events.push(LocalAgentEvent::Done {
-                    ok,
-                    error,
-                    error_code,
-                    result_text: if ok { self.last_text.clone() } else { None },
-                    input_tokens: v["stats"]["input_tokens"].as_u64(),
-                    output_tokens: v["stats"]["output_tokens"].as_u64(),
+                    ok: true,
+                    error: None,
+                    error_code: None,
+                    result_text: self.last_text.clone(),
+                    input_tokens: usage["inputTokens"].as_u64(),
+                    output_tokens: usage["outputTokens"].as_u64(),
                 });
                 events
             }
@@ -329,7 +287,133 @@ impl StreamParser for Parser {
         }
     }
 
-    fn last_error(&self) -> Option<String> {
-        self.last_error.clone()
+    fn permission(&mut self, v: &Value) -> Vec<LocalAgentEvent> {
+        let call = &v["params"]["toolCall"];
+        let kind = call["kind"].as_str().unwrap_or("other");
+        let call_title = call["title"].as_str().unwrap_or_default();
+        // Gemini's ids are `<tool>-<time>`.
+        let id = call["toolCallId"].as_str().unwrap_or_default();
+        let tool = match id.rsplit_once('-') {
+            Some((name, n)) if !name.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => name,
+            _ => kind,
+        };
+        let input = &call["rawInput"];
+        let field = |k: &str| input[k].as_str().map(str::to_string);
+        let (title, detail) = match kind {
+            "execute" => (TITLE_COMMAND.to_string(), field("command")),
+            "edit" | "delete" | "move" => {
+                let mut detail = super::edit_detail(input);
+                if detail.is_empty() {
+                    detail = call["locations"][0]["path"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string();
+                }
+                (
+                    TITLE_EDIT.to_string(),
+                    Some(detail).filter(|d| !d.is_empty()),
+                )
+            }
+            "fetch" => (
+                TITLE_FETCH.to_string(),
+                field("url").or_else(|| field("prompt")),
+            ),
+            _ => match tool.strip_prefix("mcp_").and_then(|t| t.split_once('_')) {
+                Some((server, _)) => (title_use(server), None),
+                None => (title_use(tool), None),
+            },
+        };
+        let detail = detail.unwrap_or_else(|| {
+            let args = super::args_summary(input);
+            if args.is_empty() {
+                call_title.to_string()
+            } else {
+                format!("{call_title}\n{args}")
+            }
+        });
+        if !super::fits(&detail) {
+            // Too long to show: rejected at once.
+            let outcome = pick(&v["params"]["options"], false);
+            self.input.push(
+                json!({ "jsonrpc": "2.0", "id": v["id"], "result": { "outcome": outcome } })
+                    .to_string(),
+            );
+            return vec![];
+        }
+        let pid = self
+            .pending
+            .add((v["id"].clone(), v["params"]["options"].clone()));
+        vec![super::permission(pid, tool, title, &detail)]
     }
+}
+
+impl StreamParser for Parser {
+    fn line(&mut self, line: &str) -> Vec<LocalAgentEvent> {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            return vec![];
+        };
+        let method = v["method"].as_str();
+        if method.is_none() {
+            return match v["id"].as_u64() {
+                Some(id) => self.response(id, &v),
+                None => vec![],
+            };
+        }
+        if !v["id"].is_null() {
+            if method == Some("session/request_permission") {
+                return self.permission(&v);
+            }
+            let error = json!({
+                "jsonrpc": "2.0", "id": v["id"],
+                "error": { "code": -32601, "message": "Not supported." }
+            });
+            self.input.push(error.to_string());
+            return vec![];
+        }
+        let update = &v["params"]["update"];
+        match (method, update["sessionUpdate"].as_str()) {
+            (Some("session/update"), Some("agent_message_chunk")) => {
+                if let Some(text) = update["content"]["text"].as_str() {
+                    self.text.push_str(text);
+                }
+                vec![]
+            }
+            (Some("session/update"), Some("tool_call")) => self.flush(),
+            _ => vec![],
+        }
+    }
+
+    fn take_input(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.input)
+    }
+
+    fn answer(&mut self, id: &str, allow: bool) -> bool {
+        let Some((rid, options)) = self.pending.take(id) else {
+            return false;
+        };
+        let outcome = pick(&options, allow);
+        self.input.push(
+            json!({ "jsonrpc": "2.0", "id": rid, "result": { "outcome": outcome } }).to_string(),
+        );
+        true
+    }
+
+    fn input_done(&self) -> bool {
+        self.done
+    }
+}
+
+/// The outcome for an answer: the `allow_once` or `reject_once` option.
+/// Never an "always" option, which Gemini CLI would save. With no such
+/// option, the request is cancelled, which denies it.
+fn pick(options: &Value, allow: bool) -> Value {
+    let want = if allow { "allow_once" } else { "reject_once" };
+    options
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|o| o["kind"] == want)
+        .and_then(|o| o["optionId"].as_str())
+        .map(|option| json!({ "outcome": "selected", "optionId": option }))
+        .unwrap_or_else(|| json!({ "outcome": "cancelled" }))
 }

@@ -1,6 +1,12 @@
-{"type":"thread.started","thread_id":"01a2377b-9141-71e0-acdd-c1998d065f40"}
-{"type":"turn.started"}
-{"type":"item.started","item":{"id":"item_0","type":"mcp_tool_call","server":"nocal","tool":"events_list","arguments":{"day":"2026-12-02"},"result":null,"error":null,"status":"in_progress"}}
-{"type":"item.completed","item":{"id":"item_0","type":"mcp_tool_call","server":"nocal","tool":"events_list","arguments":{"day":"2026-12-02"},"result":{"content":[{"type":"text","text":"Standup at 09:00"}],"structured_content":null},"error":null,"status":"completed"}}
-{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"You have one meeting today: Standup at 09:00."}}
-{"type":"turn.completed","usage":{"input_tokens":34979,"cached_input_tokens":25728,"cache_write_input_tokens":0,"output_tokens":355,"reasoning_output_tokens":0}}
+{"id":1,"result":{"userAgent":"codex_cli_rs/0.169.0"}}
+{"id":2,"result":{"data":[{"name":"nocal","pluginId":null,"tools":{}}],"nextCursor":null}}
+{"id":3,"result":{"thread":{"id":"019a2377-9ef0-76a2-bc5d-9ca2f10aa423"},"model":"gpt-6.2-sol","modelProvider":"openai","cwd":"/home/u","approvalPolicy":"on-request","sandbox":{"type":"readOnly"}}}
+{"method":"thread/started","params":{"thread":{"id":"019a2377-9ef0-76a2-bc5d-9ca2f10aa423"}}}
+{"id":4,"result":{"turn":{"id":"turn_1","status":"inProgress","items":[],"error":null}}}
+{"method":"turn/started","params":{"threadId":"019a2377-9ef0-76a2-bc5d-9ca2f10aa423","turn":{"id":"turn_1","status":"inProgress","items":[],"error":null}}}
+{"method":"item/started","params":{"threadId":"019a2377-9ef0-76a2-bc5d-9ca2f10aa423","turnId":"turn_1","item":{"type":"mcpToolCall","id":"call_1","server":"nocal","tool":"events_list","status":"inProgress","arguments":{}}}}
+{"method":"item/completed","params":{"threadId":"019a2377-9ef0-76a2-bc5d-9ca2f10aa423","turnId":"turn_1","item":{"type":"mcpToolCall","id":"call_1","server":"nocal","tool":"events_list","status":"completed","arguments":{}}}}
+{"method":"item/agentMessage/delta","params":{"threadId":"019a2377-9ef0-76a2-bc5d-9ca2f10aa423","turnId":"turn_1","itemId":"msg_1","delta":"You have one meeting today"}}
+{"method":"item/completed","params":{"threadId":"019a2377-9ef0-76a2-bc5d-9ca2f10aa423","turnId":"turn_1","item":{"type":"agentMessage","id":"msg_1","text":"You have one meeting today: Standup at 09:00."}}}
+{"method":"thread/tokenUsage/updated","params":{"threadId":"019a2377-9ef0-76a2-bc5d-9ca2f10aa423","turnId":"turn_1","tokenUsage":{"total":{"totalTokens":35334,"inputTokens":34979,"cachedInputTokens":0,"outputTokens":355,"reasoningOutputTokens":0},"last":{"totalTokens":35334,"inputTokens":34979,"cachedInputTokens":0,"outputTokens":355,"reasoningOutputTokens":0},"modelContextWindow":null}}}
+{"method":"turn/completed","params":{"threadId":"019a2377-9ef0-76a2-bc5d-9ca2f10aa423","turn":{"id":"turn_1","status":"completed","items":[],"error":null}}}

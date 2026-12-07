@@ -31,7 +31,6 @@ use serde_json::{Value, json};
 use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 const DESCRIPTION: &str = "Run nocal's agent through Claude Code, Codex or Gemini CLI on this computer: the companion for the nocal web app, and the engines `nocal ask` uses";
@@ -327,6 +326,7 @@ fn serve(ctx: &Ctx, opts: &OptMap) -> Result<()> {
         allowed_origins: origins.clone(),
         api_urls: vec![ctx.endpoints()?.api_url],
         runs_dir: runs_dir.clone(),
+        work_dir: None,
         version: crate::http::VERSION.to_string(),
         detect: Arc::new(nocal_harness::detect),
         locate: Arc::new(|h: nocal_harness::Harness| nocal_harness::which(h.program())),
@@ -910,9 +910,16 @@ fn test(ctx: &Ctx, opts: &OptMap) -> Result<()> {
         out.note(&format!("Testing {} with one tiny prompt...", h.name));
     }
     let runs = ask_runs_dir(ctx)?;
-    let cancel = AtomicBool::new(false);
-    let result = with_interrupt(&cancel, || {
-        test_harness(h.id, model, h.default_model.clone(), launch, &runs, &cancel)
+    let control = nocal_harness::RunControl::new();
+    let result = with_interrupt(&control, || {
+        test_harness(
+            h.id,
+            model,
+            h.default_model.clone(),
+            launch,
+            &runs,
+            &control,
+        )
     });
     let ok = result["ok"] == true;
     if !ok && out.mode != Mode::Human {

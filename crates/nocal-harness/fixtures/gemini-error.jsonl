@@ -1,3 +1,3 @@
-{"type":"init","timestamp":"2026-12-02T16:00:00.000Z","session_id":"s-2","model":"pro"}
-{"type":"error","timestamp":"2026-12-02T16:00:00.500Z","severity":"warning","message":"Loop detected, stopping execution"}
-{"type":"result","timestamp":"2026-12-02T16:00:01.000Z","status":"error","error":{"type":"FatalTurnLimitedError","message":"Reached max session turns for this session."},"stats":{"total_tokens":10,"input_tokens":8,"output_tokens":2}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}
+{"jsonrpc":"2.0","id":2,"result":{"sessionId":"5f1c2a9e-1b7d-4e43-9f0e-2d6a7c1b8e44"}}
+{"jsonrpc":"2.0","id":3,"error":{"code":-32603,"message":"Internal error","data":{"details":"Reached max session turns for this session."}}}
