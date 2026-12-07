@@ -7,9 +7,7 @@ use super::conversations::{conversation_not_found, conversation_runs, latest_ask
 use crate::agent::ask::{
     harness_error, harness_id, launch_of, parse_engine, parse_model, pick_harness, with_interrupt,
 };
-use crate::agent::report::{
-    FLUSH_MS, HEARTBEAT_MS, REPORT_TIMEOUT_MS, RunReporter, finish_for, stop_flag,
-};
+use crate::agent::report::{FLUSH_MS, HEARTBEAT_MS, REPORT_TIMEOUT_MS, RunReporter, finish_for};
 use crate::agent::server::validate_start;
 use crate::args::{Action, Arg, Cmd, Opt, OptMap, OptMapExt};
 use crate::auth::session::Session;
@@ -29,9 +27,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 const ASK_HELP: &str = "
 nocal ask runs nocal's agent through a coding-agent CLI on this computer:
-Claude Code, Codex or Gemini CLI, run headless with your own login. The
-model runs in that CLI, with nocal's tools as its only tools. The nocal CLI
-never runs nocal's cloud AI.
+Claude Code, Codex or Gemini CLI, run headless with your own login and
+setup, plus nocal's tools. The model runs in that CLI. Shell commands, file
+edits, web requests and other MCP servers' tools ask first on the terminal;
+without one they are denied. The nocal CLI never runs nocal's cloud AI.
 
 Examples:
   nocal ask \"What's on my calendar tomorrow?\"
@@ -274,6 +273,37 @@ impl Printer {
     }
 }
 
+/// Asks on the terminal whether the run may use a tool, on its own thread
+/// so the run keeps reading the CLI. Without a terminal to ask on, the
+/// request is denied, with a note.
+fn ask_permission(
+    ctx: &Ctx,
+    control: &nocal_harness::RunControl,
+    id: &str,
+    title: &str,
+    detail: &str,
+) {
+    let title = strip_control(title);
+    let detail = sanitize_body(detail);
+    if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
+        ctx.output().note(&format!(
+            "warning: denied ({title}: {}). Run `nocal ask` in a terminal to answer permission requests, or use the nocal app.",
+            detail.trim()
+        ));
+        control.answer(id, false);
+        return;
+    }
+    let control = control.clone();
+    let id = id.to_string();
+    std::thread::spawn(move || {
+        eprint!("\n{title}:\n{}\nAllow? [y/N] ", detail.trim_end());
+        let mut line = String::new();
+        let allow = std::io::stdin().read_line(&mut line).is_ok()
+            && matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes");
+        control.answer(&id, allow);
+    });
+}
+
 fn field_map(run_id: &str, conversation_id: &str) -> Map<String, Value> {
     let mut fields = Map::new();
     fields.insert("run_id".into(), json!(run_id));
@@ -332,7 +362,8 @@ fn run_ask(
     };
     let fields = field_map(&run_id, &conversation_id);
 
-    let cancel = Arc::new(AtomicBool::new(false));
+    let control = nocal_harness::RunControl::new();
+    let cancel = control.cancel_flag();
     if crate::js::truthy(started.get("done")) {
         // nocal answered without a model; nothing to run.
         let path = format!("/agent/runs/{}/", crate::js::encode_uri_component(&run_id));
@@ -344,7 +375,7 @@ fn run_ask(
             Some(v) => crate::js::to_js_string(v),
         };
         if !answer.is_empty() {
-            printer.show(&answer, &cancel);
+            printer.show(&answer, cancel);
         }
         return Ok(output(
             Value::Null,
@@ -364,7 +395,10 @@ fn run_ask(
     let reporter = RunReporter::new(
         run_api,
         &run_id,
-        stop_flag(cancel.clone()),
+        {
+            let control = control.clone();
+            Arc::new(move || control.cancel())
+        },
         HEARTBEAT_MS,
         FLUSH_MS,
     );
@@ -413,13 +447,14 @@ fn run_ask(
         path_env: nocal_harness::run_path(),
         base_dir: runs_dir.to_path_buf(),
         default_model: req.default_model.clone(),
+        work_dir: None,
     };
     let mut texts: Vec<String> = Vec::new();
     let mut model: Option<String> = req.model.clone();
     let mut done: Option<LocalAgentEvent> = None;
     reporter.start_heartbeat();
-    with_interrupt(&cancel, || {
-        nocal_harness::run(&start_req, &setup, &cancel, |event| {
+    with_interrupt(cancel, || {
+        nocal_harness::run(&start_req, &setup, &control, |event| {
             match &event {
                 LocalAgentEvent::Started { model: m } => {
                     if let Some(m) = m {
@@ -428,7 +463,7 @@ fn run_ask(
                 }
                 LocalAgentEvent::Text { text } => {
                     texts.push(text.clone());
-                    printer.show(text, &cancel);
+                    printer.show(text, cancel);
                     reporter.text(text);
                 }
                 LocalAgentEvent::Done {
@@ -440,12 +475,15 @@ fn run_ask(
                         && let Some(r) = result_text.as_deref().filter(|r| !r.trim().is_empty())
                     {
                         texts.push(r.to_string());
-                        printer.show(r, &cancel);
+                        printer.show(r, cancel);
                         reporter.text(r);
                     }
                     reporter.finish(finish_for(&event, model.as_deref()));
                     done = Some(event.clone());
                 }
+                LocalAgentEvent::Permission {
+                    id, title, detail, ..
+                } => ask_permission(ctx, &control, id, title, detail),
                 LocalAgentEvent::Stderr { .. } => {}
             }
             true

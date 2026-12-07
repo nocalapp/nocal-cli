@@ -154,11 +154,7 @@ fn run_files_match() {
         let id = id.as_str().unwrap();
         let tmp = Temp::new();
         let req = request(&g, id, None);
-        match h {
-            // No user home: no login to link, so no auth type.
-            Harness::GeminiCli => gemini::write_files_for(&req, &tmp.0, None).unwrap(),
-            _ => h.write_files(&req, &tmp.0).unwrap(),
-        }
+        h.write_files(&req, &tmp.0).unwrap();
         let mut files = serde_json::Map::new();
         files_in(&tmp.0, &tmp.0, &mut files);
         assert_eq!(
@@ -167,11 +163,6 @@ fn run_files_match() {
             "{id} files"
         );
     }
-    let req = request(&g, "gemini_cli", None);
-    assert_eq!(
-        gemini::settings(&req, Some("oauth-personal")),
-        g["geminiSettingsWithAuth"]
-    );
 }
 
 #[test]
@@ -183,7 +174,7 @@ fn parsers_match() {
         for case in g["harnesses"][id]["parser"].as_array().unwrap() {
             let name = case["name"].as_str().unwrap();
             let req = request(&g, id, case["model"].as_str());
-            let mut parser = h.parser(&req);
+            let mut parser = h.parser(&req, Path::new(g["workDir"].as_str().unwrap()));
             let events: Vec<Value> = strings(&case["lines"])
                 .iter()
                 .flat_map(|l| parser.line(l))
@@ -195,6 +186,12 @@ fn parsers_match() {
                 case["lastError"],
                 "{id}: {name} last error"
             );
+            let input: Vec<Value> = parser
+                .take_input()
+                .iter()
+                .map(|l| serde_json::from_str(l).unwrap())
+                .collect();
+            assert_eq!(Value::Array(input), case["input"], "{id}: {name} stdin");
         }
     }
 }
@@ -349,26 +346,4 @@ fn windows_ignores_the_extensionless_shell_shim() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("gemini"), "#!/bin/sh\n").unwrap();
     assert_eq!(program::locate("gemini", &[dir], true, None), None);
-}
-
-#[test]
-fn gemini_login_link_falls_back_to_a_copy() {
-    let tmp = Temp::new();
-    let source = tmp.0.join("creds.json");
-    std::fs::write(&source, "{}").unwrap();
-    let target = tmp.0.join("link.json");
-    assert_eq!(
-        gemini::link_or_copy(&source, &target).unwrap(),
-        gemini::Linked::Symlink
-    );
-    // A target that already exists makes the links fail; the copy replaces it.
-    std::fs::write(tmp.0.join("busy.json"), "old").unwrap();
-    assert_eq!(
-        gemini::link_or_copy(&source, &tmp.0.join("busy.json")).unwrap(),
-        gemini::Linked::Copy
-    );
-    assert_eq!(
-        std::fs::read_to_string(tmp.0.join("busy.json")).unwrap(),
-        "{}"
-    );
 }

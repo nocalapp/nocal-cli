@@ -1,54 +1,36 @@
-//! Codex CLI: the flags, the files in the run folder, and the `--json` stream
-//! parser. Flags checked against `codex exec --help` and `codex features list`
-//! (v0.169.0), and with a probe run against a fake MCP server. See "Local
-//! agent" in CONTRACT.md for why each one is there.
+//! Codex: the flags and the `codex app-server` JSON-RPC protocol over stdio.
+//! Flags and messages checked against `codex app-server --help` and the
+//! bindings from `codex app-server generate-ts` (v0.169.0). See CONTRACT.md
+//! for why each one is there.
+//!
+//! The run uses the user's own config, MCP servers, AGENTS.md, plugins and
+//! saved sessions. Its strict settings: approvals on request, a read-only
+//! sandbox (so a command that writes or uses the network asks), no web
+//! search (it can't ask), and every MCP server but nocal's asks before each
+//! tool.
 
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 
-use super::{LocalAgentEvent, StartRequest, StreamParser};
+use super::{LocalAgentEvent, Pending, StartRequest, StreamParser};
 
 pub const INSTALL_FIX: &str =
     "Install Codex (https://developers.openai.com/codex/cli), then run `codex login`.";
 pub const LOGIN_FIX: &str = "Run `codex login` in a terminal.";
 
-pub const SYSTEM_FILE: &str = "system.md";
 /// The env var that carries the run token. Codex reads the MCP bearer token
-/// from it, so the token is never on the command line.
+/// from it, so the token is never on the command line, and shell commands
+/// never see it (`shell_environment_policy.exclude`).
 pub const TOKEN_ENV: &str = "NOCAL_RUN_TOKEN";
-
-/// Features that give the model a tool other than nocal's MCP server: shell,
-/// apps, plugins, browsers, images, hooks, memories, sub-agents and so on.
-/// `code_mode_host` stays on: the default model calls MCP tools through it,
-/// and with it off no MCP call runs. An unknown name makes Codex exit with a
-/// config error before any model call, so a renamed feature fails closed.
-pub const DISABLED_FEATURES: &[&str] = &[
-    "shell_tool",
-    "unified_exec",
-    "shell_snapshot",
-    "apps",
-    "plugins",
-    "remote_plugin",
-    "browser_use",
-    "browser_use_external",
-    "in_app_browser",
-    "computer_use",
-    "image_generation",
-    "view_image",
-    "multi_agent",
-    "hooks",
-    "memories",
-    "tool_suggest",
-    "goals",
-    "skill_search",
-    "sleep_tool",
-];
+/// Codex's logs for the run, in the run folder. It also puts the run folder
+/// on the command line, so a leftover run can be found and stopped.
+pub const LOG_DIR: &str = "log";
 
 /// The user's default model: the top-level `model` in `$CODEX_HOME/config.toml`
-/// or `~/.codex/config.toml`. The run skips that file (`--ignore-user-config`),
-/// so `run` passes this as `--model` to keep the user's choice. `CODEX_HOME`
-/// is read from the host process's own env, not the login shell's.
+/// or `~/.codex/config.toml`. `run` passes it as the model of a run with no
+/// model. `CODEX_HOME` is read from the host process's own env, not the
+/// login shell's.
 pub fn default_model(home: Option<&Path>, var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     let dir = match super::set_var(var, "CODEX_HOME") {
         Some(dir) => PathBuf::from(dir),
@@ -70,8 +52,8 @@ fn line_string(value: &str) -> Option<String> {
 /// A top-level `model = "..."` in TOML text: before the first `[table]`.
 /// A small line reader, not a full TOML parser; anything it can't read
 /// gives None. Also None when the top level picks another provider
-/// (`model_provider` not `openai`), a `profile` or `oss = true`: the run
-/// skips those settings, so the model may not work there. A multi-line
+/// (`model_provider` not `openai`), a `profile` or `oss = true`: the model
+/// may not be a plain OpenAI default there. A multi-line
 /// string at the top level also gives None, since its lines can't be read
 /// one by one.
 pub fn config_model(text: &str) -> Option<String> {
@@ -105,54 +87,34 @@ fn toml_string(value: &str) -> String {
     serde_json::Value::String(value.to_string()).to_string()
 }
 
-/// The CLI's arguments for one run in `dir`. The prompt goes on stdin (`-`).
+/// The CLI's arguments for one run in `dir`. The prompts go over the
+/// protocol.
 pub fn args(req: &StartRequest, dir: &Path) -> Vec<String> {
-    let system = dir.join(SYSTEM_FILE).display().to_string();
-    let mut args: Vec<String> = [
-        "exec",
-        "--json",
-        // No session files: no transcript of calendar data on disk.
-        "--ephemeral",
-        "--skip-git-repo-check",
-        // No ~/.codex/config.toml: no user MCP servers, profiles or settings.
-        // Login still works (auth.json).
-        "--ignore-user-config",
-        // No user or project execpolicy rules.
-        "--ignore-rules",
-        "--sandbox",
-        "read-only",
-        "--cd",
-    ]
-    .map(String::from)
-    .to_vec();
-    args.push(dir.display().to_string());
+    let log_dir = dir.join(LOG_DIR).display().to_string();
     let overrides = [
-        // Never stop for approval: what is not allowed fails at once.
-        "approval_policy=\"never\"".to_string(),
-        // nocal's prompt replaces Codex's coding instructions.
-        format!("model_instructions_file={}", toml_string(&system)),
+        // Ask before anything the sandbox does not allow.
+        "approval_policy=\"on-request\"".to_string(),
+        // Reads only: a command that writes or uses the network asks.
+        "sandbox_mode=\"read-only\"".into(),
+        // The user answers, never an automatic reviewer.
+        "approvals_reviewer=\"user\"".into(),
+        // Web search can't ask, so it is off.
         "web_search=\"disabled\"".into(),
-        "project_doc_max_bytes=0".into(),
-        "history.persistence=\"none\"".into(),
-        "agents.max_depth=0".into(),
-        // The only MCP server. Its tools run without asking.
+        // Connector (app) tools ask.
+        "apps._default.default_tools_approval_mode=\"prompt\"".into(),
+        // Shell commands never see the run token.
+        format!("shell_environment_policy.exclude=[\"{TOKEN_ENV}\"]"),
+        format!("log_dir={}", toml_string(&log_dir)),
+        // nocal's server. Its tools run without asking.
         format!("mcp_servers.nocal.url={}", toml_string(&req.mcp_url)),
         format!("mcp_servers.nocal.bearer_token_env_var=\"{TOKEN_ENV}\""),
         "mcp_servers.nocal.default_tools_approval_mode=\"approve\"".into(),
     ];
+    let mut args = vec!["app-server".to_string()];
     for value in overrides {
         args.push("-c".into());
         args.push(value);
     }
-    for feature in DISABLED_FEATURES {
-        args.push("--disable".into());
-        args.push((*feature).into());
-    }
-    if let Some(model) = super::model_name(req) {
-        args.push("--model".into());
-        args.push(model);
-    }
-    args.push("-".into());
     args
 }
 
@@ -161,9 +123,9 @@ pub fn env(req: &StartRequest) -> Vec<(String, String)> {
     vec![(TOKEN_ENV.into(), req.run_token.clone())]
 }
 
-/// Writes `system.md` (mode 0600). The MCP server is set with `-c`.
-pub fn write_files(req: &StartRequest, dir: &Path) -> std::io::Result<()> {
-    super::write_private(&dir.join(SYSTEM_FILE), &req.system_prompt)
+/// Makes the run's log folder. The prompts go over the protocol.
+pub fn write_files(_req: &StartRequest, dir: &Path) -> std::io::Result<()> {
+    super::create_private_dir(&dir.join(LOG_DIR))
 }
 
 /// `codex login status` prints "Logged in using ..." or "Not logged in" on
@@ -179,76 +141,321 @@ pub fn parse_logged_in(success: bool, output: &str) -> Option<bool> {
     }
 }
 
-/// Reads `codex exec --json` lines. Holds the last answer, since Codex has no
-/// result line, and the last stream error, since `error` lines are retries.
+const ID_INIT: u64 = 1;
+const ID_SERVERS: u64 = 2;
+const ID_THREAD: u64 = 3;
+const ID_TURN: u64 = 4;
+
+/// What an open approval request answers with.
+enum Ask {
+    /// `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`.
+    Decision,
+    /// `item/permissions/requestApproval`, with the permissions asked for.
+    Permissions(Value),
+    /// `mcpServer/elicitation/request`.
+    Elicitation,
+}
+
+/// The `codex app-server` protocol for one run: initialize, list the MCP
+/// servers, start a thread with the strict settings, start one turn, and
+/// pass approval requests to the host.
 pub struct Parser {
     model: Option<String>,
+    system_prompt: String,
+    first_message: String,
+    cwd: String,
+    input: Vec<String>,
+    /// The user's MCP servers, from `mcpServerStatus/list`.
+    servers: Vec<String>,
+    /// The paths of each file change, by item id, for its approval.
+    changes: Map<String, Value>,
+    pending: Pending<(Value, Ask)>,
     last_text: Option<String>,
     last_error: Option<String>,
+    input_tokens: Option<u64>,
+    output_tokens: Option<u64>,
+    done: bool,
 }
 
 impl Parser {
-    pub fn new(req: &StartRequest) -> Self {
-        Parser {
+    pub fn new(req: &StartRequest, cwd: &Path) -> Self {
+        let mut parser = Parser {
             model: super::model_name(req),
+            system_prompt: req.system_prompt.clone(),
+            first_message: req.first_message.clone(),
+            cwd: cwd.display().to_string(),
+            input: vec![],
+            servers: vec![],
+            changes: Map::new(),
+            pending: Pending::default(),
             last_text: None,
             last_error: None,
+            input_tokens: None,
+            output_tokens: None,
+            done: false,
+        };
+        parser.request(
+            ID_INIT,
+            "initialize",
+            json!({
+                "clientInfo": { "name": "nocal", "title": "nocal", "version": "1" },
+                "capabilities": null
+            }),
+        );
+        parser
+    }
+
+    fn request(&mut self, id: u64, method: &str, params: Value) {
+        self.input
+            .push(json!({ "id": id, "method": method, "params": params }).to_string());
+    }
+
+    fn list_servers(&mut self, cursor: Option<&str>) {
+        self.request(
+            ID_SERVERS,
+            "mcpServerStatus/list",
+            json!({ "cursor": cursor, "detail": "toolsAndAuthOnly" }),
+        );
+    }
+
+    fn start_thread(&mut self) {
+        // Every MCP server but nocal's asks before each tool.
+        let config: Map<String, Value> = self
+            .servers
+            .iter()
+            .filter(|name| *name != "nocal")
+            .map(|name| {
+                (
+                    format!("mcp_servers.{name}.default_tools_approval_mode"),
+                    json!("prompt"),
+                )
+            })
+            .collect();
+        let params = json!({
+            "model": self.model,
+            "cwd": self.cwd,
+            "approvalPolicy": "on-request",
+            "approvalsReviewer": "user",
+            "sandbox": "read-only",
+            "config": config,
+            // nocal's prompt goes after Codex's own instructions.
+            "developerInstructions": self.system_prompt,
+        });
+        self.request(ID_THREAD, "thread/start", params);
+    }
+
+    fn fail(&mut self, error: String) -> Vec<LocalAgentEvent> {
+        self.done = true;
+        let code = super::error_code(&error);
+        vec![LocalAgentEvent::failed(error, code)]
+    }
+
+    fn response(&mut self, id: u64, v: &Value) -> Vec<LocalAgentEvent> {
+        if let Some(message) = v["error"]["message"].as_str() {
+            let what = match id {
+                ID_SERVERS => "list its MCP servers",
+                ID_THREAD => "start a thread",
+                ID_TURN => "start a turn",
+                _ => "start",
+            };
+            return self.fail(format!("Codex could not {what}: {message}"));
         }
+        let result = &v["result"];
+        match id {
+            ID_INIT => {
+                self.input
+                    .push(json!({ "method": "initialized" }).to_string());
+                self.list_servers(None);
+                vec![]
+            }
+            ID_SERVERS => {
+                for server in result["data"].as_array().into_iter().flatten() {
+                    // A plugin's server is not under `mcp_servers`.
+                    if server["pluginId"].is_null()
+                        && let Some(name) = server["name"].as_str()
+                    {
+                        self.servers.push(name.to_string());
+                    }
+                }
+                match result["nextCursor"].as_str() {
+                    Some(cursor) => {
+                        let cursor = cursor.to_string();
+                        self.list_servers(Some(&cursor));
+                    }
+                    None => self.start_thread(),
+                }
+                vec![]
+            }
+            ID_THREAD => {
+                let thread = result["thread"]["id"].as_str().unwrap_or_default();
+                let input =
+                    json!([{ "type": "text", "text": self.first_message, "text_elements": [] }]);
+                self.request(
+                    ID_TURN,
+                    "turn/start",
+                    json!({ "threadId": thread, "input": input }),
+                );
+                let model = result["model"]
+                    .as_str()
+                    .map(str::to_string)
+                    .or_else(|| self.model.clone());
+                vec![LocalAgentEvent::Started { model }]
+            }
+            _ => vec![],
+        }
+    }
+
+    /// A request from Codex: an approval goes to the host; anything else
+    /// gets an error, so Codex does not wait.
+    fn server_request(&mut self, v: &Value) -> Vec<LocalAgentEvent> {
+        let id = v["id"].clone();
+        let params = &v["params"];
+        let text = |k: &str| params[k].as_str().unwrap_or_default().to_string();
+        let method = v["method"].as_str().unwrap_or_default();
+        let (tool, title, detail, ask) = match method {
+            "item/commandExecution/requestApproval" => {
+                let mut detail = text("command");
+                if detail.is_empty() {
+                    detail = text("reason");
+                }
+                (
+                    "shell".to_string(),
+                    "Run a command".to_string(),
+                    detail,
+                    Ask::Decision,
+                )
+            }
+            "item/fileChange/requestApproval" => {
+                let mut detail = self
+                    .changes
+                    .get(&text("itemId"))
+                    .and_then(Value::as_array)
+                    .map(|paths| {
+                        paths
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    })
+                    .unwrap_or_default();
+                if detail.is_empty() {
+                    detail = text("reason");
+                }
+                (
+                    "apply_patch".to_string(),
+                    "Edit a file".to_string(),
+                    detail,
+                    Ask::Decision,
+                )
+            }
+            "item/permissions/requestApproval" => {
+                let detail = format!("{}\n{}", text("reason"), params["permissions"]);
+                (
+                    "request_permissions".to_string(),
+                    "Allow more access".to_string(),
+                    detail,
+                    Ask::Permissions(params["permissions"].clone()),
+                )
+            }
+            "mcpServer/elicitation/request" => {
+                let server = text("serverName");
+                let tool = params["_meta"]["tool_name"]
+                    .as_str()
+                    .map(|t| format!("{server}.{t}"))
+                    .unwrap_or_else(|| server.clone());
+                (
+                    tool,
+                    format!("Use {server}"),
+                    text("message"),
+                    Ask::Elicitation,
+                )
+            }
+            _ => {
+                let error =
+                    json!({ "id": id, "error": { "code": -32601, "message": "Not supported." } });
+                self.input.push(error.to_string());
+                return vec![];
+            }
+        };
+        let pid = self.pending.add((id, ask));
+        vec![super::permission(pid, &tool, title, &detail)]
     }
 }
 
 impl StreamParser for Parser {
-    /// `thread.started` -> `Started`; a completed `agent_message` -> `Text`;
-    /// `turn.completed` -> `Done` (ok, with usage); `turn.failed` -> `Done`
-    /// (failed). Tool calls and other items give nothing: the API emits the
-    /// tool frames itself.
+    /// Responses drive the start; `item/completed` agent messages give
+    /// `Text`; `turn/completed` gives `Done`; approval requests give
+    /// `Permission`. Tool calls give nothing: the API emits the tool frames
+    /// itself.
     fn line(&mut self, line: &str) -> Vec<LocalAgentEvent> {
         let Ok(v) = serde_json::from_str::<Value>(line) else {
             return vec![];
         };
-        match v["type"].as_str() {
-            Some("thread.started") => vec![LocalAgentEvent::Started {
-                model: self.model.clone(),
-            }],
-            Some("item.completed") if v["item"]["type"] == "agent_message" => {
-                let text = v["item"]["text"].as_str().unwrap_or_default();
+        let method = v["method"].as_str();
+        if method.is_none() {
+            return match v["id"].as_u64() {
+                Some(id) => self.response(id, &v),
+                None => vec![],
+            };
+        }
+        if !v["id"].is_null() {
+            return self.server_request(&v);
+        }
+        let params = &v["params"];
+        match method {
+            Some("item/started") if params["item"]["type"] == "fileChange" => {
+                let paths: Vec<Value> = params["item"]["changes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|c| c["path"].clone())
+                    .collect();
+                if let Some(id) = params["item"]["id"].as_str() {
+                    self.changes.insert(id.to_string(), Value::Array(paths));
+                }
+                vec![]
+            }
+            Some("item/completed") if params["item"]["type"] == "agentMessage" => {
+                let text = params["item"]["text"].as_str().unwrap_or_default();
                 if text.trim().is_empty() {
                     return vec![];
                 }
                 self.last_text = Some(text.to_string());
                 vec![LocalAgentEvent::Text { text: text.into() }]
             }
-            // Retries ("Reconnecting... 2/5") and the final failure both come
-            // as `error`. Only `turn.failed` or the exit ends the run.
+            Some("thread/tokenUsage/updated") => {
+                let total = &params["tokenUsage"]["total"];
+                self.input_tokens = total["inputTokens"].as_u64();
+                self.output_tokens = total["outputTokens"].as_u64();
+                vec![]
+            }
+            // Retries and the final failure both come as `error`. Only
+            // `turn/completed` or the exit ends the run.
             Some("error") => {
-                if let Some(message) = v["message"].as_str() {
+                if let Some(message) = params["error"]["message"].as_str() {
                     self.last_error = Some(message.to_string());
                 }
                 vec![]
             }
-            Some("turn.completed") => vec![LocalAgentEvent::Done {
-                ok: true,
-                error: None,
-                error_code: None,
-                result_text: self.last_text.clone(),
-                input_tokens: v["usage"]["input_tokens"].as_u64(),
-                output_tokens: v["usage"]["output_tokens"].as_u64(),
-            }],
-            Some("turn.failed") => {
-                let error = v["error"]["message"]
+            Some("turn/completed") => {
+                self.done = true;
+                let turn = &params["turn"];
+                if turn["status"] == "completed" {
+                    return vec![LocalAgentEvent::Done {
+                        ok: true,
+                        error: None,
+                        error_code: None,
+                        result_text: self.last_text.clone(),
+                        input_tokens: self.input_tokens,
+                        output_tokens: self.output_tokens,
+                    }];
+                }
+                let error = turn["error"]["message"]
                     .as_str()
                     .map(str::to_string)
                     .or_else(|| self.last_error.clone())
                     .unwrap_or_else(|| "Codex stopped with an error.".into());
-                let code = super::error_code(&error);
-                vec![LocalAgentEvent::Done {
-                    ok: false,
-                    error: Some(error),
-                    error_code: Some(code.into()),
-                    result_text: None,
-                    input_tokens: None,
-                    output_tokens: None,
-                }]
+                self.fail(error)
             }
             _ => vec![],
         }
@@ -256,5 +463,32 @@ impl StreamParser for Parser {
 
     fn last_error(&self) -> Option<String> {
         self.last_error.clone()
+    }
+
+    fn take_input(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.input)
+    }
+
+    fn answer(&mut self, id: &str, allow: bool) -> bool {
+        let Some((rid, ask)) = self.pending.take(id) else {
+            return false;
+        };
+        let result = match (ask, allow) {
+            (Ask::Decision, true) => json!({ "decision": "accept" }),
+            (Ask::Decision, false) => json!({ "decision": "decline" }),
+            (Ask::Permissions(asked), true) => json!({ "permissions": asked, "scope": "turn" }),
+            (Ask::Permissions(_), false) => json!({ "permissions": {}, "scope": "turn" }),
+            (Ask::Elicitation, true) => json!({ "action": "accept", "content": {}, "_meta": null }),
+            (Ask::Elicitation, false) => {
+                json!({ "action": "decline", "content": null, "_meta": null })
+            }
+        };
+        self.input
+            .push(json!({ "id": rid, "result": result }).to_string());
+        true
+    }
+
+    fn input_done(&self) -> bool {
+        self.done
     }
 }

@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
 
 use super::claude::{self, parse_line};
 use super::*;
@@ -251,25 +253,42 @@ fn args_without_model() {
         claude::args(&request("run1", None, 60), dir),
         [
             "-p",
+            "--input-format",
+            "stream-json",
             "--output-format",
             "stream-json",
             "--verbose",
-            "--tools",
-            "",
-            "--strict-mcp-config",
+            "--permission-prompt-tool",
+            "stdio",
+            "--permission-mode",
+            "default",
+            "--settings",
+            r#"{"disableAllHooks":false}"#,
+            "--append-system-prompt-file",
+            "/cache/local-agent/run1/system.md",
             "--mcp-config",
             "/cache/local-agent/run1/mcp.json",
             "--allowedTools",
             "mcp__nocal",
-            "--permission-mode",
-            "dontAsk",
-            "--setting-sources",
-            "project",
-            "--no-session-persistence",
-            "--system-prompt-file",
-            "/cache/local-agent/run1/system.md",
         ]
     );
+    // The user's own setup stays: no lock-down flags.
+    let joined = claude::args(&request("run1", None, 60), dir).join(" ");
+    for gone in [
+        "--tools",
+        "--strict-mcp-config",
+        "--setting-sources",
+        "--no-session-persistence",
+        "--system-prompt-file",
+        "dontAsk",
+        "bypass",
+    ] {
+        assert!(
+            !joined.contains(&format!("{gone} ")) && !joined.ends_with(gone),
+            "{gone}"
+        );
+    }
+    assert!(claude::ENV.is_empty());
 }
 
 #[test]
@@ -325,32 +344,43 @@ fn fake_cli(body: &str) -> Fake {
         path_env: std::env::var_os("PATH").unwrap_or_default(),
         base_dir: tmp.0.join("local-agent"),
         default_model: None,
+        work_dir: Some(home_in(&tmp.0)),
     };
     Fake { tmp, setup }
 }
 
-/// Runs on a thread; returns the event receiver, the cancel flag and the join.
+/// A fake home folder for the run to work in: the real one is never used.
+fn home_in(dir: &Path) -> PathBuf {
+    let home = dir.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    home
+}
+
+/// Runs on a thread; returns the event receiver, the run's control and the join.
 fn start(
     fake: &Fake,
     req: StartRequest,
 ) -> (
     mpsc::Receiver<LocalAgentEvent>,
-    Arc<AtomicBool>,
+    RunControl,
     std::thread::JoinHandle<()>,
 ) {
     let (tx, rx) = mpsc::channel();
-    let cancel = Arc::new(AtomicBool::new(false));
+    let control = RunControl::new();
     let setup = RunSetup {
         program: fake.setup.program.clone(),
         path_env: fake.setup.path_env.clone(),
         base_dir: fake.setup.base_dir.clone(),
         default_model: fake.setup.default_model.clone(),
+        work_dir: fake.setup.work_dir.clone(),
     };
-    let flag = cancel.clone();
+    let handle_control = control.clone();
     let handle = std::thread::spawn(move || {
-        run(&req, &setup, &flag, |event| tx.send(event).is_ok());
+        run(&req, &setup, &handle_control, |event| {
+            tx.send(event).is_ok()
+        });
     });
-    (rx, cancel, handle)
+    (rx, control, handle)
 }
 
 fn collect(rx: &mpsc::Receiver<LocalAgentEvent>) -> Vec<LocalAgentEvent> {
@@ -370,17 +400,28 @@ fn run_sends_events_in_order_and_removes_its_folder() {
     // Checks its folder, files and stdin, then prints a stream.
     let fake = fake_cli(
         r#"
-input=$(cat)
-[ "$input" = "What's on tomorrow?" ] || { echo "bad stdin: $input" >&2; exit 3; }
-[ -f mcp.json ] && [ -f system.md ] && [ -f pid ] || { echo "missing files" >&2; exit 4; }
-case "$*" in *"--system-prompt-file "*"/run-ok/system.md"*) ;; *) echo "bad args: $*" >&2; exit 5;; esac
-[ "$CLAUDE_CODE_DISABLE_CLAUDE_MDS" = "1" ] || { echo "CLAUDE.md not disabled" >&2; exit 6; }
-case "$*" in *--bare*|*--safe-mode*) echo "bad flag: $*" >&2; exit 7;; esac
+read -r init
+for want in '"subtype":"initialize"' '"PreToolUse"' '"nocal_guard"'; do
+  case "$init" in *"$want"*) ;; *) echo "bad init: $init" >&2; exit 3;; esac
+done
+echo '{"type":"control_response","response":{"subtype":"success","request_id":"nocal_init","response":{}}}'
+read -r user
+for want in "What's on tomorrow?" '"type":"user"'; do
+  case "$user" in *"$want"*) ;; *) echo "bad message: $user" >&2; exit 4;; esac
+done
+case "$*" in *"--append-system-prompt-file "*"/run-ok/system.md"*) ;; *) echo "bad args: $*" >&2; exit 5;; esac
+dir=$(dirname "$(echo "$*" | sed 's/.*--mcp-config \([^ ]*\).*/\1/')")
+[ -f "$dir/mcp.json" ] && [ -f "$dir/system.md" ] && [ -f "$dir/pid" ] || { echo "missing files in $dir" >&2; exit 6; }
+[ "$(basename "$PWD")" = "home" ] || { echo "not in the home folder: $PWD" >&2; exit 7; }
+[ -z "$CLAUDE_CODE_DISABLE_CLAUDE_MDS" ] || { echo "CLAUDE.md disabled" >&2; exit 8; }
 echo '{"type":"system","subtype":"init","model":"claude-haiku"}'
 echo 'not json'
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"One"},{"type":"tool_use","name":"mcp__nocal__events_list","input":{}}]}}'
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Two"}]}}'
 echo '{"type":"result","subtype":"success","is_error":false,"result":"Two","usage":{"input_tokens":5,"output_tokens":7}}'
+# stdin closes after the result.
+read -r more && { echo "stdin still open: $more" >&2; exit 9; }
+exit 0
 "#,
     );
     let (rx, _cancel, handle) = start(&fake, request("run-ok", None, 30));
@@ -412,7 +453,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"Two","usag
 fn run_without_result_reports_the_stderr_tail() {
     let fake = fake_cli(
         r#"
-cat >/dev/null
+read -r _ || true
 for i in 1 2 3 4 5 6; do echo "line $i" >&2; done
 exit 1
 "#,
@@ -430,7 +471,7 @@ fn stop_kills_the_whole_group() {
     // A background child in the same group, and its pid on stdout.
     let fake = fake_cli(
         r#"
-cat >/dev/null
+read -r _ || true
 sleep 60 &
 echo "{\"type\":\"system\",\"subtype\":\"init\",\"model\":\"$!\"}"
 wait
@@ -444,7 +485,7 @@ wait
     let child: u32 = child.parse().unwrap();
     assert!(pid_alive(child));
     let stopped_at = Instant::now();
-    cancel.store(true, Ordering::Relaxed);
+    cancel.cancel();
     let events = collect(&rx);
     handle.join().unwrap();
     assert!(stopped_at.elapsed() < Duration::from_secs(5));
@@ -467,7 +508,7 @@ fn stop_escalates_to_sigkill() {
     let fake = fake_cli(
         r#"
 trap '' TERM
-cat >/dev/null
+read -r _ || true
 echo '{"type":"system","subtype":"init"}'
 while :; do sleep 1; done
 "#,
@@ -475,7 +516,7 @@ while :; do sleep 1; done
     let (rx, cancel, handle) = start(&fake, request("run-kill", None, 60));
     rx.recv_timeout(Duration::from_secs(10)).unwrap();
     let stopped_at = Instant::now();
-    cancel.store(true, Ordering::Relaxed);
+    cancel.cancel();
     let events = collect(&rx);
     handle.join().unwrap();
     let took = stopped_at.elapsed();
@@ -493,7 +534,7 @@ while :; do sleep 1; done
 fn budget_kills_the_run() {
     let fake = fake_cli(
         r#"
-cat >/dev/null
+read -r _ || true
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Working"}]}}'
 sleep 60
 "#,
@@ -543,7 +584,7 @@ fn run_ends_when_a_program_outside_the_group_holds_stdout() {
 /// The CLI for the held-stdout tests: a program in its own process group
 /// keeps stdout open and prints its pid on stderr.
 const HOLDS_STDOUT: &str = r#"
-cat >/dev/null
+read -r _ || true
 perl -e 'setpgrp(0, 0); print STDERR "$$\n"; sleep 30' &
 sleep 60
 "#;
@@ -569,7 +610,7 @@ fn stop_ends_the_run_when_a_program_outside_the_group_holds_stdout() {
     let (rx, cancel, handle) = start(&fake, request("run-held-stop", None, 60));
     std::thread::sleep(Duration::from_millis(500));
     let stopped_at = Instant::now();
-    cancel.store(true, Ordering::Relaxed);
+    cancel.cancel();
     let events = collect(&rx);
     handle.join().unwrap();
     let took = stopped_at.elapsed();
@@ -587,7 +628,10 @@ fn run_checks_the_budget_and_mcp_url() {
     // fail before the CLI runs.
     let marker = std::env::temp_dir().join(format!("nocal-started-{}", std::process::id()));
     let _ = std::fs::remove_file(&marker);
-    let fake = fake_cli(&format!("touch '{}'\ncat >/dev/null\n", marker.display()));
+    let fake = fake_cli(&format!(
+        "touch '{}'\nread -r _ || true\n",
+        marker.display()
+    ));
     for (budget, url, error) in [
         (0, "http://127.0.0.1:9/mcp", "budget"),
         (MAX_BUDGET_SECONDS + 1, "http://127.0.0.1:9/mcp", "budget"),
@@ -651,7 +695,7 @@ fn mcp_url_rule() {
 fn closed_channel_stops_the_run() {
     let fake = fake_cli(
         r#"
-cat >/dev/null
+read -r _ || true
 echo '{"type":"system","subtype":"init"}'
 sleep 60
 "#,
@@ -661,7 +705,7 @@ sleep 60
     run(
         &request("run-gone", None, 60),
         &fake.setup,
-        &AtomicBool::new(false),
+        &RunControl::new(),
         |event| {
             seen.push(event);
             false
@@ -688,7 +732,7 @@ fn bad_run_id_never_starts() {
     run(
         &request("../escape", None, 60),
         &fake.setup,
-        &AtomicBool::new(false),
+        &RunControl::new(),
         |e| {
             events.push(e);
             true
@@ -738,6 +782,318 @@ fn stop_leftover_runs_kills_only_matching_groups_and_clears_folders() {
     assert!(!stale.exists());
 }
 
+// --- Claude Code permissions --------------------------------------------------
+
+fn claude_ask(id: &str, tool: &str, input: Value) -> String {
+    json!({
+        "type": "control_request",
+        "request_id": id,
+        "request": { "subtype": "can_use_tool", "tool_name": tool, "input": input, "tool_use_id": "tu" }
+    })
+    .to_string()
+}
+
+fn claude_hook(id: &str, tool: &str) -> String {
+    json!({
+        "type": "control_request",
+        "request_id": id,
+        "request": {
+            "subtype": "hook_callback",
+            "callback_id": "nocal_guard",
+            "input": { "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {} },
+            "tool_use_id": "tu"
+        }
+    })
+    .to_string()
+}
+
+fn inputs(parser: &mut dyn StreamParser) -> Vec<Value> {
+    parser
+        .take_input()
+        .iter()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+#[test]
+fn claude_asks_for_shell_write_web_and_other_mcp_tools() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    let cases = [
+        (
+            "Bash",
+            json!({"command": "rm -rf /tmp/x"}),
+            "Run a command",
+            "rm -rf /tmp/x",
+        ),
+        (
+            "Write",
+            json!({"file_path": "/h/a.txt", "content": "x"}),
+            "Edit a file",
+            "/h/a.txt",
+        ),
+        (
+            "Edit",
+            json!({"file_path": "/h/b.txt"}),
+            "Edit a file",
+            "/h/b.txt",
+        ),
+        (
+            "NotebookEdit",
+            json!({"notebook_path": "/h/n.ipynb"}),
+            "Edit a file",
+            "/h/n.ipynb",
+        ),
+        (
+            "WebFetch",
+            json!({"url": "https://example.com"}),
+            "Open a web page",
+            "https://example.com",
+        ),
+        (
+            "WebSearch",
+            json!({"query": "nocal"}),
+            "Search the web",
+            "nocal",
+        ),
+        (
+            "mcp__github__create_issue",
+            json!({"title": "Bug"}),
+            "Use github",
+            "create_issue\ntitle: Bug",
+        ),
+        // A server whose name only starts with nocal is another server.
+        ("mcp__nocalx__x", json!({}), "Use nocalx", "x"),
+    ];
+    for (n, (tool, input, title, detail)) in cases.iter().enumerate() {
+        let events = parser.line(&claude_ask(&format!("r{n}"), tool, input.clone()));
+        assert_eq!(
+            events,
+            [LocalAgentEvent::Permission {
+                id: format!("p{}", n + 1),
+                tool: tool.to_string(),
+                title: title.to_string(),
+                detail: detail.to_string(),
+            }],
+            "{tool}"
+        );
+        // The hook makes the same tools ask, whatever the user's allow list says.
+        parser.line(&claude_hook(&format!("h{n}"), tool));
+        let reply = inputs(parser.as_mut());
+        assert_eq!(
+            reply[0]["response"]["response"]["hookSpecificOutput"]["permissionDecision"], "ask",
+            "{tool}"
+        );
+    }
+}
+
+#[test]
+fn claude_safe_tools_pass_without_asking() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    for tool in [
+        "Read",
+        "Glob",
+        "Grep",
+        "TodoWrite",
+        "Task",
+        "Agent",
+        "ExitPlanMode",
+        "mcp__nocal__events_list",
+    ] {
+        let input = json!({"x": 1});
+        assert_eq!(
+            parser.line(&claude_ask("r1", tool, input.clone())),
+            [],
+            "{tool}"
+        );
+        assert_eq!(
+            inputs(parser.as_mut()),
+            [json!({
+                "type": "control_response",
+                "response": { "subtype": "success", "request_id": "r1",
+                    "response": { "behavior": "allow", "updatedInput": input } }
+            })],
+            "{tool}"
+        );
+        parser.line(&claude_hook("h1", tool));
+        assert_eq!(
+            inputs(parser.as_mut())[0]["response"]["response"],
+            json!({}),
+            "{tool}"
+        );
+    }
+}
+
+#[test]
+fn claude_answers_allow_and_deny() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    parser.line(&claude_ask("r1", "Bash", json!({"command": "ls"})));
+    parser.line(&claude_ask("r2", "Bash", json!({"command": "rm x"})));
+    parser.line(&claude_ask("r3", "Bash", json!({"command": "rm y"})));
+    assert!(parser.answer("p1", true));
+    assert!(parser.answer("p2", false));
+    assert!(!parser.answer("p2", true), "answered twice");
+    // Claude Code takes a request back when the tool call ends some other way.
+    parser.line(r#"{"type":"control_cancel_request","request_id":"r3"}"#);
+    assert!(!parser.answer("p3", true), "taken back");
+    let replies = inputs(parser.as_mut());
+    assert_eq!(
+        replies[0]["response"]["response"],
+        json!({ "behavior": "allow", "updatedInput": { "command": "ls" } })
+    );
+    assert_eq!(replies[1]["response"]["request_id"], "r2");
+    assert_eq!(replies[1]["response"]["response"]["behavior"], "deny");
+    assert_eq!(replies.len(), 2);
+    // Other control requests get an error, so Claude Code does not wait.
+    parser
+        .line(r#"{"type":"control_request","request_id":"x","request":{"subtype":"elicitation"}}"#);
+    assert_eq!(inputs(parser.as_mut())[0]["response"]["subtype"], "error");
+}
+
+/// A fake Claude Code that asks to run `rm x`, logs its stdin to
+/// `stdin.log`, and prints the result.
+const FAKE_CLAUDE_ASKS: &str = r#"
+log="$(dirname "$0")/stdin.log"
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"type":"control_response","response":{"subtype":"success","request_id":"nocal_init","response":{}}}'
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"type":"system","subtype":"init","model":"m"}'
+echo '{"type":"control_request","request_id":"perm-1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"rm x"},"tool_use_id":"tu1"}}'
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"type":"result","subtype":"success","is_error":false,"result":"OK"}'
+exit 0
+"#;
+
+fn stdin_log(fake: &Fake) -> Vec<Value> {
+    std::fs::read_to_string(fake.tmp.0.join("bin/stdin.log"))
+        .unwrap_or_default()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+#[test]
+fn claude_run_round_trips_allow_and_deny() {
+    for allow in [true, false] {
+        let fake = fake_cli(FAKE_CLAUDE_ASKS);
+        let (rx, control, handle) = start(&fake, request("run-ask", None, 30));
+        let mut events = vec![];
+        while let Ok(event) = rx.recv_timeout(Duration::from_secs(10)) {
+            if let LocalAgentEvent::Permission {
+                id, title, detail, ..
+            } = &event
+            {
+                assert_eq!((title.as_str(), detail.as_str()), ("Run a command", "rm x"));
+                assert!(control.answer(id, allow));
+            }
+            let last = matches!(event, LocalAgentEvent::Done { .. });
+            events.push(event);
+            if last {
+                break;
+            }
+        }
+        handle.join().unwrap();
+        assert!(matches!(
+            events.last(),
+            Some(LocalAgentEvent::Done { ok: true, .. })
+        ));
+        let behavior = if allow { "allow" } else { "deny" };
+        assert_eq!(
+            stdin_log(&fake)[2]["response"]["response"]["behavior"],
+            behavior
+        );
+        assert_eq!(stdin_log(&fake)[2]["response"]["request_id"], "perm-1");
+    }
+}
+
+/// A fake Claude Code that asks, then ignores SIGTERM and logs the answer
+/// the stop or budget sends before it exits.
+const FAKE_CLAUDE_ASKS_THEN_WAITS: &str = r#"
+trap '' TERM
+log="$(dirname "$0")/stdin.log"
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"type":"control_response","response":{"subtype":"success","request_id":"nocal_init","response":{}}}'
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"type":"system","subtype":"init","model":"m"}'
+echo '{"type":"control_request","request_id":"perm-1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"rm x"},"tool_use_id":"tu1"}}'
+read -r l; printf '%s\n' "$l" >> "$log"
+exit 0
+"#;
+
+fn assert_denied_at_end(
+    fake: &Fake,
+    control: &RunControl,
+    id: &str,
+    code: &str,
+    events: &[LocalAgentEvent],
+) {
+    assert_eq!(
+        done_code(events.last().unwrap()).as_deref(),
+        Some(code),
+        "{events:?}"
+    );
+    let log = stdin_log(fake);
+    assert_eq!(log[2]["response"]["request_id"], "perm-1", "{log:?}");
+    assert_eq!(log[2]["response"]["response"]["behavior"], "deny");
+    assert!(!control.answer(id, true), "still open after the run");
+}
+
+fn first_permission(rx: &mpsc::Receiver<LocalAgentEvent>) -> (String, Vec<LocalAgentEvent>) {
+    let mut events = vec![];
+    while let Ok(event) = rx.recv_timeout(Duration::from_secs(10)) {
+        if let LocalAgentEvent::Permission { id, .. } = &event {
+            let id = id.clone();
+            events.push(event);
+            return (id, events);
+        }
+        events.push(event);
+    }
+    panic!("no permission event: {events:?}")
+}
+
+#[test]
+fn stop_denies_open_requests() {
+    let fake = fake_cli(FAKE_CLAUDE_ASKS_THEN_WAITS);
+    let (rx, control, handle) = start(&fake, request("run-stop-ask", None, 60));
+    let (id, _) = first_permission(&rx);
+    control.cancel();
+    let events = collect(&rx);
+    handle.join().unwrap();
+    assert_denied_at_end(&fake, &control, &id, CODE_STOPPED, &events);
+}
+
+#[test]
+fn budget_end_denies_open_requests() {
+    let fake = fake_cli(FAKE_CLAUDE_ASKS_THEN_WAITS);
+    let (rx, control, handle) = start(&fake, request("run-budget-ask", None, 1));
+    let (id, _) = first_permission(&rx);
+    let events = collect(&rx);
+    handle.join().unwrap();
+    assert_denied_at_end(&fake, &control, &id, CODE_BUDGET, &events);
+}
+
+#[test]
+fn a_dropped_stream_denies_open_requests() {
+    // The host's stream goes away: `on_event` returns false on the ask.
+    let fake = fake_cli(FAKE_CLAUDE_ASKS_THEN_WAITS);
+    let control = RunControl::new();
+    let mut seen = vec![];
+    run(
+        &request("run-drop-ask", None, 60),
+        &fake.setup,
+        &control,
+        |event| {
+            let ask = matches!(event, LocalAgentEvent::Permission { .. });
+            seen.push(event);
+            !ask
+        },
+    );
+    assert!(control.is_canceled());
+    assert_denied_at_end(&fake, &control, "p1", CODE_STOPPED, &seen);
+}
+
 // --- shared helpers for Codex and Gemini ------------------------------------
 
 fn request_for(harness: Harness, run_id: &str, model: Option<&str>) -> StartRequest {
@@ -750,7 +1106,7 @@ fn request_for(harness: Harness, run_id: &str, model: Option<&str>) -> StartRequ
 /// Every line of a fixture through one harness parser.
 fn parse_fixture(harness: Harness, model: Option<&str>, fixture: &str) -> Vec<LocalAgentEvent> {
     let req = request_for(harness, "r", model);
-    let mut parser = harness.parser(&req);
+    let mut parser = harness.parser(&req, Path::new("/home/u"));
     fixture.lines().flat_map(|l| parser.line(l)).collect()
 }
 
@@ -765,6 +1121,7 @@ fn fake_named(program: &str, body: &str) -> Fake {
         path_env: std::env::var_os("PATH").unwrap_or_default(),
         base_dir: tmp.0.join("local-agent"),
         default_model: None,
+        work_dir: Some(home_in(&tmp.0)),
     };
     Fake { tmp, setup }
 }
@@ -786,46 +1143,40 @@ fn harness_ids_serialize_as_the_api_executor_names() {
 }
 
 #[test]
-fn codex_args_lock_the_run_down() {
+fn codex_args_keep_the_user_setup_and_add_the_guard() {
     let dir = Path::new("/cache/local-agent/run1");
     let args = codex::args(&request_for(Harness::Codex, "run1", None), dir);
+    assert_eq!(args[0], "app-server");
     let joined = args.join(" ");
     for expected in [
-        "exec --json --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules",
-        "--sandbox read-only --cd /cache/local-agent/run1",
-        "-c approval_policy=\"never\"",
-        "-c model_instructions_file=\"/cache/local-agent/run1/system.md\"",
+        "-c approval_policy=\"on-request\"",
+        "-c sandbox_mode=\"read-only\"",
+        "-c approvals_reviewer=\"user\"",
         "-c web_search=\"disabled\"",
+        "-c apps._default.default_tools_approval_mode=\"prompt\"",
+        "-c shell_environment_policy.exclude=[\"NOCAL_RUN_TOKEN\"]",
+        "-c log_dir=\"/cache/local-agent/run1/log\"",
         "-c mcp_servers.nocal.url=\"http://127.0.0.1:9/mcp\"",
         "-c mcp_servers.nocal.bearer_token_env_var=\"NOCAL_RUN_TOKEN\"",
         "-c mcp_servers.nocal.default_tools_approval_mode=\"approve\"",
-        "--disable shell_tool --disable unified_exec",
     ] {
         assert!(joined.contains(expected), "missing {expected}: {joined}");
     }
-    for feature in codex::DISABLED_FEATURES {
-        assert!(
-            joined.contains(&format!("--disable {feature}")),
-            "{feature}"
-        );
+    // The user's config, rules and sessions stay; the token never reaches the args.
+    for gone in [
+        "--ignore-user-config",
+        "--ignore-rules",
+        "--ephemeral",
+        "--disable",
+        "nocal_run_secret",
+        "danger",
+        "never",
+    ] {
+        assert!(!joined.contains(gone), "{gone}: {joined}");
     }
-    // The prompt comes from stdin, and the token never reaches the args.
-    assert_eq!(args.last().map(String::as_str), Some("-"));
-    assert!(!joined.contains("nocal_run_secret"));
-    assert!(!joined.contains("--model"));
-    assert!(!joined.contains("danger"));
-    // The code-mode host stays: the default model calls MCP tools through it.
-    assert!(!joined.contains("code_mode_host"));
-}
-
-#[test]
-fn codex_args_with_model_and_quoted_paths() {
-    let dir = Path::new("/a dir/with \"quote\"");
-    let args = codex::args(&request_for(Harness::Codex, "r", Some("gpt-5")), dir);
-    assert_eq!(&args[args.len() - 3..], ["--model", "gpt-5", "-"]);
-    assert!(
-        args.contains(&r#"model_instructions_file="/a dir/with \"quote\"/system.md""#.to_string())
-    );
+    // The model goes in thread/start, not the args.
+    let with_model = codex::args(&request_for(Harness::Codex, "r", Some("gpt-5")), dir);
+    assert!(!with_model.join(" ").contains("gpt-5"));
 }
 
 #[test]
@@ -841,13 +1192,13 @@ fn codex_env_carries_the_token() {
 }
 
 #[test]
-fn codex_parses_a_real_run() {
+fn codex_parses_a_run() {
     let events = parse_fixture(Harness::Codex, Some("gpt-5"), CODEX_SUCCESS);
     assert_eq!(
         events,
         vec![
             LocalAgentEvent::Started {
-                model: Some("gpt-5".into())
+                model: Some("gpt-6.2-sol".into())
             },
             LocalAgentEvent::Text {
                 text: "You have one meeting today: Standup at 09:00.".into()
@@ -867,10 +1218,170 @@ fn codex_parses_a_real_run() {
 #[test]
 fn codex_logged_out_run_is_not_logged_in() {
     let events = parse_fixture(Harness::Codex, None, CODEX_NOT_LOGGED_IN);
-    assert_eq!(events[0], LocalAgentEvent::Started { model: None });
-    // Retries give nothing; only turn.failed ends the run.
+    assert!(matches!(events[0], LocalAgentEvent::Started { .. }));
+    // Retries give nothing; only turn/completed ends the run.
     assert_eq!(events.len(), 2);
     assert_eq!(done_code(&events[1]).as_deref(), Some(CODE_NOT_LOGGED_IN));
+}
+
+/// Feeds lines to a parser, then gives its events and its stdin lines.
+fn feed(parser: &mut dyn StreamParser, lines: &[&str]) -> (Vec<LocalAgentEvent>, Vec<Value>) {
+    let events = lines.iter().flat_map(|l| parser.line(l)).collect();
+    let input = parser
+        .take_input()
+        .iter()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    (events, input)
+}
+
+#[test]
+fn codex_handshake_lists_servers_and_makes_them_ask() {
+    let home = Path::new("/home/u");
+    let mut parser = Harness::Codex.parser(&request_for(Harness::Codex, "r", Some("gpt-5")), home);
+    let opening: Vec<Value> = parser
+        .take_input()
+        .iter()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(opening[0]["method"], "initialize");
+    let (_, input) = feed(parser.as_mut(), &[r#"{"id":1,"result":{}}"#]);
+    assert_eq!(input[0], json!({ "method": "initialized" }));
+    assert_eq!(input[1]["method"], "mcpServerStatus/list");
+    // Two pages of servers: a plugin's server is not under mcp_servers.
+    let (_, input) = feed(
+        parser.as_mut(),
+        &[r#"{"id":2,"result":{"data":[{"name":"github","pluginId":null}],"nextCursor":"c2"}}"#],
+    );
+    assert_eq!(input[0]["params"]["cursor"], "c2");
+    let (_, input) = feed(
+        parser.as_mut(),
+        &[
+            r#"{"id":2,"result":{"data":[{"name":"figma","pluginId":"figma@x"},{"name":"nocal","pluginId":null},{"name":"linear","pluginId":null}],"nextCursor":null}}"#,
+        ],
+    );
+    let start = &input[0];
+    assert_eq!(start["method"], "thread/start");
+    let p = &start["params"];
+    assert_eq!(p["cwd"], "/home/u");
+    assert_eq!(p["model"], "gpt-5");
+    assert_eq!(p["approvalPolicy"], "on-request");
+    assert_eq!(p["approvalsReviewer"], "user");
+    assert_eq!(p["sandbox"], "read-only");
+    assert_eq!(p["developerInstructions"], "You are nocal.");
+    assert!(p.get("ephemeral").is_none());
+    assert_eq!(
+        p["config"],
+        json!({
+            "mcp_servers.github.default_tools_approval_mode": "prompt",
+            "mcp_servers.linear.default_tools_approval_mode": "prompt",
+        })
+    );
+    let (events, input) = feed(
+        parser.as_mut(),
+        &[r#"{"id":3,"result":{"thread":{"id":"thr_1"},"model":"gpt-5"}}"#],
+    );
+    assert_eq!(
+        events,
+        [LocalAgentEvent::Started {
+            model: Some("gpt-5".into())
+        }]
+    );
+    assert_eq!(input[0]["method"], "turn/start");
+    assert_eq!(input[0]["params"]["threadId"], "thr_1");
+    assert_eq!(
+        input[0]["params"]["input"][0]["text"],
+        "What's on tomorrow?"
+    );
+    assert!(!parser.input_done());
+}
+
+#[test]
+fn codex_a_failed_server_list_fails_the_run() {
+    let mut parser =
+        Harness::Codex.parser(&request_for(Harness::Codex, "r", None), Path::new("/h"));
+    let (events, _) = feed(
+        parser.as_mut(),
+        &[
+            r#"{"id":1,"result":{}}"#,
+            r#"{"id":2,"error":{"code":-32603,"message":"boom"}}"#,
+        ],
+    );
+    assert_eq!(
+        events,
+        [LocalAgentEvent::failed(
+            "Codex could not list its MCP servers: boom".into(),
+            CODE_FAILED
+        )]
+    );
+    assert!(parser.input_done());
+}
+
+#[test]
+fn codex_approvals_become_permission_events() {
+    let mut parser =
+        Harness::Codex.parser(&request_for(Harness::Codex, "r", None), Path::new("/h"));
+    parser.take_input();
+    let (events, input) = feed(
+        parser.as_mut(),
+        &[
+            r#"{"id":10,"method":"item/commandExecution/requestApproval","params":{"threadId":"t","turnId":"u","itemId":"i1","command":"rm -rf build","cwd":"/h"}}"#,
+            r#"{"method":"item/started","params":{"item":{"type":"fileChange","id":"i2","changes":[{"path":"/h/a.txt","kind":"add","diff":""},{"path":"/h/b.txt","kind":"update","diff":""}]}}}"#,
+            r#"{"id":11,"method":"item/fileChange/requestApproval","params":{"threadId":"t","turnId":"u","itemId":"i2"}}"#,
+            r#"{"id":12,"method":"mcpServer/elicitation/request","params":{"threadId":"t","turnId":"u","serverName":"github","mode":"form","message":"Allow create_issue?","requestedSchema":{},"_meta":{"codex_approval_kind":"mcp_tool_call","tool_name":"create_issue"}}}"#,
+            r#"{"id":13,"method":"item/permissions/requestApproval","params":{"threadId":"t","turnId":"u","itemId":"i3","cwd":"/h","reason":"Needs the network","permissions":{"network":{"enabled":true}}}}"#,
+            r#"{"id":14,"method":"item/tool/requestUserInput","params":{}}"#,
+        ],
+    );
+    let p = |id: &str, tool: &str, title: &str, detail: &str| LocalAgentEvent::Permission {
+        id: id.into(),
+        tool: tool.into(),
+        title: title.into(),
+        detail: detail.into(),
+    };
+    assert_eq!(
+        events,
+        [
+            p("p1", "shell", "Run a command", "rm -rf build"),
+            p("p2", "apply_patch", "Edit a file", "/h/a.txt\n/h/b.txt"),
+            p(
+                "p3",
+                "github.create_issue",
+                "Use github",
+                "Allow create_issue?"
+            ),
+            p(
+                "p4",
+                "request_permissions",
+                "Allow more access",
+                r#"Needs the network
+{"network":{"enabled":true}}"#
+            ),
+        ]
+    );
+    // An unknown request gets an error at once, so Codex does not wait.
+    assert_eq!(input[0]["id"], 14);
+    assert_eq!(input[0]["error"]["code"], -32601);
+    assert!(parser.answer("p1", true));
+    assert!(parser.answer("p2", false));
+    assert!(parser.answer("p3", true));
+    assert!(parser.answer("p4", false));
+    assert!(!parser.answer("p4", true), "answered twice");
+    assert!(!parser.answer("p9", true), "unknown");
+    let replies: Vec<Value> = parser
+        .take_input()
+        .iter()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(
+        replies,
+        [
+            json!({ "id": 10, "result": { "decision": "accept" } }),
+            json!({ "id": 11, "result": { "decision": "decline" } }),
+            json!({ "id": 12, "result": { "action": "accept", "content": {}, "_meta": null } }),
+            json!({ "id": 13, "result": { "permissions": {}, "scope": "turn" } }),
+        ]
+    );
 }
 
 #[test]
@@ -893,34 +1404,82 @@ fn codex_login_status() {
     );
 }
 
-#[test]
-fn codex_run_uses_env_token_and_stdin_and_reports_the_last_error() {
-    let fake = fake_named(
-        "codex",
-        r#"
-input=$(cat)
-[ "$input" = "What's on tomorrow?" ] || { echo "bad stdin" >&2; exit 3; }
+/// A fake `codex app-server`: answers the handshake, asks to run a command,
+/// and logs what it reads to `stdin.log` next to itself.
+const FAKE_CODEX: &str = r#"
+log="$(dirname "$0")/stdin.log"
 [ "$NOCAL_RUN_TOKEN" = "nocal_run_secret" ] || { echo "no token" >&2; exit 4; }
-[ -f system.md ] && [ ! -f mcp.json ] || { echo "bad files" >&2; exit 5; }
 case "$*" in *nocal_run_secret*) echo "token in args" >&2; exit 6;; esac
-echo '{"type":"thread.started","thread_id":"t"}'
-echo '{"type":"error","message":"Reconnecting... 1/5 (stream disconnected)"}'
-echo "codex: lost the stream" >&2
-exit 1
-"#,
-    );
-    let (rx, _cancel, handle) = start(&fake, request_for(Harness::Codex, "run-codex", None));
-    let events = collect(&rx);
-    handle.join().unwrap();
-    assert_eq!(events[0], LocalAgentEvent::Started { model: None });
-    assert_eq!(
-        events.last().unwrap(),
-        &LocalAgentEvent::failed(
-            "Reconnecting... 1/5 (stream disconnected)".into(),
-            CODE_FAILED
-        )
-    );
-    assert!(!fake.setup.base_dir.join("run-codex").exists());
+[ "$(basename "$PWD")" = "home" ] || { echo "not in the home folder: $PWD" >&2; exit 7; }
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"id":1,"result":{}}'
+read -r l; printf '%s\n' "$l" >> "$log"
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"id":2,"result":{"data":[{"name":"github","pluginId":null}],"nextCursor":null}}'
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"id":3,"result":{"thread":{"id":"thr_1"},"model":"gpt-6.2-sol"}}'
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"id":4,"result":{"turn":{"id":"turn_1"}}}'
+echo '{"id":"a1","method":"item/commandExecution/requestApproval","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"c1","command":"touch x"}}'
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"m1","text":"Done."}}}'
+echo '{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","status":"completed","error":null}}}'
+read -r l && { echo "stdin still open" >&2; exit 9; }
+exit 0
+"#;
+
+#[test]
+fn codex_run_asks_and_passes_the_answer_back() {
+    for allow in [true, false] {
+        let fake = fake_named("codex", FAKE_CODEX);
+        let (rx, control, handle) = start(&fake, request_for(Harness::Codex, "run-codex", None));
+        let mut events = vec![];
+        while let Ok(event) = rx.recv_timeout(Duration::from_secs(10)) {
+            if let LocalAgentEvent::Permission {
+                id, title, detail, ..
+            } = &event
+            {
+                assert_eq!(
+                    (title.as_str(), detail.as_str()),
+                    ("Run a command", "touch x")
+                );
+                assert!(control.answer(id, allow));
+                assert!(!control.answer(id, allow), "answered twice");
+            }
+            let last = matches!(event, LocalAgentEvent::Done { .. });
+            events.push(event);
+            if last {
+                break;
+            }
+        }
+        handle.join().unwrap();
+        assert!(
+            matches!(events.last(), Some(LocalAgentEvent::Done { ok: true, .. })),
+            "{events:?}"
+        );
+        let log = std::fs::read_to_string(fake.tmp.0.join("bin/stdin.log")).unwrap();
+        let lines: Vec<Value> = log
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(lines[3]["method"], "thread/start");
+        assert!(
+            lines[3]["params"]["cwd"]
+                .as_str()
+                .unwrap()
+                .ends_with("/home")
+        );
+        assert_eq!(
+            lines[3]["params"]["config"],
+            json!({ "mcp_servers.github.default_tools_approval_mode": "prompt" })
+        );
+        let decision = if allow { "accept" } else { "decline" };
+        assert_eq!(
+            lines[5],
+            json!({ "id": "a1", "result": { "decision": decision } })
+        );
+        assert!(!fake.setup.base_dir.join("run-codex").exists());
+    }
 }
 
 // --- Gemini CLI ---------------------------------------------------------------
@@ -929,17 +1488,16 @@ const GEMINI_SUCCESS: &str = include_str!("../fixtures/gemini-success.jsonl");
 const GEMINI_ERROR: &str = include_str!("../fixtures/gemini-error.jsonl");
 
 #[test]
-fn gemini_args_are_few_and_fixed() {
+fn gemini_args_use_acp_and_the_admin_policy() {
     let req = request_for(Harness::GeminiCli, "r", None);
     assert_eq!(
         gemini::args(&req, Path::new("/d")),
         [
-            "--output-format",
-            "stream-json",
-            "--allowed-mcp-server-names",
-            "nocal",
-            "--extensions",
-            "none"
+            "--acp",
+            "--approval-mode",
+            "default",
+            "--admin-policy",
+            "/d/policy.toml"
         ]
     );
     let with_model = gemini::args(
@@ -948,107 +1506,63 @@ fn gemini_args_are_few_and_fixed() {
     );
     assert_eq!(&with_model[with_model.len() - 2..], ["--model", "pro"]);
     for arg in &with_model {
-        assert!(!arg.contains("yolo") && !arg.contains("sandbox"), "{arg}");
+        assert!(
+            !arg.contains("yolo") && !arg.contains("extensions"),
+            "{arg}"
+        );
     }
 }
 
 #[test]
-fn gemini_env_points_at_the_private_home() {
+fn gemini_env_keeps_the_user_home() {
     let env = Harness::GeminiCli.env(
         &request_for(Harness::GeminiCli, "r", None),
         Path::new("/run"),
     );
-    let get = |k: &str| {
-        env.iter()
-            .find(|(key, _)| key == k)
-            .map(|(_, v)| v.as_str())
-    };
-    assert_eq!(get("GEMINI_CLI_HOME"), Some("/run/home"));
-    assert_eq!(get("GEMINI_SYSTEM_MD"), Some("/run/system.md"));
-    assert_eq!(get("NO_BROWSER"), Some("true"));
-    assert!(env.iter().all(|(_, v)| !v.contains("nocal_run_secret")));
+    assert_eq!(env, [("NO_BROWSER".to_string(), "true".to_string())]);
 }
 
 #[test]
-fn gemini_files_hold_only_nocal_settings_and_a_link_to_the_login() {
+fn gemini_policy_asks_for_everything_but_reads_and_nocal() {
     use std::os::unix::fs::PermissionsExt;
     let tmp = TempDir::new();
-    let home = tmp.0.join("user");
-    std::fs::create_dir_all(home.join(".gemini")).unwrap();
-    std::fs::write(home.join(".gemini/oauth_creds.json"), "{}").unwrap();
-    std::fs::write(home.join(".gemini/GEMINI.md"), "user memory").unwrap();
-    std::fs::write(
-        home.join(".gemini/settings.json"),
-        r#"{"security":{"auth":{"selectedType":"oauth-personal"}},"mcpServers":{"mine":{"command":"x"}},"hooks":{"x":1}}"#,
-    )
-    .unwrap();
-    let run = tmp.0.join("run");
-    std::fs::create_dir_all(&run).unwrap();
-    gemini::write_files_for(
-        &request_for(Harness::GeminiCli, "r", None),
-        &run,
-        Some(&home),
-    )
-    .unwrap();
-
-    let gem = run.join("home/.gemini");
-    let mut names: Vec<_> = std::fs::read_dir(&gem)
-        .unwrap()
-        .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .collect();
-    names.sort();
-    assert_eq!(names, ["oauth_creds.json", "settings.json"]);
-    // A link, not a copy of the login.
+    gemini::write_files(&request_for(Harness::GeminiCli, "r", None), &tmp.0).unwrap();
+    let path = tmp.0.join("policy.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(text, gemini::policy());
     assert_eq!(
-        std::fs::read_link(gem.join("oauth_creds.json")).unwrap(),
-        home.join(".gemini/oauth_creds.json")
+        std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
     );
-    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode(&gem.join("settings.json")), 0o600);
-    assert_eq!(mode(&gem), 0o700);
-    assert_eq!(mode(&run.join("system.md")), 0o600);
-
-    let s: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(gem.join("settings.json")).unwrap()).unwrap();
-    assert_eq!(
-        s["mcpServers"],
-        serde_json::json!({"nocal":{"httpUrl":"http://127.0.0.1:9/mcp",
-            "headers":{"Authorization":"Bearer nocal_run_secret"},"trust":true}})
+    assert!(text.contains("[[rule]]\ntoolName = \"*\"\ndecision = \"ask_user\"\npriority = 100\n"));
+    for tool in [
+        "read_file",
+        "glob",
+        "grep_search",
+        "list_directory",
+        "write_todos",
+    ] {
+        assert!(
+            text.contains(&format!(
+                "toolName = \"{tool}\"\ndecision = \"allow\"\npriority = 200"
+            )),
+            "{tool}"
+        );
+    }
+    assert!(
+        text.contains(
+            "mcpName = \"nocal\"\ntoolName = \"*\"\ndecision = \"allow\"\npriority = 200"
+        )
     );
-    assert_eq!(s["mcp"]["allowed"], serde_json::json!(["nocal"]));
-    assert_eq!(s["tools"]["core"], serde_json::json!(["mcp_nocal_*"]));
-    let excluded = s["tools"]["exclude"].as_array().unwrap();
     for tool in [
         "run_shell_command",
-        "read_file",
         "write_file",
+        "replace",
         "web_fetch",
         "google_web_search",
     ] {
-        assert!(excluded.contains(&serde_json::json!(tool)), "{tool}");
+        assert!(!text.contains(&format!("\"{tool}\"")), "{tool}");
     }
-    assert_eq!(s["security"]["auth"]["selectedType"], "oauth-personal");
-    assert_eq!(s["privacy"]["usageStatisticsEnabled"], false);
-    assert!(s.get("hooks").is_none());
-}
-
-#[test]
-fn gemini_files_without_a_login_set_no_auth() {
-    let tmp = TempDir::new();
-    let run = tmp.0.join("run");
-    std::fs::create_dir_all(&run).unwrap();
-    gemini::write_files_for(
-        &request_for(Harness::GeminiCli, "r", None),
-        &run,
-        Some(&tmp.0.join("nobody")),
-    )
-    .unwrap();
-    let s: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(run.join("home/.gemini/settings.json")).unwrap(),
-    )
-    .unwrap();
-    assert!(s["security"].get("auth").is_none());
-    assert!(!run.join("home/.gemini/oauth_creds.json").exists());
 }
 
 #[test]
@@ -1081,13 +1595,13 @@ fn gemini_login_check() {
 }
 
 #[test]
-fn gemini_parses_deltas_into_one_text_per_turn() {
+fn gemini_parses_chunks_into_one_text_per_turn() {
     let events = parse_fixture(Harness::GeminiCli, None, GEMINI_SUCCESS);
     assert_eq!(
         events,
         vec![
             LocalAgentEvent::Started {
-                model: Some("auto".into())
+                model: Some("gemini-3-pro".into())
             },
             LocalAgentEvent::Text {
                 text: "Let me check your calendar.".into()
@@ -1100,15 +1614,15 @@ fn gemini_parses_deltas_into_one_text_per_turn() {
                 error: None,
                 error_code: None,
                 result_text: Some("You have one meeting today: Standup at 09:00.".into()),
-                input_tokens: Some(1400),
-                output_tokens: Some(130),
+                input_tokens: None,
+                output_tokens: None,
             },
         ]
     );
 }
 
 #[test]
-fn gemini_error_result_fails_the_run() {
+fn gemini_error_answer_fails_the_run() {
     let events = parse_fixture(Harness::GeminiCli, None, GEMINI_ERROR);
     match events.last().unwrap() {
         LocalAgentEvent::Done {
@@ -1120,7 +1634,7 @@ fn gemini_error_result_fails_the_run() {
             assert!(!ok);
             assert_eq!(
                 error.as_deref(),
-                Some("Reached max session turns for this session.")
+                Some("Internal error: Reached max session turns for this session.")
             );
             assert_eq!(error_code.as_deref(), Some(CODE_FAILED));
         }
@@ -1129,14 +1643,125 @@ fn gemini_error_result_fails_the_run() {
 }
 
 #[test]
+fn gemini_handshake_adds_nocal_and_prepends_the_prompt() {
+    let mut parser = Harness::GeminiCli.parser(
+        &request_for(Harness::GeminiCli, "r", None),
+        Path::new("/home/u"),
+    );
+    let opening: Vec<Value> = parser
+        .take_input()
+        .iter()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(opening[0]["method"], "initialize");
+    assert_eq!(opening[0]["params"]["protocolVersion"], 1);
+    let (_, input) = feed(
+        parser.as_mut(),
+        &[r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}"#],
+    );
+    assert_eq!(input[0]["method"], "session/new");
+    assert_eq!(
+        input[0]["params"],
+        json!({
+            "cwd": "/home/u",
+            "mcpServers": [{
+                "type": "http",
+                "name": "nocal",
+                "url": "http://127.0.0.1:9/mcp",
+                "headers": [{ "name": "Authorization", "value": "Bearer nocal_run_secret" }]
+            }]
+        })
+    );
+    let (events, input) = feed(
+        parser.as_mut(),
+        &[r#"{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s-1"}}"#],
+    );
+    assert_eq!(events, [LocalAgentEvent::Started { model: None }]);
+    assert_eq!(input[0]["method"], "session/prompt");
+    assert_eq!(input[0]["params"]["sessionId"], "s-1");
+    assert_eq!(
+        input[0]["params"]["prompt"][0]["text"],
+        "You are nocal.\n\nWhat's on tomorrow?"
+    );
+}
+
+#[test]
+fn gemini_permission_requests_pick_the_once_options() {
+    let mut parser =
+        Harness::GeminiCli.parser(&request_for(Harness::GeminiCli, "r", None), Path::new("/h"));
+    parser.take_input();
+    let options = r#"[{"optionId":"proceed_always","name":"Always","kind":"allow_always"},{"optionId":"proceed_once","name":"Allow","kind":"allow_once"},{"optionId":"cancel","name":"Deny","kind":"reject_once"}]"#;
+    let ask = |id: u32, call: &str| {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":{id},"method":"session/request_permission","params":{{"sessionId":"s-1","toolCall":{call},"options":{options}}}}}"#
+        )
+    };
+    let lines = [
+        ask(
+            20,
+            r#"{"toolCallId":"run_shell_command-1765","title":"ls -la","kind":"execute","rawInput":{"command":"ls -la"}}"#,
+        ),
+        ask(
+            21,
+            r#"{"toolCallId":"write_file-1766","title":"Write a.txt","kind":"edit","locations":[{"path":"/h/a.txt"}]}"#,
+        ),
+        ask(
+            22,
+            r#"{"toolCallId":"web_fetch-1767","title":"Fetch","kind":"fetch","rawInput":{"url":"https://example.com"}}"#,
+        ),
+        ask(
+            23,
+            r#"{"toolCallId":"mcp_github_create_issue-1768","title":"create_issue (github MCP Server)","kind":"other","rawInput":{"title":"Bug"}}"#,
+        ),
+    ];
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let (events, _) = feed(parser.as_mut(), &lines);
+    let p = |id: &str, tool: &str, title: &str, detail: &str| LocalAgentEvent::Permission {
+        id: id.into(),
+        tool: tool.into(),
+        title: title.into(),
+        detail: detail.into(),
+    };
+    assert_eq!(
+        events,
+        [
+            p("p1", "run_shell_command", "Run a command", "ls -la"),
+            p("p2", "write_file", "Edit a file", "/h/a.txt"),
+            p("p3", "web_fetch", "Open a web page", "https://example.com"),
+            p(
+                "p4",
+                "mcp_github_create_issue",
+                "Use github",
+                "create_issue (github MCP Server)\ntitle: Bug"
+            ),
+        ]
+    );
+    assert!(parser.answer("p1", true));
+    assert!(parser.answer("p2", false));
+    assert!(!parser.answer("p2", false));
+    let replies: Vec<Value> = parser
+        .take_input()
+        .iter()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(
+        replies,
+        [
+            json!({ "jsonrpc": "2.0", "id": 20, "result": { "outcome": { "outcome": "selected", "optionId": "proceed_once" } } }),
+            json!({ "jsonrpc": "2.0", "id": 21, "result": { "outcome": { "outcome": "selected", "optionId": "cancel" } } }),
+        ]
+    );
+}
+
+#[test]
 fn gemini_auth_failure_on_stderr_is_not_logged_in() {
-    // Exit 41 with plain text on stderr and no result line.
+    // Exit 41 with plain text on stderr and no answer.
     let fake = fake_named(
         "gemini",
         r#"
-cat >/dev/null
-[ -n "$GEMINI_CLI_HOME" ] && [ -f "$GEMINI_CLI_HOME/.gemini/settings.json" ] || { echo "no home" >&2; exit 3; }
-[ "$GEMINI_SYSTEM_MD" = "$PWD/system.md" ] || [ -f "$GEMINI_SYSTEM_MD" ] || { echo "no system md" >&2; exit 4; }
+read -r _ || true
+case "$*" in *"--acp"*"--admin-policy "*"/run-gem/policy.toml"*) ;; *) echo "bad args: $*" >&2; exit 3;; esac
+[ -z "$GEMINI_CLI_HOME" ] && [ -z "$GEMINI_SYSTEM_MD" ] || { echo "private home" >&2; exit 4; }
 [ "$NO_BROWSER" = "true" ] || { echo "would prompt" >&2; exit 5; }
 echo "Please set an Auth method in your settings.json or specify one of the following environment variables before running: GEMINI_API_KEY" >&2
 exit 41
@@ -1153,19 +1778,54 @@ exit 41
 }
 
 #[test]
-fn gemini_run_streams_the_fixture() {
-    let fixture = std::env::temp_dir().join(format!("gemini-fixture-{}.jsonl", std::process::id()));
-    std::fs::write(&fixture, GEMINI_SUCCESS).unwrap();
+fn gemini_run_asks_and_passes_the_answer_back() {
     let fake = fake_named(
         "gemini",
-        &format!("cat >/dev/null\ncat '{}'\n", fixture.display()),
+        r#"
+log="$(dirname "$0")/stdin.log"
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s-1"}}'
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"jsonrpc":"2.0","id":7,"method":"session/request_permission","params":{"sessionId":"s-1","toolCall":{"toolCallId":"run_shell_command-1","title":"rm x","kind":"execute","rawInput":{"command":"rm x"}},"options":[{"optionId":"ok","name":"Allow","kind":"allow_once"},{"optionId":"no","name":"Deny","kind":"reject_once"}]}}'
+read -r l; printf '%s\n' "$l" >> "$log"
+echo '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Done."}}}}'
+echo '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}'
+read -r l && { echo "stdin still open" >&2; exit 9; }
+exit 0
+"#,
     );
-    let (rx, _cancel, handle) = start(&fake, request_for(Harness::GeminiCli, "run-gem2", None));
-    let events = collect(&rx);
+    let (rx, control, handle) = start(&fake, request_for(Harness::GeminiCli, "run-gem2", None));
+    let mut events = vec![];
+    while let Ok(event) = rx.recv_timeout(Duration::from_secs(10)) {
+        if let LocalAgentEvent::Permission { id, .. } = &event {
+            assert!(control.answer(id, false));
+        }
+        let last = matches!(event, LocalAgentEvent::Done { .. });
+        events.push(event);
+        if last {
+            break;
+        }
+    }
     handle.join().unwrap();
-    let _ = std::fs::remove_file(&fixture);
     assert_eq!(events.len(), 4, "{events:?}");
     assert!(matches!(events[3], LocalAgentEvent::Done { ok: true, .. }));
+    let log = std::fs::read_to_string(fake.tmp.0.join("bin/stdin.log")).unwrap();
+    let lines: Vec<Value> = log
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert!(
+        lines[1]["params"]["cwd"]
+            .as_str()
+            .unwrap()
+            .ends_with("/home")
+    );
+    assert_eq!(
+        lines[3],
+        json!({ "jsonrpc": "2.0", "id": 7, "result": { "outcome": { "outcome": "selected", "optionId": "no" } } })
+    );
 }
 
 #[test]
@@ -1235,9 +1895,10 @@ fn a_run_with_a_flag_for_a_model_never_starts() {
         path_env: Default::default(),
         base_dir: std::env::temp_dir(),
         default_model: None,
+        work_dir: None,
     };
     let mut events = vec![];
-    run(&req, &setup, &AtomicBool::new(false), |e| {
+    run(&req, &setup, &RunControl::new(), |e| {
         events.push(e);
         true
     });
@@ -1285,7 +1946,7 @@ fn a_result_behind_a_full_queue_still_counts_after_a_stop() {
     let fake = fake_cli(
         r#"
 trap '' TERM
-cat >/dev/null
+read -r _ || true
 echo '{"type":"system","subtype":"init"}'
 i=0
 while [ $i -lt 300 ]; do
@@ -1301,7 +1962,7 @@ done
 echo '{"type":"result","subtype":"success","is_error":false,"result":"Done.","usage":{"input_tokens":1,"output_tokens":1}}'
 "#,
     );
-    let cancel = AtomicBool::new(false);
+    let cancel = RunControl::new();
     let started = Instant::now();
     let mut done = None;
     run(
@@ -1315,7 +1976,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"Done.","us
             }
             // Slow at first, so the queue fills and the stop comes with lines
             // still unread; fast once the run is ending.
-            cancel.store(true, Ordering::SeqCst);
+            cancel.cancel();
             if started.elapsed() < Duration::from_millis(3050) {
                 std::thread::sleep(Duration::from_millis(30));
             }
@@ -1457,7 +2118,7 @@ fn a_default_model_is_none_when_missing_bad_or_unsafe() {
 fn a_run_uses_the_default_model_only_when_the_request_names_none() {
     let mut fake = fake_cli(
         r#"printf '%s\n' "$@" > "$(dirname "$0")/args.txt"
-cat >/dev/null
+read -r _ || true
 echo '{"type":"result","subtype":"success","is_error":false,"result":"OK"}'"#,
     );
     fake.setup.default_model = Some("opus".into());

@@ -203,7 +203,7 @@ pub fn test_harness(
     default_model: Option<String>,
     launch: Launch,
     runs_dir: &Path,
-    cancel: &AtomicBool,
+    control: &nocal_harness::RunControl,
 ) -> Value {
     let req = nocal_harness::StartRequest {
         run_id: format!("test-{}", crate::private_file::random_hex(6)),
@@ -220,13 +220,18 @@ pub fn test_harness(
         path_env: nocal_harness::run_path(),
         base_dir: runs_dir.to_path_buf(),
         default_model,
+        work_dir: None,
     };
     let start = Instant::now();
     let mut texts: Vec<String> = Vec::new();
     let mut done = None;
-    nocal_harness::run(&req, &setup, cancel, |event| {
+    nocal_harness::run(&req, &setup, control, |event| {
         match event {
             LocalAgentEvent::Text { text } => texts.push(text),
+            // The test uses no tool.
+            LocalAgentEvent::Permission { id, .. } => {
+                control.answer(&id, false);
+            }
             end @ LocalAgentEvent::Done { .. } => done = Some(end),
             _ => {}
         }

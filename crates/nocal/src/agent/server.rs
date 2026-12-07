@@ -16,8 +16,15 @@
 //! | `GET /v1/harnesses[?force=1]` | token | `LocalHarness[]` |
 //! | `POST /v1/runs` StartRequest | token | NDJSON `LocalAgentEvent`s, `done` last |
 //! | `POST /v1/runs/<id>/stop` | token | 204 |
+//! | `POST /v1/runs/<id>/permissions/<pid>` `{allow}` | token | 204; 404 `no_request` |
 //!
 //! Errors are `{"error":{"code","message"}}`. /v1 only grows.
+//!
+//! A run asks before a shell command, a file write, a web request or
+//! another MCP server's tool: the stream sends a `permission` event
+//! (`{type, id, tool, title, detail}`) and the run waits for the answer on
+//! the permissions route. Stopping the run, its budget running out or the
+//! stream closing denies every open request.
 //!
 //! `pair_methods` lists the ways this build can pair: `link` (the pair
 //! link from `nocal agent pair`), `account` (the page and the CLI's login
@@ -36,7 +43,9 @@ use super::pairing::{
 };
 use super::prompt::{PromptAnswer, Prompter};
 use nocal_harness::program::Located;
-use nocal_harness::{CODE_MISSING, Harness, LocalAgentEvent, LocalHarness, RunSetup, StartRequest};
+use nocal_harness::{
+    CODE_MISSING, Harness, LocalAgentEvent, LocalHarness, RunControl, RunSetup, StartRequest,
+};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -89,6 +98,8 @@ pub struct CompanionOptions {
     pub api_urls: Vec<String>,
     /// The folder that holds one private folder per run.
     pub runs_dir: PathBuf,
+    /// The folder each run works in. None means the user's home folder.
+    pub work_dir: Option<PathBuf>,
     pub version: String,
     pub detect: Arc<DetectFn>,
     /// How to start a CLI. None when it is not installed.
@@ -119,7 +130,7 @@ struct DetectCache {
 struct Inner {
     opts: CompanionOptions,
     port: u16,
-    running: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    running: Mutex<HashMap<String, RunControl>>,
     detect_cache: Mutex<DetectCache>,
     detecting: Mutex<()>,
     connections: AtomicUsize,
@@ -148,8 +159,8 @@ impl Companion {
     pub fn close(&self) {
         let inner = &self.inner;
         inner.stop.store(true, Ordering::SeqCst);
-        for cancel in inner.running.lock().unwrap().values() {
-            cancel.store(true, Ordering::SeqCst);
+        for control in inner.running.lock().unwrap().values() {
+            control.cancel();
         }
         let deadline = Instant::now() + CLOSE_WAIT;
         loop {
@@ -159,8 +170,8 @@ impl Companion {
                     break;
                 }
                 // A run that got in while closing is stopped too.
-                for cancel in running.values() {
-                    cancel.store(true, Ordering::SeqCst);
+                for control in running.values() {
+                    control.cancel();
                 }
             }
             std::thread::sleep(Duration::from_millis(50));
@@ -637,12 +648,52 @@ fn handle(
         && !id.is_empty()
         && !id.contains('/')
     {
-        if let Some(cancel) = inner.running.lock().unwrap().get(id) {
-            cancel.store(true, Ordering::SeqCst);
+        if let Some(control) = inner.running.lock().unwrap().get(id) {
+            control.cancel();
         }
         return Ok(Answer::NoContent);
     }
+    if req.method == "POST"
+        && let Some((id, pid)) = path
+            .strip_prefix("/v1/runs/")
+            .and_then(|p| p.split_once("/permissions/"))
+        && !id.is_empty()
+        && !id.contains('/')
+        && !pid.is_empty()
+        && !pid.contains('/')
+    {
+        return answer_permission(req, stream, inner, id, pid);
+    }
     Err(http(404, "not_found", "No such route."))
+}
+
+/// `POST /v1/runs/<id>/permissions/<pid>` `{"allow": bool}`: the user's
+/// answer to a run's permission request. 404 `no_request` when the run has
+/// no such open request (unknown, answered already, or the run ended).
+fn answer_permission(
+    req: &Request,
+    stream: &mut TcpStream,
+    inner: &Arc<Inner>,
+    run_id: &str,
+    pid: &str,
+) -> Result<Answer, Failure> {
+    let body = read_json(req, stream)?;
+    let Some(allow) = body.get("allow").and_then(Value::as_bool) else {
+        return Err(http(400, "bad_request", "allow must be true or false."));
+    };
+    let control = inner.running.lock().unwrap().get(run_id).cloned();
+    if control.is_some_and(|c| c.answer(pid, allow)) {
+        (inner.opts.log)(&format!(
+            "{} {pid} for {run_id}",
+            if allow { "allowed" } else { "denied" }
+        ));
+        return Ok(Answer::NoContent);
+    }
+    Err(http(
+        404,
+        "no_request",
+        "This run has no open permission request with that id.",
+    ))
 }
 
 /// The ways this companion can pair a page.
@@ -990,7 +1041,7 @@ fn start_run(
     let opts = &inner.opts;
     let body = read_json(req, stream)?;
     let run = validate_start(&body, &opts.api_urls).map_err(|m| http(400, "bad_request", m))?;
-    let cancel = Arc::new(AtomicBool::new(false));
+    let control = RunControl::new();
     {
         let mut running = inner.running.lock().unwrap();
         // Checked under the lock `close` cancels under, so no run starts
@@ -1005,7 +1056,7 @@ fn start_run(
             return Err(http(409, "busy", "Another local run is still running."));
         }
         // Taken before `locate` waits, so a second request can't slip in.
-        running.insert(run.run_id.clone(), cancel.clone());
+        running.insert(run.run_id.clone(), control.clone());
     }
     let mut slot = Some(Slot {
         inner,
@@ -1014,7 +1065,7 @@ fn start_run(
 
     // A page that leaves stops the run, even while `locate` waits.
     let ended = Arc::new(AtomicBool::new(false));
-    let watcher = watch_disconnect(stream, cancel.clone(), ended.clone());
+    let watcher = watch_disconnect(stream, control.clone(), ended.clone());
     let result = (|| {
         let located = (opts.locate)(run.harness);
         let name = run.harness.name();
@@ -1037,7 +1088,7 @@ fn start_run(
             Some(Located::Ok { launch, .. }) => launch,
         };
         // The page went away while `locate` waited.
-        if cancel.load(Ordering::SeqCst) {
+        if control.is_canceled() {
             return Err(Failure::Gone);
         }
         (opts.log)(&format!("start {}", run.run_id));
@@ -1049,10 +1100,11 @@ fn start_run(
             path_env: nocal_harness::run_path(),
             base_dir: opts.runs_dir.clone(),
             default_model: (opts.default_model)(run.harness),
+            work_dir: opts.work_dir.clone(),
         };
         let mut open = true;
         let _ = stream.set_write_timeout(Some(STREAM_WRITE_TIMEOUT));
-        nocal_harness::run(&run, &setup, &cancel, |event| {
+        nocal_harness::run(&run, &setup, &control, |event| {
             if matches!(event, LocalAgentEvent::Done { .. }) {
                 ended.store(true, Ordering::SeqCst);
             }
@@ -1065,7 +1117,7 @@ fn start_run(
                     .is_err()
                 {
                     open = false;
-                    cancel.store(true, Ordering::SeqCst);
+                    control.cancel();
                 }
             }
             open
@@ -1096,7 +1148,7 @@ fn start_run(
 /// closes it, the run is canceled. Stops once `ended` is set.
 fn watch_disconnect(
     stream: &TcpStream,
-    cancel: Arc<AtomicBool>,
+    control: RunControl,
     ended: Arc<AtomicBool>,
 ) -> std::thread::JoinHandle<()> {
     let clone = stream.try_clone();
@@ -1107,7 +1159,7 @@ fn watch_disconnect(
         while !ended.load(Ordering::SeqCst) {
             match clone.read(&mut buf) {
                 Ok(0) => {
-                    cancel.store(true, Ordering::SeqCst);
+                    control.cancel();
                     return;
                 }
                 Ok(_) => {}
@@ -1117,7 +1169,7 @@ fn watch_disconnect(
                         std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
                     ) => {}
                 Err(_) => {
-                    cancel.store(true, Ordering::SeqCst);
+                    control.cancel();
                     return;
                 }
             }

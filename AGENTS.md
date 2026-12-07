@@ -12,9 +12,12 @@ install scripts and npm (`@nocal/cli` and its five platform packages).
 
 One exception: `nocal agent` (`crates/nocal/src/agent/` and
 `crates/nocal/src/commands/agent.rs`) is a local companion server for the
-nocal web app. It starts Claude Code, Codex or Gemini CLI with fixed,
-locked-down flags and nocal's MCP server as its only tool source, through
-`crates/nocal-harness`. It never sends the user's nocal login anywhere
+nocal web app. It starts Claude Code, Codex or Gemini CLI with the user's own
+setup plus nocal's MCP server, through `crates/nocal-harness`. A guard is
+always on: shell commands, file writes, web requests and other MCP servers'
+tools ask the user first, through `permission` events
+(`crates/nocal-harness/CONTRACT.md`). Keep that guard: never let a run skip
+the ask. It never sends the user's nocal login anywhere
 but the nocal API, and only for account pairing
 (`POST /v1/pair/account`, `agent/account.rs`): the run carries its own
 run token from the API. The Allow prompt (`agent/prompt.rs`) passes the

@@ -16,6 +16,7 @@
     "runToken": "nocal_run_secret",
     "budgetSeconds": 30
   },
+  "workDir": "/home/u",
   "harnesses": {
     "claude_code": {
       "program": "claude",
@@ -42,49 +43,47 @@
       ],
       "args": [
         "-p",
+        "--input-format",
+        "stream-json",
         "--output-format",
         "stream-json",
         "--verbose",
-        "--tools",
-        "",
-        "--strict-mcp-config",
+        "--permission-prompt-tool",
+        "stdio",
+        "--permission-mode",
+        "default",
+        "--settings",
+        "{\"disableAllHooks\":false}",
+        "--append-system-prompt-file",
+        "/runs/run-1/system.md",
         "--mcp-config",
         "/runs/run-1/mcp.json",
         "--allowedTools",
-        "mcp__nocal",
-        "--permission-mode",
-        "dontAsk",
-        "--setting-sources",
-        "project",
-        "--no-session-persistence",
-        "--system-prompt-file",
-        "/runs/run-1/system.md"
+        "mcp__nocal"
       ],
       "argsWithModel": [
         "-p",
+        "--input-format",
+        "stream-json",
         "--output-format",
         "stream-json",
         "--verbose",
-        "--tools",
-        "",
-        "--strict-mcp-config",
+        "--permission-prompt-tool",
+        "stdio",
+        "--permission-mode",
+        "default",
+        "--settings",
+        "{\"disableAllHooks\":false}",
+        "--append-system-prompt-file",
+        "/runs/run-1/system.md",
         "--mcp-config",
         "/runs/run-1/mcp.json",
         "--allowedTools",
         "mcp__nocal",
-        "--permission-mode",
-        "dontAsk",
-        "--setting-sources",
-        "project",
-        "--no-session-persistence",
-        "--system-prompt-file",
-        "/runs/run-1/system.md",
         "--model",
         "some-model"
       ],
-      "env": {
-        "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"
-      },
+      "env": {},
       "files": {
         "mcp.json": {
           "mcpServers": {
@@ -128,7 +127,26 @@
               "outputTokens": 30
             }
           ],
-          "lastError": null
+          "lastError": null,
+          "input": [
+            {
+              "request": {
+                "hooks": {
+                  "PreToolUse": [
+                    {
+                      "hookCallbackIds": [
+                        "nocal_guard"
+                      ],
+                      "matcher": null
+                    }
+                  ]
+                },
+                "subtype": "initialize"
+              },
+              "request_id": "nocal_init",
+              "type": "control_request"
+            }
+          ]
         },
         {
           "name": "error from the errors list",
@@ -147,7 +165,26 @@
               "outputTokens": null
             }
           ],
-          "lastError": null
+          "lastError": null,
+          "input": [
+            {
+              "request": {
+                "hooks": {
+                  "PreToolUse": [
+                    {
+                      "hookCallbackIds": [
+                        "nocal_guard"
+                      ],
+                      "matcher": null
+                    }
+                  ]
+                },
+                "subtype": "initialize"
+              },
+              "request_id": "nocal_init",
+              "type": "control_request"
+            }
+          ]
         },
         {
           "name": "error with no text",
@@ -166,7 +203,26 @@
               "outputTokens": null
             }
           ],
-          "lastError": null
+          "lastError": null,
+          "input": [
+            {
+              "request": {
+                "hooks": {
+                  "PreToolUse": [
+                    {
+                      "hookCallbackIds": [
+                        "nocal_guard"
+                      ],
+                      "matcher": null
+                    }
+                  ]
+                },
+                "subtype": "initialize"
+              },
+              "request_id": "nocal_init",
+              "type": "control_request"
+            }
+          ]
         },
         {
           "name": "login error",
@@ -185,7 +241,76 @@
               "outputTokens": null
             }
           ],
-          "lastError": null
+          "lastError": null,
+          "input": [
+            {
+              "request": {
+                "hooks": {
+                  "PreToolUse": [
+                    {
+                      "hookCallbackIds": [
+                        "nocal_guard"
+                      ],
+                      "matcher": null
+                    }
+                  ]
+                },
+                "subtype": "initialize"
+              },
+              "request_id": "nocal_init",
+              "type": "control_request"
+            }
+          ]
+        },
+        {
+          "name": "shell permission asks",
+          "model": null,
+          "lines": [
+            "{\"type\":\"control_request\",\"request_id\":\"r1\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"Bash\",\"input\":{\"command\":\"git push\"},\"tool_use_id\":\"tu1\"}}",
+            "{\"type\":\"control_request\",\"request_id\":\"r2\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"Read\",\"input\":{\"file_path\":\"/home/u/a.txt\"},\"tool_use_id\":\"tu2\"}}"
+          ],
+          "events": [
+            {
+              "type": "permission",
+              "id": "p1",
+              "tool": "Bash",
+              "title": "Run a command",
+              "detail": "git push"
+            }
+          ],
+          "lastError": null,
+          "input": [
+            {
+              "request": {
+                "hooks": {
+                  "PreToolUse": [
+                    {
+                      "hookCallbackIds": [
+                        "nocal_guard"
+                      ],
+                      "matcher": null
+                    }
+                  ]
+                },
+                "subtype": "initialize"
+              },
+              "request_id": "nocal_init",
+              "type": "control_request"
+            },
+            {
+              "response": {
+                "request_id": "r2",
+                "response": {
+                  "behavior": "allow",
+                  "updatedInput": {
+                    "file_path": "/home/u/a.txt"
+                  }
+                },
+                "subtype": "success"
+              },
+              "type": "control_response"
+            }
+          ]
         }
       ]
     },
@@ -209,167 +334,77 @@
         }
       ],
       "args": [
-        "exec",
-        "--json",
-        "--ephemeral",
-        "--skip-git-repo-check",
-        "--ignore-user-config",
-        "--ignore-rules",
-        "--sandbox",
-        "read-only",
-        "--cd",
-        "/runs/run-1",
+        "app-server",
         "-c",
-        "approval_policy=\"never\"",
+        "approval_policy=\"on-request\"",
         "-c",
-        "model_instructions_file=\"/runs/run-1/system.md\"",
+        "sandbox_mode=\"read-only\"",
+        "-c",
+        "approvals_reviewer=\"user\"",
         "-c",
         "web_search=\"disabled\"",
         "-c",
-        "project_doc_max_bytes=0",
+        "apps._default.default_tools_approval_mode=\"prompt\"",
         "-c",
-        "history.persistence=\"none\"",
+        "shell_environment_policy.exclude=[\"NOCAL_RUN_TOKEN\"]",
         "-c",
-        "agents.max_depth=0",
+        "log_dir=\"/runs/run-1/log\"",
         "-c",
         "mcp_servers.nocal.url=\"http://127.0.0.1:9/mcp\"",
         "-c",
         "mcp_servers.nocal.bearer_token_env_var=\"NOCAL_RUN_TOKEN\"",
         "-c",
-        "mcp_servers.nocal.default_tools_approval_mode=\"approve\"",
-        "--disable",
-        "shell_tool",
-        "--disable",
-        "unified_exec",
-        "--disable",
-        "shell_snapshot",
-        "--disable",
-        "apps",
-        "--disable",
-        "plugins",
-        "--disable",
-        "remote_plugin",
-        "--disable",
-        "browser_use",
-        "--disable",
-        "browser_use_external",
-        "--disable",
-        "in_app_browser",
-        "--disable",
-        "computer_use",
-        "--disable",
-        "image_generation",
-        "--disable",
-        "view_image",
-        "--disable",
-        "multi_agent",
-        "--disable",
-        "hooks",
-        "--disable",
-        "memories",
-        "--disable",
-        "tool_suggest",
-        "--disable",
-        "goals",
-        "--disable",
-        "skill_search",
-        "--disable",
-        "sleep_tool",
-        "-"
+        "mcp_servers.nocal.default_tools_approval_mode=\"approve\""
       ],
       "argsWithModel": [
-        "exec",
-        "--json",
-        "--ephemeral",
-        "--skip-git-repo-check",
-        "--ignore-user-config",
-        "--ignore-rules",
-        "--sandbox",
-        "read-only",
-        "--cd",
-        "/runs/run-1",
+        "app-server",
         "-c",
-        "approval_policy=\"never\"",
+        "approval_policy=\"on-request\"",
         "-c",
-        "model_instructions_file=\"/runs/run-1/system.md\"",
+        "sandbox_mode=\"read-only\"",
+        "-c",
+        "approvals_reviewer=\"user\"",
         "-c",
         "web_search=\"disabled\"",
         "-c",
-        "project_doc_max_bytes=0",
+        "apps._default.default_tools_approval_mode=\"prompt\"",
         "-c",
-        "history.persistence=\"none\"",
+        "shell_environment_policy.exclude=[\"NOCAL_RUN_TOKEN\"]",
         "-c",
-        "agents.max_depth=0",
+        "log_dir=\"/runs/run-1/log\"",
         "-c",
         "mcp_servers.nocal.url=\"http://127.0.0.1:9/mcp\"",
         "-c",
         "mcp_servers.nocal.bearer_token_env_var=\"NOCAL_RUN_TOKEN\"",
         "-c",
-        "mcp_servers.nocal.default_tools_approval_mode=\"approve\"",
-        "--disable",
-        "shell_tool",
-        "--disable",
-        "unified_exec",
-        "--disable",
-        "shell_snapshot",
-        "--disable",
-        "apps",
-        "--disable",
-        "plugins",
-        "--disable",
-        "remote_plugin",
-        "--disable",
-        "browser_use",
-        "--disable",
-        "browser_use_external",
-        "--disable",
-        "in_app_browser",
-        "--disable",
-        "computer_use",
-        "--disable",
-        "image_generation",
-        "--disable",
-        "view_image",
-        "--disable",
-        "multi_agent",
-        "--disable",
-        "hooks",
-        "--disable",
-        "memories",
-        "--disable",
-        "tool_suggest",
-        "--disable",
-        "goals",
-        "--disable",
-        "skill_search",
-        "--disable",
-        "sleep_tool",
-        "--model",
-        "some-model",
-        "-"
+        "mcp_servers.nocal.default_tools_approval_mode=\"approve\""
       ],
       "env": {
         "NOCAL_RUN_TOKEN": "nocal_run_secret"
       },
-      "files": {
-        "system.md": "You are nocal."
-      },
+      "files": {},
       "parser": [
         {
-          "name": "real success run",
-          "model": null,
+          "name": "success run",
+          "model": "gpt-5",
           "lines": [
-            "{\"type\":\"thread.started\",\"thread_id\":\"01a2377b-9141-71e0-acdd-c1998d065f40\"}",
-            "{\"type\":\"turn.started\"}",
-            "{\"type\":\"item.started\",\"item\":{\"id\":\"item_0\",\"type\":\"mcp_tool_call\",\"server\":\"nocal\",\"tool\":\"events_list\",\"arguments\":{\"day\":\"2026-12-02\"},\"result\":null,\"error\":null,\"status\":\"in_progress\"}}",
-            "{\"type\":\"item.completed\",\"item\":{\"id\":\"item_0\",\"type\":\"mcp_tool_call\",\"server\":\"nocal\",\"tool\":\"events_list\",\"arguments\":{\"day\":\"2026-12-02\"},\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Standup at 09:00\"}],\"structured_content\":null},\"error\":null,\"status\":\"completed\"}}",
-            "{\"type\":\"item.completed\",\"item\":{\"id\":\"item_1\",\"type\":\"agent_message\",\"text\":\"You have one meeting today: Standup at 09:00.\"}}",
-            "{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":34979,\"cached_input_tokens\":25728,\"cache_write_input_tokens\":0,\"output_tokens\":355,\"reasoning_output_tokens\":0}}"
+            "{\"id\":1,\"result\":{\"userAgent\":\"codex_cli_rs/0.169.0\"}}",
+            "{\"id\":2,\"result\":{\"data\":[{\"name\":\"nocal\",\"pluginId\":null,\"tools\":{}}],\"nextCursor\":null}}",
+            "{\"id\":3,\"result\":{\"thread\":{\"id\":\"019a2377-9ef0-76a2-bc5d-9ca2f10aa423\"},\"model\":\"gpt-6.2-sol\",\"modelProvider\":\"openai\",\"cwd\":\"/home/u\",\"approvalPolicy\":\"on-request\",\"sandbox\":{\"type\":\"readOnly\"}}}",
+            "{\"method\":\"thread/started\",\"params\":{\"thread\":{\"id\":\"019a2377-9ef0-76a2-bc5d-9ca2f10aa423\"}}}",
+            "{\"id\":4,\"result\":{\"turn\":{\"id\":\"turn_1\",\"status\":\"inProgress\",\"items\":[],\"error\":null}}}",
+            "{\"method\":\"turn/started\",\"params\":{\"threadId\":\"019a2377-9ef0-76a2-bc5d-9ca2f10aa423\",\"turn\":{\"id\":\"turn_1\",\"status\":\"inProgress\",\"items\":[],\"error\":null}}}",
+            "{\"method\":\"item/started\",\"params\":{\"threadId\":\"019a2377-9ef0-76a2-bc5d-9ca2f10aa423\",\"turnId\":\"turn_1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"call_1\",\"server\":\"nocal\",\"tool\":\"events_list\",\"status\":\"inProgress\",\"arguments\":{}}}}",
+            "{\"method\":\"item/completed\",\"params\":{\"threadId\":\"019a2377-9ef0-76a2-bc5d-9ca2f10aa423\",\"turnId\":\"turn_1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"call_1\",\"server\":\"nocal\",\"tool\":\"events_list\",\"status\":\"completed\",\"arguments\":{}}}}",
+            "{\"method\":\"item/agentMessage/delta\",\"params\":{\"threadId\":\"019a2377-9ef0-76a2-bc5d-9ca2f10aa423\",\"turnId\":\"turn_1\",\"itemId\":\"msg_1\",\"delta\":\"You have one meeting today\"}}",
+            "{\"method\":\"item/completed\",\"params\":{\"threadId\":\"019a2377-9ef0-76a2-bc5d-9ca2f10aa423\",\"turnId\":\"turn_1\",\"item\":{\"type\":\"agentMessage\",\"id\":\"msg_1\",\"text\":\"You have one meeting today: Standup at 09:00.\"}}}",
+            "{\"method\":\"thread/tokenUsage/updated\",\"params\":{\"threadId\":\"019a2377-9ef0-76a2-bc5d-9ca2f10aa423\",\"turnId\":\"turn_1\",\"tokenUsage\":{\"total\":{\"totalTokens\":35334,\"inputTokens\":34979,\"cachedInputTokens\":0,\"outputTokens\":355,\"reasoningOutputTokens\":0},\"last\":{\"totalTokens\":35334,\"inputTokens\":34979,\"cachedInputTokens\":0,\"outputTokens\":355,\"reasoningOutputTokens\":0},\"modelContextWindow\":null}}}",
+            "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"019a2377-9ef0-76a2-bc5d-9ca2f10aa423\",\"turn\":{\"id\":\"turn_1\",\"status\":\"completed\",\"items\":[],\"error\":null}}}"
           ],
           "events": [
             {
               "type": "started",
-              "model": null
+              "model": "gpt-6.2-sol"
             },
             {
               "type": "text",
@@ -385,23 +420,76 @@
               "outputTokens": 355
             }
           ],
-          "lastError": null
+          "lastError": null,
+          "input": [
+            {
+              "id": 1,
+              "method": "initialize",
+              "params": {
+                "capabilities": null,
+                "clientInfo": {
+                  "name": "nocal",
+                  "title": "nocal",
+                  "version": "1"
+                }
+              }
+            },
+            {
+              "method": "initialized"
+            },
+            {
+              "id": 2,
+              "method": "mcpServerStatus/list",
+              "params": {
+                "cursor": null,
+                "detail": "toolsAndAuthOnly"
+              }
+            },
+            {
+              "id": 3,
+              "method": "thread/start",
+              "params": {
+                "approvalPolicy": "on-request",
+                "approvalsReviewer": "user",
+                "config": {},
+                "cwd": "/home/u",
+                "developerInstructions": "You are nocal.",
+                "model": "gpt-5",
+                "sandbox": "read-only"
+              }
+            },
+            {
+              "id": 4,
+              "method": "turn/start",
+              "params": {
+                "input": [
+                  {
+                    "text": "What's on tomorrow?",
+                    "text_elements": [],
+                    "type": "text"
+                  }
+                ],
+                "threadId": "019a2377-9ef0-76a2-bc5d-9ca2f10aa423"
+              }
+            }
+          ]
         },
         {
-          "name": "real logged-out run",
-          "model": "gpt-5.5",
+          "name": "logged-out run",
+          "model": null,
           "lines": [
-            "{\"type\":\"thread.started\",\"thread_id\":\"01a2377c-9ef0-76a2-bc5d-9ca2f10aa423\"}",
-            "{\"type\":\"turn.started\"}",
-            "{\"type\":\"error\",\"message\":\"Reconnecting... 2/5 (unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: wss://api.openai.com/v1/responses)\"}",
-            "{\"type\":\"item.completed\",\"item\":{\"id\":\"item_0\",\"type\":\"error\",\"message\":\"Falling back from WebSockets to HTTPS transport. unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: wss://api.openai.com/v1/responses\"}}",
-            "{\"type\":\"error\",\"message\":\"unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses\"}",
-            "{\"type\":\"turn.failed\",\"error\":{\"message\":\"unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses\"}}"
+            "{\"id\":1,\"result\":{\"userAgent\":\"codex_cli_rs/0.169.0\"}}",
+            "{\"id\":2,\"result\":{\"data\":[{\"name\":\"nocal\",\"pluginId\":null,\"tools\":{}}],\"nextCursor\":null}}",
+            "{\"id\":3,\"result\":{\"thread\":{\"id\":\"019a2377-9ef0-76a2-bc5d-9ca2f10aa423\"},\"model\":\"gpt-6.2-sol\"}}",
+            "{\"id\":4,\"result\":{\"turn\":{\"id\":\"turn_1\",\"status\":\"inProgress\",\"items\":[],\"error\":null}}}",
+            "{\"method\":\"error\",\"params\":{\"threadId\":\"019a2377-9ef0-76a2-bc5d-9ca2f10aa423\",\"turnId\":\"turn_1\",\"willRetry\":true,\"error\":{\"message\":\"Reconnecting... 2/5 (unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: wss://api.openai.com/v1/responses)\"}}}",
+            "{\"method\":\"error\",\"params\":{\"threadId\":\"019a2377-9ef0-76a2-bc5d-9ca2f10aa423\",\"turnId\":\"turn_1\",\"willRetry\":false,\"error\":{\"message\":\"unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses\"}}}",
+            "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"019a2377-9ef0-76a2-bc5d-9ca2f10aa423\",\"turn\":{\"id\":\"turn_1\",\"status\":\"failed\",\"items\":[],\"error\":{\"message\":\"unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses\"}}}}"
           ],
           "events": [
             {
               "type": "started",
-              "model": "gpt-5.5"
+              "model": "gpt-6.2-sol"
             },
             {
               "type": "done",
@@ -413,14 +501,66 @@
               "outputTokens": null
             }
           ],
-          "lastError": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses"
+          "lastError": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses",
+          "input": [
+            {
+              "id": 1,
+              "method": "initialize",
+              "params": {
+                "capabilities": null,
+                "clientInfo": {
+                  "name": "nocal",
+                  "title": "nocal",
+                  "version": "1"
+                }
+              }
+            },
+            {
+              "method": "initialized"
+            },
+            {
+              "id": 2,
+              "method": "mcpServerStatus/list",
+              "params": {
+                "cursor": null,
+                "detail": "toolsAndAuthOnly"
+              }
+            },
+            {
+              "id": 3,
+              "method": "thread/start",
+              "params": {
+                "approvalPolicy": "on-request",
+                "approvalsReviewer": "user",
+                "config": {},
+                "cwd": "/home/u",
+                "developerInstructions": "You are nocal.",
+                "model": null,
+                "sandbox": "read-only"
+              }
+            },
+            {
+              "id": 4,
+              "method": "turn/start",
+              "params": {
+                "input": [
+                  {
+                    "text": "What's on tomorrow?",
+                    "text_elements": [],
+                    "type": "text"
+                  }
+                ],
+                "threadId": "019a2377-9ef0-76a2-bc5d-9ca2f10aa423"
+              }
+            }
+          ]
         },
         {
           "name": "failed turn with no message uses the last error",
           "model": null,
           "lines": [
-            "{\"type\":\"error\",\"message\":\"Reconnecting... 2/5\"}",
-            "{\"type\":\"turn.failed\",\"error\":{}}"
+            "{\"method\":\"error\",\"params\":{\"error\":{\"message\":\"Reconnecting... 2/5\"}}}",
+            "{\"method\":\"turn/completed\",\"params\":{\"turn\":{\"id\":\"t\",\"status\":\"failed\",\"error\":null}}}"
           ],
           "events": [
             {
@@ -433,7 +573,52 @@
               "outputTokens": null
             }
           ],
-          "lastError": "Reconnecting... 2/5"
+          "lastError": "Reconnecting... 2/5",
+          "input": [
+            {
+              "id": 1,
+              "method": "initialize",
+              "params": {
+                "capabilities": null,
+                "clientInfo": {
+                  "name": "nocal",
+                  "title": "nocal",
+                  "version": "1"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "command approval asks",
+          "model": null,
+          "lines": [
+            "{\"id\":\"a1\",\"method\":\"item/commandExecution/requestApproval\",\"params\":{\"threadId\":\"t\",\"turnId\":\"u\",\"itemId\":\"c1\",\"command\":\"git push\"}}"
+          ],
+          "events": [
+            {
+              "type": "permission",
+              "id": "p1",
+              "tool": "shell",
+              "title": "Run a command",
+              "detail": "git push"
+            }
+          ],
+          "lastError": null,
+          "input": [
+            {
+              "id": 1,
+              "method": "initialize",
+              "params": {
+                "capabilities": null,
+                "clientInfo": {
+                  "name": "nocal",
+                  "title": "nocal",
+                  "version": "1"
+                }
+              }
+            }
+          ]
         }
       ]
     },
@@ -457,116 +642,47 @@
         }
       ],
       "args": [
-        "--output-format",
-        "stream-json",
-        "--allowed-mcp-server-names",
-        "nocal",
-        "--extensions",
-        "none"
+        "--acp",
+        "--approval-mode",
+        "default",
+        "--admin-policy",
+        "/runs/run-1/policy.toml"
       ],
       "argsWithModel": [
-        "--output-format",
-        "stream-json",
-        "--allowed-mcp-server-names",
-        "nocal",
-        "--extensions",
-        "none",
+        "--acp",
+        "--approval-mode",
+        "default",
+        "--admin-policy",
+        "/runs/run-1/policy.toml",
         "--model",
         "some-model"
       ],
       "env": {
-        "GEMINI_CLI_HOME": "/runs/run-1/home",
-        "GEMINI_SYSTEM_MD": "/runs/run-1/system.md",
-        "NO_BROWSER": "true",
-        "GEMINI_CLI_TRUST_WORKSPACE": "true"
+        "NO_BROWSER": "true"
       },
       "files": {
-        "home/.gemini/settings.json": {
-          "mcpServers": {
-            "nocal": {
-              "httpUrl": "http://127.0.0.1:9/mcp",
-              "headers": {
-                "Authorization": "Bearer nocal_run_secret"
-              },
-              "trust": true
-            }
-          },
-          "mcp": {
-            "allowed": [
-              "nocal"
-            ]
-          },
-          "tools": {
-            "core": [
-              "mcp_nocal_*"
-            ],
-            "exclude": [
-              "run_shell_command",
-              "glob",
-              "grep_search",
-              "search_file_content",
-              "list_directory",
-              "read_file",
-              "read_many_files",
-              "replace",
-              "write_file",
-              "ask_user",
-              "write_todos",
-              "web_fetch",
-              "google_web_search",
-              "save_memory",
-              "activate_skill",
-              "get_internal_docs",
-              "enter_plan_mode",
-              "exit_plan_mode",
-              "update_topic",
-              "complete_task"
-            ]
-          },
-          "useWriteTodos": false,
-          "context": {
-            "memoryBoundaryMarkers": [],
-            "includeDirectoryTree": false,
-            "loadMemoryFromIncludeDirectories": false
-          },
-          "general": {
-            "checkpointing": {
-              "enabled": false
-            }
-          },
-          "privacy": {
-            "usageStatisticsEnabled": false
-          },
-          "telemetry": {
-            "enabled": false
-          },
-          "security": {
-            "folderTrust": {
-              "enabled": false
-            }
-          }
-        },
-        "system.md": "You are nocal."
+        "policy.toml": "# nocal: every tool asks, except reads, todo and plan tools and nocal's tools.\n\n[[rule]]\ntoolName = \"*\"\ndecision = \"ask_user\"\npriority = 100\n\n[[rule]]\ntoolName = \"read_file\"\ndecision = \"allow\"\npriority = 200\n\n[[rule]]\ntoolName = \"read_many_files\"\ndecision = \"allow\"\npriority = 200\n\n[[rule]]\ntoolName = \"glob\"\ndecision = \"allow\"\npriority = 200\n\n[[rule]]\ntoolName = \"grep_search\"\ndecision = \"allow\"\npriority = 200\n\n[[rule]]\ntoolName = \"search_file_content\"\ndecision = \"allow\"\npriority = 200\n\n[[rule]]\ntoolName = \"list_directory\"\ndecision = \"allow\"\npriority = 200\n\n[[rule]]\ntoolName = \"write_todos\"\ndecision = \"allow\"\npriority = 200\n\n[[rule]]\ntoolName = \"enter_plan_mode\"\ndecision = \"allow\"\npriority = 200\n\n[[rule]]\ntoolName = \"exit_plan_mode\"\ndecision = \"allow\"\npriority = 200\n\n[[rule]]\ntoolName = \"update_topic\"\ndecision = \"allow\"\npriority = 200\n\n[[rule]]\ntoolName = \"complete_task\"\ndecision = \"allow\"\npriority = 200\n\n[[rule]]\nmcpName = \"nocal\"\ntoolName = \"*\"\ndecision = \"allow\"\npriority = 200\n"
       },
       "parser": [
         {
-          "name": "success with deltas",
+          "name": "success with chunks",
           "model": null,
           "lines": [
-            "{\"type\":\"init\",\"timestamp\":\"2026-12-02T16:00:00.000Z\",\"session_id\":\"s-1\",\"model\":\"auto\"}",
-            "{\"type\":\"message\",\"timestamp\":\"2026-12-02T16:00:00.010Z\",\"role\":\"user\",\"content\":\"What's on today?\"}",
-            "{\"type\":\"message\",\"timestamp\":\"2026-12-02T16:00:01.000Z\",\"role\":\"assistant\",\"content\":\"Let me check \",\"delta\":true}",
-            "{\"type\":\"message\",\"timestamp\":\"2026-12-02T16:00:01.100Z\",\"role\":\"assistant\",\"content\":\"your calendar.\",\"delta\":true}",
-            "{\"type\":\"tool_use\",\"timestamp\":\"2026-12-02T16:00:01.200Z\",\"tool_name\":\"mcp_nocal_events_list\",\"tool_id\":\"t1\",\"parameters\":{\"day\":\"2026-12-02\"}}",
-            "{\"type\":\"tool_result\",\"timestamp\":\"2026-12-02T16:00:01.500Z\",\"tool_id\":\"t1\",\"status\":\"success\",\"output\":\"Standup at 09:00\"}",
-            "{\"type\":\"message\",\"timestamp\":\"2026-12-02T16:00:02.000Z\",\"role\":\"assistant\",\"content\":\"You have one meeting today: \",\"delta\":true}",
-            "{\"type\":\"message\",\"timestamp\":\"2026-12-02T16:00:02.100Z\",\"role\":\"assistant\",\"content\":\"Standup at 09:00.\",\"delta\":true}",
-            "{\"type\":\"result\",\"timestamp\":\"2026-12-02T16:00:02.200Z\",\"status\":\"success\",\"stats\":{\"total_tokens\":1530,\"input_tokens\":1400,\"output_tokens\":130,\"cached\":0,\"input\":1400,\"duration_ms\":2200,\"tool_calls\":1,\"models\":{\"gemini-2.5-pro\":{\"total_tokens\":1530,\"input_tokens\":1400,\"output_tokens\":130,\"cached\":0,\"input\":1400}}}}"
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true}}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"sessionId\":\"5f1c2a9e-1b7d-4e43-9f0e-2d6a7c1b8e44\",\"models\":{\"currentModelId\":\"gemini-3-pro\",\"availableModels\":[]}}}",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"5f1c2a9e-1b7d-4e43-9f0e-2d6a7c1b8e44\",\"update\":{\"sessionUpdate\":\"agent_thought_chunk\",\"content\":{\"type\":\"text\",\"text\":\"Checking the calendar.\"}}}}",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"5f1c2a9e-1b7d-4e43-9f0e-2d6a7c1b8e44\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"Let me check \"}}}}",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"5f1c2a9e-1b7d-4e43-9f0e-2d6a7c1b8e44\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"your calendar.\"}}}}",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"5f1c2a9e-1b7d-4e43-9f0e-2d6a7c1b8e44\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"mcp_nocal_events_list-1765000000000\",\"status\":\"in_progress\",\"title\":\"events_list (nocal MCP Server)\",\"kind\":\"other\"}}}",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"5f1c2a9e-1b7d-4e43-9f0e-2d6a7c1b8e44\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"mcp_nocal_events_list-1765000000000\",\"status\":\"completed\"}}}",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"5f1c2a9e-1b7d-4e43-9f0e-2d6a7c1b8e44\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"You have one meeting today: \"}}}}",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"5f1c2a9e-1b7d-4e43-9f0e-2d6a7c1b8e44\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"Standup at 09:00.\"}}}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"stopReason\":\"end_turn\"}}"
           ],
           "events": [
             {
               "type": "started",
-              "model": "auto"
+              "model": "gemini-3-pro"
             },
             {
               "type": "text",
@@ -582,106 +698,176 @@
               "error": null,
               "errorCode": null,
               "resultText": "You have one meeting today: Standup at 09:00.",
-              "inputTokens": 1400,
-              "outputTokens": 130
+              "inputTokens": null,
+              "outputTokens": null
             }
           ],
-          "lastError": null
+          "lastError": null,
+          "input": [
+            {
+              "id": 1,
+              "jsonrpc": "2.0",
+              "method": "initialize",
+              "params": {
+                "clientCapabilities": {
+                  "fs": {
+                    "readTextFile": false,
+                    "writeTextFile": false
+                  },
+                  "terminal": false
+                },
+                "protocolVersion": 1
+              }
+            },
+            {
+              "id": 2,
+              "jsonrpc": "2.0",
+              "method": "session/new",
+              "params": {
+                "cwd": "/home/u",
+                "mcpServers": [
+                  {
+                    "headers": [
+                      {
+                        "name": "Authorization",
+                        "value": "Bearer nocal_run_secret"
+                      }
+                    ],
+                    "name": "nocal",
+                    "type": "http",
+                    "url": "http://127.0.0.1:9/mcp"
+                  }
+                ]
+              }
+            },
+            {
+              "id": 3,
+              "jsonrpc": "2.0",
+              "method": "session/prompt",
+              "params": {
+                "prompt": [
+                  {
+                    "text": "You are nocal.\n\nWhat's on tomorrow?",
+                    "type": "text"
+                  }
+                ],
+                "sessionId": "5f1c2a9e-1b7d-4e43-9f0e-2d6a7c1b8e44"
+              }
+            }
+          ]
         },
         {
-          "name": "error result",
-          "model": "gemini-2.5-pro",
+          "name": "error answer",
+          "model": null,
           "lines": [
-            "{\"type\":\"init\",\"timestamp\":\"2026-12-02T16:00:00.000Z\",\"session_id\":\"s-2\",\"model\":\"pro\"}",
-            "{\"type\":\"error\",\"timestamp\":\"2026-12-02T16:00:00.500Z\",\"severity\":\"warning\",\"message\":\"Loop detected, stopping execution\"}",
-            "{\"type\":\"result\",\"timestamp\":\"2026-12-02T16:00:01.000Z\",\"status\":\"error\",\"error\":{\"type\":\"FatalTurnLimitedError\",\"message\":\"Reached max session turns for this session.\"},\"stats\":{\"total_tokens\":10,\"input_tokens\":8,\"output_tokens\":2}}"
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"sessionId\":\"5f1c2a9e-1b7d-4e43-9f0e-2d6a7c1b8e44\"}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32603,\"message\":\"Internal error\",\"data\":{\"details\":\"Reached max session turns for this session.\"}}}"
           ],
           "events": [
             {
               "type": "started",
-              "model": "pro"
+              "model": null
             },
             {
               "type": "done",
               "ok": false,
-              "error": "Reached max session turns for this session.",
+              "error": "Internal error: Reached max session turns for this session.",
               "errorCode": "harness_failed",
               "resultText": null,
-              "inputTokens": 8,
-              "outputTokens": 2
+              "inputTokens": null,
+              "outputTokens": null
             }
           ],
-          "lastError": "Loop detected, stopping execution"
+          "lastError": null,
+          "input": [
+            {
+              "id": 1,
+              "jsonrpc": "2.0",
+              "method": "initialize",
+              "params": {
+                "clientCapabilities": {
+                  "fs": {
+                    "readTextFile": false,
+                    "writeTextFile": false
+                  },
+                  "terminal": false
+                },
+                "protocolVersion": 1
+              }
+            },
+            {
+              "id": 2,
+              "jsonrpc": "2.0",
+              "method": "session/new",
+              "params": {
+                "cwd": "/home/u",
+                "mcpServers": [
+                  {
+                    "headers": [
+                      {
+                        "name": "Authorization",
+                        "value": "Bearer nocal_run_secret"
+                      }
+                    ],
+                    "name": "nocal",
+                    "type": "http",
+                    "url": "http://127.0.0.1:9/mcp"
+                  }
+                ]
+              }
+            },
+            {
+              "id": 3,
+              "jsonrpc": "2.0",
+              "method": "session/prompt",
+              "params": {
+                "prompt": [
+                  {
+                    "text": "You are nocal.\n\nWhat's on tomorrow?",
+                    "type": "text"
+                  }
+                ],
+                "sessionId": "5f1c2a9e-1b7d-4e43-9f0e-2d6a7c1b8e44"
+              }
+            }
+          ]
+        },
+        {
+          "name": "shell permission asks",
+          "model": null,
+          "lines": [
+            "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"s\",\"toolCall\":{\"toolCallId\":\"run_shell_command-1\",\"title\":\"git push\",\"kind\":\"execute\",\"rawInput\":{\"command\":\"git push\"}},\"options\":[{\"optionId\":\"proceed_once\",\"kind\":\"allow_once\"},{\"optionId\":\"cancel\",\"kind\":\"reject_once\"}]}}"
+          ],
+          "events": [
+            {
+              "type": "permission",
+              "id": "p1",
+              "tool": "run_shell_command",
+              "title": "Run a command",
+              "detail": "git push"
+            }
+          ],
+          "lastError": null,
+          "input": [
+            {
+              "id": 1,
+              "jsonrpc": "2.0",
+              "method": "initialize",
+              "params": {
+                "clientCapabilities": {
+                  "fs": {
+                    "readTextFile": false,
+                    "writeTextFile": false
+                  },
+                  "terminal": false
+                },
+                "protocolVersion": 1
+              }
+            }
+          ]
         }
       ]
-    }
-  },
-  "geminiSettingsWithAuth": {
-    "mcpServers": {
-      "nocal": {
-        "httpUrl": "http://127.0.0.1:9/mcp",
-        "headers": {
-          "Authorization": "Bearer nocal_run_secret"
-        },
-        "trust": true
-      }
-    },
-    "mcp": {
-      "allowed": [
-        "nocal"
-      ]
-    },
-    "tools": {
-      "core": [
-        "mcp_nocal_*"
-      ],
-      "exclude": [
-        "run_shell_command",
-        "glob",
-        "grep_search",
-        "search_file_content",
-        "list_directory",
-        "read_file",
-        "read_many_files",
-        "replace",
-        "write_file",
-        "ask_user",
-        "write_todos",
-        "web_fetch",
-        "google_web_search",
-        "save_memory",
-        "activate_skill",
-        "get_internal_docs",
-        "enter_plan_mode",
-        "exit_plan_mode",
-        "update_topic",
-        "complete_task"
-      ]
-    },
-    "useWriteTodos": false,
-    "context": {
-      "memoryBoundaryMarkers": [],
-      "includeDirectoryTree": false,
-      "loadMemoryFromIncludeDirectories": false
-    },
-    "general": {
-      "checkpointing": {
-        "enabled": false
-      }
-    },
-    "privacy": {
-      "usageStatisticsEnabled": false
-    },
-    "telemetry": {
-      "enabled": false
-    },
-    "security": {
-      "folderTrust": {
-        "enabled": false
-      },
-      "auth": {
-        "selectedType": "oauth-personal"
-      }
     }
   },
   "childEnv": {
