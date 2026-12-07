@@ -3,7 +3,7 @@
 //! (v0.169.0), and with a probe run against a fake MCP server. See "Local
 //! agent" in CONTRACT.md for why each one is there.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -44,6 +44,45 @@ pub const DISABLED_FEATURES: &[&str] = &[
     "skill_search",
     "sleep_tool",
 ];
+
+/// The user's default model: the top-level `model` in `$CODEX_HOME/config.toml`
+/// or `~/.codex/config.toml`. The run skips that file (`--ignore-user-config`),
+/// so `run` passes this as `--model` to keep the user's choice.
+pub fn default_model(home: Option<&Path>, var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    let dir = match super::set_var(var, "CODEX_HOME") {
+        Some(dir) => PathBuf::from(dir),
+        None => home?.join(".codex"),
+    };
+    config_model(&super::read_small(&dir.join("config.toml"))?)
+}
+
+/// A top-level `model = "..."` in TOML text: before the first `[table]`.
+/// A small line reader, not a full TOML parser; anything it can't read
+/// gives None.
+pub fn config_model(text: &str) -> Option<String> {
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            return None;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if key.trim() != "model" {
+            continue;
+        }
+        let value = value.trim();
+        let quote = value.chars().next().filter(|q| *q == '"' || *q == '\'')?;
+        let rest = &value[1..];
+        let end = rest.find(quote)?;
+        let after = rest[end + 1..].trim();
+        if !(after.is_empty() || after.starts_with('#')) {
+            return None;
+        }
+        return Some(rest[..end].to_string());
+    }
+    None
+}
 
 /// A path or URL as a TOML string for a `-c key=value` override.
 fn toml_string(value: &str) -> String {

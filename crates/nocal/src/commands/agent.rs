@@ -330,6 +330,7 @@ fn serve(ctx: &Ctx, opts: &OptMap) -> Result<()> {
         version: crate::http::VERSION.to_string(),
         detect: Arc::new(nocal_harness::detect),
         locate: Arc::new(|h: nocal_harness::Harness| nocal_harness::which(h.program())),
+        default_model: Arc::new(nocal_harness::default_model),
         now: now_ms,
         max_runs: 1,
         log: Arc::new(log),
@@ -825,6 +826,7 @@ fn engines(ctx: &Ctx, opts: &OptMap) -> Result<()> {
                 path: None,
                 version: None,
                 logged_in: None,
+                default_model: None,
                 problems: vec![],
             })
         })
@@ -910,7 +912,7 @@ fn test(ctx: &Ctx, opts: &OptMap) -> Result<()> {
     let runs = ask_runs_dir(ctx)?;
     let cancel = AtomicBool::new(false);
     let result = with_interrupt(&cancel, || {
-        test_harness(h.id, model, launch, &runs, &cancel)
+        test_harness(h.id, model, h.default_model.clone(), launch, &runs, &cancel)
     });
     let ok = result["ok"] == true;
     if !ok && out.mode != Mode::Human {

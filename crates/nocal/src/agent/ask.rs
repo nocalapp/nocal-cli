@@ -200,6 +200,7 @@ pub fn tenths(ms: u128) -> Value {
 pub fn test_harness(
     harness: Harness,
     model: Option<String>,
+    default_model: Option<String>,
     launch: Launch,
     runs_dir: &Path,
     cancel: &AtomicBool,
@@ -218,6 +219,7 @@ pub fn test_harness(
         program: launch,
         path_env: nocal_harness::run_path(),
         base_dir: runs_dir.to_path_buf(),
+        default_model,
     };
     let start = Instant::now();
     let mut texts: Vec<String> = Vec::new();
@@ -328,6 +330,7 @@ mod tests {
             path: None,
             version: None,
             logged_in: None,
+            default_model: None,
             problems: vec![nocal_harness::Problem {
                 text: format!("{} is not installed.", h.name()),
                 fix: "Install it.".into(),

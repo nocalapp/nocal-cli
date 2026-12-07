@@ -6,6 +6,26 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The companion's `GET /v1/harnesses` adds `defaultModel` to each CLI: the
+  default model the user set in that CLI's own config, or `null`. Sources:
+  - Claude Code: `ANTHROPIC_MODEL`, else `model` in
+    `$CLAUDE_CONFIG_DIR/settings.json` or `~/.claude/settings.json`.
+  - Codex: the top-level `model` in `$CODEX_HOME/config.toml` or
+    `~/.codex/config.toml`.
+  - Gemini CLI: `GEMINI_MODEL`, else `model.name` (or an older top-level
+    `model`) in `~/.gemini/settings.json`.
+
+  The files are only read. A value that is not a plain model name counts
+  as no default.
+
+### Changed
+
+- A run with no model (`nocal ask`, `nocal agent test` and companion runs)
+  now uses that default model. Runs skip each CLI's own settings, so before
+  this they used the CLI's built-in default, not the user's choice.
+
 ## [0.5.0] - 2026-12-05
 
 ### Added

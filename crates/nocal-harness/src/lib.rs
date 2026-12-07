@@ -153,6 +153,10 @@ pub struct LocalHarness {
     pub version: Option<String>,
     /// `None` when the check could not tell.
     pub logged_in: Option<bool>,
+    /// The default model the user set in the CLI's own config or env, such
+    /// as `opus` or `gpt-6.2-sol`. `None` when none is set or it is not a
+    /// plain model name. A run with no model uses it (`RunSetup`).
+    pub default_model: Option<String>,
     /// What is wrong, each with a fix. Empty when ready.
     pub problems: Vec<Problem>,
 }
@@ -429,6 +433,7 @@ fn check(harness: Harness) -> LocalHarness {
         path: located.as_ref().map(|l| l.path().display().to_string()),
         version: None,
         logged_in: None,
+        default_model: default_model(harness),
         problems: vec![],
     };
     let launch = match located {
@@ -504,8 +509,54 @@ fn check_failed(harness: Harness) -> LocalHarness {
         path: None,
         version: None,
         logged_in: None,
+        default_model: None,
         problems: vec![],
     }
+}
+
+// --- The user's default model ------------------------------------------------
+
+/// Files bigger than this are not read for a default model.
+const CONFIG_READ_LIMIT: u64 = 1024 * 1024;
+
+/// A config file's text. None when it is missing, unreadable or too big.
+pub(crate) fn read_small(path: &Path) -> Option<String> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > CONFIG_READ_LIMIT {
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
+}
+
+/// An env var's value, trimmed. None when it is unset or blank.
+pub(crate) fn set_var(var: &dyn Fn(&str) -> Option<String>, key: &str) -> Option<String> {
+    var(key)
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// The default model the user chose for `harness`, from the CLI's own env
+/// and config. Only reads files; never fails.
+pub fn default_model(harness: Harness) -> Option<String> {
+    default_model_in(harness, home_dir().as_deref(), &|key| {
+        std::env::var(key).ok()
+    })
+}
+
+/// `default_model` with the home folder and env given (tests).
+pub fn default_model_in(
+    harness: Harness,
+    home: Option<&Path>,
+    var: &dyn Fn(&str) -> Option<String>,
+) -> Option<String> {
+    let model = match harness {
+        Harness::ClaudeCode => claude::default_model(home, var),
+        Harness::Codex => codex::default_model(home, var),
+        Harness::GeminiCli => gemini::default_model(home, var),
+    }?;
+    let model = model.trim();
+    // It reaches the CLI's command line, so only a plain name.
+    (!model.is_empty() && safe_model(Some(model))).then(|| model.to_string())
 }
 
 // --- Running -----------------------------------------------------------------
@@ -518,6 +569,10 @@ pub struct RunSetup {
     /// The folder that holds one folder per run, such as the desktop app's
     /// `<app cache dir>/local-agent`. The run's own folder goes inside.
     pub base_dir: PathBuf,
+    /// The model for a request that names none: the user's default from
+    /// `default_model`. The run skips the CLI's own settings, so without
+    /// this the CLI's built-in default runs instead of the user's.
+    pub default_model: Option<String>,
 }
 
 /// The request's model, trimmed. None when it is empty.
@@ -682,6 +737,17 @@ pub fn run(
     cancel: &AtomicBool,
     mut on_event: impl FnMut(LocalAgentEvent) -> bool,
 ) {
+    let filled;
+    let req = match (&setup.default_model, model_name(req)) {
+        (Some(model), None) => {
+            filled = StartRequest {
+                model: Some(model.clone()),
+                ..req.clone()
+            };
+            &filled
+        }
+        _ => req,
+    };
     if !safe_run_id(&req.run_id) {
         on_event(LocalAgentEvent::failed("Bad run id.".into(), CODE_FAILED));
         return;

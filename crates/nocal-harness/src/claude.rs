@@ -2,7 +2,7 @@
 //! parser. Flags checked against `claude --help` (v2.1.333). See "Local agent"
 //! in CONTRACT.md for why each one is there.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -62,6 +62,23 @@ pub fn args(req: &StartRequest, dir: &Path) -> Vec<String> {
         args.push(model);
     }
     args
+}
+
+/// The user's default model: `ANTHROPIC_MODEL`, else `model` in
+/// `$CLAUDE_CONFIG_DIR/settings.json` or `~/.claude/settings.json`. The run
+/// skips the user's settings (`--setting-sources project`), so `run` passes
+/// this as `--model` to keep the user's choice.
+pub fn default_model(home: Option<&Path>, var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    if let Some(model) = super::set_var(var, "ANTHROPIC_MODEL") {
+        return Some(model);
+    }
+    let dir = match super::set_var(var, "CLAUDE_CONFIG_DIR") {
+        Some(dir) => PathBuf::from(dir),
+        None => home?.join(".claude"),
+    };
+    let settings: Value =
+        serde_json::from_str(&super::read_small(&dir.join("settings.json"))?).ok()?;
+    settings["model"].as_str().map(str::to_string)
 }
 
 /// Writes `system.md` and `mcp.json` (mode 0600) into the run folder.

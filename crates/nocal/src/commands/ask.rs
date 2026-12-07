@@ -237,6 +237,9 @@ struct AskRequest<'a> {
     question: &'a str,
     harness: Harness,
     model: Option<String>,
+    /// The user's default model in the CLI's own config, for a run with no
+    /// `model`.
+    default_model: Option<String>,
     previous_run_id: Option<String>,
 }
 
@@ -409,6 +412,7 @@ fn run_ask(
         program: launch,
         path_env: nocal_harness::run_path(),
         base_dir: runs_dir.to_path_buf(),
+        default_model: req.default_model.clone(),
     };
     let mut texts: Vec<String> = Vec::new();
     let mut model: Option<String> = req.model.clone();
@@ -538,6 +542,7 @@ fn ask(ctx: &Ctx, question: &str, opts: &OptMap) -> Result<()> {
         question,
         harness: h.id,
         model,
+        default_model: h.default_model.clone(),
         previous_run_id,
     };
     let result = run_ask(ctx, &req, launch, &runs_dir, &mut printer)?;
@@ -706,6 +711,7 @@ mod tests {
                 question: "Hi",
                 harness: Harness::ClaudeCode,
                 model: None,
+                default_model: None,
                 previous_run_id: None,
             };
             let launch = Launch {

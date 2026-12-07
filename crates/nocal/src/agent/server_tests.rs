@@ -248,10 +248,12 @@ fn world(script: &str) -> World {
                 path: Some("/x/claude".into()),
                 version: Some("2.1.333".into()),
                 logged_in: Some(true),
+                default_model: Some("opus".into()),
                 problems: vec![],
             }]
         }),
         locate: Arc::new(move |_| l.lock().unwrap().clone()),
+        default_model: Arc::new(|h| (h == Harness::ClaudeCode).then(|| "opus".to_string())),
         now: crate::auth::session::now_ms,
         max_runs: DEFAULT_MAX_RUNS,
         log: Arc::new(move |line| lg.lock().unwrap().push(line.to_string())),
@@ -423,7 +425,7 @@ fn needs_a_token_for_this_origin() {
     assert_eq!(list.status, 200);
     assert_eq!(
         list.json(),
-        json!([{"id":"claude_code","name":"Claude Code","path":"/x/claude","version":"2.1.333","loggedIn":true,"problems":[]}])
+        json!([{"id":"claude_code","name":"Claude Code","path":"/x/claude","version":"2.1.333","loggedIn":true,"defaultModel":"opus","problems":[]}])
     );
     call(
         w.port(),
@@ -621,6 +623,36 @@ fn runs_the_cli_and_streams_its_events() {
     assert!(w.companion.inner.running.lock().unwrap().is_empty());
 }
 
+/// The model a run starts with: the request's, else the user's default.
+#[cfg(unix)]
+#[test]
+fn a_run_with_no_model_uses_the_users_default() {
+    let w = world(
+        r#"printf '%s\n' "$@" > "$(dirname "$0")/args.txt"
+cat >/dev/null
+echo '{"type":"result","subtype":"success","is_error":false,"result":"OK"}'"#,
+    );
+    let auth = w.auth();
+    let model_arg = |body: Value| {
+        let res = call(
+            w.port(),
+            "POST",
+            "/v1/runs",
+            &[("Authorization", &auth)],
+            Some(&body.to_string()),
+        );
+        assert_eq!(res.status, 200, "{}", res.body);
+        let args = std::fs::read_to_string(w.dir.0.join("args.txt")).unwrap();
+        let args: Vec<&str> = args.lines().collect();
+        let at = args.iter().position(|a| *a == "--model")?;
+        args.get(at + 1).map(|m| m.to_string())
+    };
+    let mut body = run_body("run-default");
+    body.as_object_mut().unwrap().remove("model");
+    assert_eq!(model_arg(body).as_deref(), Some("opus"));
+    assert_eq!(model_arg(run_body("run-chosen")).as_deref(), Some("sonnet"));
+}
+
 #[test]
 fn missing_or_unrunnable_cli() {
     let w = world(OK_SCRIPT);
@@ -778,6 +810,7 @@ fn a_taken_port_is_addr_in_use() {
         version: String::new(),
         detect: Arc::new(Vec::new),
         locate: Arc::new(|_| None),
+        default_model: Arc::new(|_| None),
         now: crate::auth::session::now_ms,
         max_runs: 1,
         log: Arc::new(|_| {}),
@@ -874,6 +907,7 @@ fn bare_companion(dir: &TempDir, deadline: Duration, cap: usize) -> Companion {
             version: "0.0.0-test".into(),
             detect: Arc::new(Vec::new),
             locate: Arc::new(|_| None),
+            default_model: Arc::new(|_| None),
             now: crate::auth::session::now_ms,
             max_runs: 1,
             log: Arc::new(|_| {}),

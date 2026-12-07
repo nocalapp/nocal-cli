@@ -125,6 +125,22 @@ pub fn user_auth_type(home: &Path) -> Option<String> {
     AUTH_TYPES.contains(&value).then(|| value.to_string())
 }
 
+/// The user's default model: `GEMINI_MODEL`, else `model.name` (or an older
+/// top-level `model` string) in `~/.gemini/settings.json`. The run has its
+/// own home with nocal's settings only, so `run` passes this as `--model`
+/// to keep the user's choice.
+pub fn default_model(home: Option<&Path>, var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    if let Some(model) = super::set_var(var, "GEMINI_MODEL") {
+        return Some(model);
+    }
+    let text = super::read_small(&home?.join(".gemini/settings.json"))?;
+    let v: Value = serde_json::from_str(&text).ok()?;
+    v["model"]["name"]
+        .as_str()
+        .or_else(|| v["model"].as_str())
+        .map(str::to_string)
+}
+
 /// nocal's settings for the run's home.
 pub fn settings(req: &StartRequest, auth_type: Option<&str>) -> Value {
     let mut settings = json!({

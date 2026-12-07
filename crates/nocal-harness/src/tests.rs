@@ -324,6 +324,7 @@ fn fake_cli(body: &str) -> Fake {
         program: launch(program),
         path_env: std::env::var_os("PATH").unwrap_or_default(),
         base_dir: tmp.0.join("local-agent"),
+        default_model: None,
     };
     Fake { tmp, setup }
 }
@@ -343,6 +344,7 @@ fn start(
         program: fake.setup.program.clone(),
         path_env: fake.setup.path_env.clone(),
         base_dir: fake.setup.base_dir.clone(),
+        default_model: fake.setup.default_model.clone(),
     };
     let flag = cancel.clone();
     let handle = std::thread::spawn(move || {
@@ -762,6 +764,7 @@ fn fake_named(program: &str, body: &str) -> Fake {
         program: launch(program),
         path_env: std::env::var_os("PATH").unwrap_or_default(),
         base_dir: tmp.0.join("local-agent"),
+        default_model: None,
     };
     Fake { tmp, setup }
 }
@@ -1231,6 +1234,7 @@ fn a_run_with_a_flag_for_a_model_never_starts() {
         program: launch(PathBuf::from("/nonexistent")),
         path_env: Default::default(),
         base_dir: std::env::temp_dir(),
+        default_model: None,
     };
     let mut events = vec![];
     run(&req, &setup, &AtomicBool::new(false), |e| {
@@ -1327,4 +1331,157 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"Done.","us
         }
         other => panic!("no done: {other:?}"),
     }
+}
+
+// --- The user's default model ------------------------------------------------
+
+fn no_env(_: &str) -> Option<String> {
+    None
+}
+
+fn write(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+#[test]
+fn claude_default_model_comes_from_env_then_settings() {
+    let home = TempDir::new();
+    let at = |var: &dyn Fn(&str) -> Option<String>| {
+        default_model_in(Harness::ClaudeCode, Some(&home.0), var)
+    };
+    assert_eq!(at(&no_env), None);
+    write(&home.0.join(".claude/settings.json"), r#"{"model":"opus"}"#);
+    assert_eq!(at(&no_env).as_deref(), Some("opus"));
+    let env = |k: &str| (k == "ANTHROPIC_MODEL").then(|| " claude-sonnet-5-5 ".to_string());
+    assert_eq!(at(&env).as_deref(), Some("claude-sonnet-5-5"));
+    // A blank env var is unset.
+    let blank = |k: &str| (k == "ANTHROPIC_MODEL").then(|| " ".to_string());
+    assert_eq!(at(&blank).as_deref(), Some("opus"));
+    // CLAUDE_CONFIG_DIR replaces ~/.claude.
+    let other = home.0.join("cc");
+    write(&other.join("settings.json"), r#"{"model":"haiku"}"#);
+    let dir = other.display().to_string();
+    let env = move |k: &str| (k == "CLAUDE_CONFIG_DIR").then(|| dir.clone());
+    assert_eq!(at(&env).as_deref(), Some("haiku"));
+}
+
+#[test]
+fn codex_default_model_comes_from_config_toml() {
+    let home = TempDir::new();
+    let at =
+        |var: &dyn Fn(&str) -> Option<String>| default_model_in(Harness::Codex, Some(&home.0), var);
+    assert_eq!(at(&no_env), None);
+    write(
+        &home.0.join(".codex/config.toml"),
+        "# mine\nmodel_provider = \"openai\"\nmodel = \"gpt-6.2-sol\" # fast\n\n[profiles.x]\nmodel = \"other\"\n",
+    );
+    assert_eq!(at(&no_env).as_deref(), Some("gpt-6.2-sol"));
+    let other = home.0.join("ch");
+    write(&other.join("config.toml"), "model = 'gpt-6-luna'\n");
+    let dir = other.display().to_string();
+    let env = move |k: &str| (k == "CODEX_HOME").then(|| dir.clone());
+    assert_eq!(at(&env).as_deref(), Some("gpt-6-luna"));
+}
+
+#[test]
+fn codex_config_model_reads_only_a_top_level_string() {
+    use super::codex::config_model;
+    assert_eq!(config_model("model=\"a\""), Some("a".into()));
+    assert_eq!(config_model("  model  =  \"a\"  "), Some("a".into()));
+    // Inside a table, it is not the default.
+    assert_eq!(config_model("[profiles.x]\nmodel = \"a\""), None);
+    assert_eq!(config_model("[mcp_servers]\n"), None);
+    assert_eq!(config_model("models = \"a\""), None);
+    assert_eq!(config_model("model = 5"), None);
+    assert_eq!(config_model("model = \"a"), None);
+    assert_eq!(config_model("model = \"a\" junk"), None);
+    assert_eq!(config_model(""), None);
+}
+
+#[test]
+fn gemini_default_model_comes_from_env_then_settings() {
+    let home = TempDir::new();
+    let at = |var: &dyn Fn(&str) -> Option<String>| {
+        default_model_in(Harness::GeminiCli, Some(&home.0), var)
+    };
+    assert_eq!(at(&no_env), None);
+    let settings = home.0.join(".gemini/settings.json");
+    write(&settings, r#"{"model":{"name":"gemini-2.5-pro"}}"#);
+    assert_eq!(at(&no_env).as_deref(), Some("gemini-2.5-pro"));
+    write(&settings, r#"{"model":"flash"}"#);
+    assert_eq!(at(&no_env).as_deref(), Some("flash"));
+    let env = |k: &str| (k == "GEMINI_MODEL").then(|| "pro".to_string());
+    assert_eq!(at(&env).as_deref(), Some("pro"));
+}
+
+#[test]
+fn a_default_model_is_none_when_missing_bad_or_unsafe() {
+    // No home at all.
+    for h in Harness::ALL {
+        assert_eq!(default_model_in(h, None, &no_env), None);
+    }
+    let home = TempDir::new();
+    let claude = home.0.join(".claude/settings.json");
+    for text in [
+        "not json",
+        r#"{"model":5}"#,
+        r#"{"model":""}"#,
+        r#"{"model":"--dangerously-skip-permissions"}"#,
+        r#"{"model":"a b"}"#,
+    ] {
+        write(&claude, text);
+        assert_eq!(
+            default_model_in(Harness::ClaudeCode, Some(&home.0), &no_env),
+            None,
+            "{text}"
+        );
+    }
+    // A folder where the file should be.
+    std::fs::remove_file(&claude).unwrap();
+    std::fs::create_dir_all(&claude).unwrap();
+    assert_eq!(
+        default_model_in(Harness::ClaudeCode, Some(&home.0), &no_env),
+        None
+    );
+    let env = |k: &str| (k == "GEMINI_MODEL").then(|| "-m".to_string());
+    assert_eq!(
+        default_model_in(Harness::GeminiCli, Some(&home.0), &env),
+        None
+    );
+}
+
+/// A request with no model runs the setup's default; one with a model runs it.
+#[cfg(unix)]
+#[test]
+fn a_run_uses_the_default_model_only_when_the_request_names_none() {
+    let mut fake = fake_cli(
+        r#"printf '%s\n' "$@" > "$(dirname "$0")/args.txt"
+cat >/dev/null
+echo '{"type":"result","subtype":"success","is_error":false,"result":"OK"}'"#,
+    );
+    fake.setup.default_model = Some("opus".into());
+    fn model_arg(fake: &Fake, req: StartRequest) -> Option<String> {
+        let (rx, _cancel, handle) = start(fake, req);
+        handle.join().unwrap();
+        drop(rx);
+        let args = std::fs::read_to_string(fake.tmp.0.join("bin/args.txt")).unwrap();
+        let args: Vec<String> = args.lines().map(String::from).collect();
+        let at = args.iter().position(|a| a == "--model")?;
+        args.get(at + 1).cloned()
+    }
+    assert_eq!(
+        model_arg(&fake, request("d1", None, 30)).as_deref(),
+        Some("opus")
+    );
+    assert_eq!(
+        model_arg(&fake, request("d2", Some(" "), 30)).as_deref(),
+        Some("opus")
+    );
+    assert_eq!(
+        model_arg(&fake, request("d3", Some("sonnet"), 30)).as_deref(),
+        Some("sonnet")
+    );
+    fake.setup.default_model = None;
+    assert_eq!(model_arg(&fake, request("d4", None, 30)), None);
 }

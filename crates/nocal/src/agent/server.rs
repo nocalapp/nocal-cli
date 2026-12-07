@@ -76,6 +76,7 @@ pub const PROMPT_COOLDOWN_MS: f64 = 30_000.0;
 
 pub type DetectFn = dyn Fn() -> Vec<LocalHarness> + Send + Sync;
 pub type LocateFn = dyn Fn(Harness) -> Option<Located> + Send + Sync;
+pub type DefaultModelFn = dyn Fn(Harness) -> Option<String> + Send + Sync;
 pub type LogFn = dyn Fn(&str) + Send + Sync;
 
 pub struct CompanionOptions {
@@ -92,6 +93,9 @@ pub struct CompanionOptions {
     pub detect: Arc<DetectFn>,
     /// How to start a CLI. None when it is not installed.
     pub locate: Arc<LocateFn>,
+    /// The user's default model in a CLI's own config, for a run with no
+    /// model (`nocal_harness::default_model`).
+    pub default_model: Arc<DefaultModelFn>,
     /// The clock, in ms since the epoch.
     pub now: fn() -> f64,
     pub max_runs: usize,
@@ -1044,6 +1048,7 @@ fn start_run(
             program: launch,
             path_env: nocal_harness::run_path(),
             base_dir: opts.runs_dir.clone(),
+            default_model: (opts.default_model)(run.harness),
         };
         let mut open = true;
         let _ = stream.set_write_timeout(Some(STREAM_WRITE_TIMEOUT));
