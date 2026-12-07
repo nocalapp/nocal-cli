@@ -401,7 +401,19 @@ impl Parser {
                     .as_str()
                     .map(|t| format!("{server}.{t}"))
                     .unwrap_or_else(|| server.clone());
-                (tool, title_use(&server), text("message"), Ask::Elicitation)
+                // The arguments too: Allow must not approve unseen ones.
+                let meta = &params["_meta"];
+                let mut detail = text("message");
+                for key in ["connector_name", "tool_title"] {
+                    if let Some(v) = meta[key].as_str().filter(|v| !v.is_empty()) {
+                        detail.push_str(&format!("\n{v}"));
+                    }
+                }
+                let args = super::args_summary(&meta["tool_params"]);
+                if !args.is_empty() {
+                    detail.push_str(&format!("\n{args}"));
+                }
+                (tool, title_use(&server), detail, Ask::Elicitation)
             }
             _ => {
                 let error =

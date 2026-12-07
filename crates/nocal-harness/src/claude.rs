@@ -55,13 +55,22 @@ pub const SAFE_TOOLS: &[&str] = &[
 /// Plan-mode tools: the host answers them at once, as the SDK does.
 pub const PLAN_TOOLS: &[&str] = &["EnterPlanMode", "ExitPlanMode"];
 
-/// True for a tool call the guard hook lets through. A subagent with an
-/// `isolation` (a worktree, or a remote agent whose tools nocal never
-/// sees) asks.
+/// Built-in subagents that run locally, in the run's own process.
+pub const LOCAL_AGENTS: &[&str] = &["general-purpose", "Explore", "Plan"];
+
+/// True for a tool call the guard hook lets through. A subagent asks when
+/// it has an `isolation` (a worktree, or a remote agent whose tools nocal
+/// never sees) or names an agent that is not a built-in local one: a
+/// custom agent can set its isolation in its own definition.
 pub fn safe_tool(name: &str, input: &Value) -> bool {
     let nocal = format!("mcp__{NOCAL_SERVER}");
-    if matches!(name, "Agent" | "Task") && !input["isolation"].is_null() {
-        return false;
+    if matches!(name, "Agent" | "Task") {
+        let local = input["subagent_type"]
+            .as_str()
+            .is_none_or(|t| LOCAL_AGENTS.contains(&t));
+        if !input["isolation"].is_null() || !local {
+            return false;
+        }
     }
     SAFE_TOOLS.contains(&name) || name == nocal || name.starts_with(&format!("{nocal}__"))
 }

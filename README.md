@@ -1294,10 +1294,14 @@ The guard can't close these:
 - Codex: nocal sets `shell_environment_policy.exclude` to keep the run
   token out of shell commands. This replaces your own `exclude` list for
   the run.
-- Codex: an MCP tool or plugin server whose name has a `.` can't be set
-  to ask in the run's config, so a saved "Always allow" for it still
-  holds. Apps (connectors) are not listed by Codex, so only their default
+- Codex: an MCP server or tool whose name has a `.`, or a plugin whose id
+  has a `.`, can't be set to ask in the run's config, so a saved "Always
+  allow" for it still holds.
+- Codex: apps (connectors) are not listed by Codex, so only their default
   is set to ask, not each tool.
+- Claude Code: a user agent that reuses a built-in name (`general-purpose`,
+  `Explore`, `Plan`) runs as a subagent without an ask, even if its own
+  definition sets an `isolation`.
 - Gemini CLI: checked only against a fake CLI in tests, not a real one.
 - Gemini CLI: nocal can't turn its session history off, so its runs may
   be saved as sessions.

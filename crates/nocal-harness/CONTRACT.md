@@ -33,7 +33,9 @@ allow lists and modes, with the exceptions in Known limits.
 | nocal's MCP tools | Run |
 
 The user's own deny rules still apply. A subagent (Claude Code `Agent` or
-`Task`) with an `isolation` asks, since it can write or run where nocal
+`Task`) asks when it has an `isolation` or names an agent other than the
+built-in `general-purpose`, `Explore` or `Plan` (a custom agent can set
+its isolation in its own definition), since it can write or run where nocal
 can't see. Claude Code skills can't run shell commands inline
 (`disableSkillShellExecution`).
 
@@ -101,10 +103,12 @@ camelCase. The new event:
   `Use <server>`.
 - `detail`: the full command; for a file change, the path and the new
   text or each old and new string (Codex: the paths and the diff, and the
-  folder an Allow also lets it write to); the URL; or the arguments. It
+  folder an Allow also lets it write to); for a Codex MCP tool, its
+  message, title and arguments; the URL; or the arguments. It
   is never cut. A request whose detail is over 20000 characters gets no
-  event: the crate denies it at once and tells the model to split it into
-  smaller steps.
+  event: the crate denies it at once. Claude Code's deny tells the model
+  to split it into smaller steps. Codex and Gemini CLI answers have no
+  message field, so they get a plain decline.
 
 The other events (`started`, `text`, `stderr`, `done`) are unchanged.
 
@@ -153,10 +157,14 @@ The guard can't close these:
 - Codex: nocal sets `shell_environment_policy.exclude` to keep the run
   token out of shell commands. This replaces your own `exclude` list for
   the run.
-- Codex: an MCP tool or plugin server whose name has a `.` can't be set
-  to ask in the run's config, so a saved "Always allow" for it still
-  holds. Apps (connectors) are not listed by Codex, so only their default
+- Codex: an MCP server or tool whose name has a `.`, or a plugin whose id
+  has a `.`, can't be set to ask in the run's config, so a saved "Always
+  allow" for it still holds.
+- Codex: apps (connectors) are not listed by Codex, so only their default
   is set to ask, not each tool.
+- Claude Code: a user agent that reuses a built-in name (`general-purpose`,
+  `Explore`, `Plan`) runs as a subagent without an ask, even if its own
+  definition sets an `isolation`.
 - Gemini CLI: checked only against a fake CLI in tests, not a real one.
 - Gemini CLI: nocal can't turn its session history off, so its runs may
   be saved as sessions.

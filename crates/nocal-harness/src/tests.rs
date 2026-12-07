@@ -922,14 +922,31 @@ fn claude_safe_tools_pass_the_hook() {
             "{tool}"
         );
     }
+    // A built-in local agent passes too.
+    for agent in ["general-purpose", "Explore", "Plan"] {
+        let input = json!({"prompt": "go", "subagent_type": agent});
+        parser.line(&claude_hook_with("h1", "Agent", input));
+        assert_eq!(
+            inputs(parser.as_mut())[0]["response"]["response"],
+            json!({}),
+            "{agent}"
+        );
+    }
 }
 
 #[test]
 fn claude_a_subagent_with_isolation_asks() {
     let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
     parser.take_input();
-    for (tool, isolation) in [("Agent", "remote"), ("Task", "worktree")] {
-        let input = json!({"prompt": "go", "isolation": isolation});
+    // An isolation, or a custom agent (which can set its own isolation).
+    for (tool, input) in [
+        ("Agent", json!({"prompt": "go", "isolation": "remote"})),
+        ("Task", json!({"prompt": "go", "isolation": "worktree"})),
+        (
+            "Agent",
+            json!({"prompt": "go", "subagent_type": "my-remote-agent"}),
+        ),
+    ] {
         parser.line(&claude_hook_with("h1", tool, input.clone()));
         assert_eq!(
             inputs(parser.as_mut())[0]["response"]["response"]["hookSpecificOutput"]["permissionDecision"],
@@ -1437,7 +1454,7 @@ fn codex_approvals_become_permission_events() {
             r#"{"id":10,"method":"item/commandExecution/requestApproval","params":{"threadId":"t","turnId":"u","itemId":"i1","command":"rm -rf build","cwd":"/h"}}"#,
             r#"{"method":"item/started","params":{"item":{"type":"fileChange","id":"i2","changes":[{"path":"/h/a.txt","kind":"add","diff":""},{"path":"/h/b.txt","kind":"update","diff":"-x\n+y"}]}}}"#,
             r#"{"id":11,"method":"item/fileChange/requestApproval","params":{"threadId":"t","turnId":"u","itemId":"i2","grantRoot":"/h"}}"#,
-            r#"{"id":12,"method":"mcpServer/elicitation/request","params":{"threadId":"t","turnId":"u","serverName":"github","mode":"form","message":"Allow create_issue?","requestedSchema":{},"_meta":{"codex_approval_kind":"mcp_tool_call","tool_name":"create_issue"}}}"#,
+            r#"{"id":12,"method":"mcpServer/elicitation/request","params":{"threadId":"t","turnId":"u","serverName":"github","mode":"form","message":"Allow create_issue?","requestedSchema":{},"_meta":{"codex_approval_kind":"mcp_tool_call","tool_name":"create_issue","tool_title":"Create issue","tool_params":{"title":"Bug"}}}}"#,
             r#"{"id":13,"method":"item/permissions/requestApproval","params":{"threadId":"t","turnId":"u","itemId":"i3","cwd":"/h","reason":"Needs the network","permissions":{"network":{"enabled":true}}}}"#,
             r#"{"id":14,"method":"item/tool/requestUserInput","params":{}}"#,
         ],
@@ -1462,7 +1479,7 @@ fn codex_approvals_become_permission_events() {
                 "p3",
                 "github.create_issue",
                 "Use github",
-                "Allow create_issue?"
+                "Allow create_issue?\nCreate issue\ntitle: Bug"
             ),
             p(
                 "p4",

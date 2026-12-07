@@ -24,7 +24,7 @@ All notable changes to the nocal CLI go here. The format follows
   and search, and tools on MCP servers other than nocal's ask first, even
   when your own allow list permits them. Reads, todo and plan tools,
   subagents and nocal's tools run without asking; a Claude Code subagent
-  with an `isolation` asks, and skills can't run shell commands inline.
+  with an `isolation` or a custom agent type asks, and skills can't run shell commands inline.
   Stop, the end of the time budget, or the stream going away denies every
   open ask. An ask's detail shows the full command or change; one over
   20000 characters is denied at once. The README and
