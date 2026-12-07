@@ -2,7 +2,7 @@
 //! parser. Flags checked against `claude --help` (v2.1.333). See "Local agent"
 //! in CONTRACT.md for why each one is there.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -62,6 +62,46 @@ pub fn args(req: &StartRequest, dir: &Path) -> Vec<String> {
         args.push(model);
     }
     args
+}
+
+/// Keys in settings.json `env` that point Claude Code at another provider or
+/// model. The run skips that file, so a `model` next to one of them may not
+/// work in the run.
+const PROVIDER_ENV: &[&str] = &[
+    "ANTHROPIC_BASE_URL",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "ANTHROPIC_MODEL",
+];
+
+/// The user's default model: `ANTHROPIC_MODEL`, else `model` in
+/// `$CLAUDE_CONFIG_DIR/settings.json` or `~/.claude/settings.json`. The run
+/// skips the user's settings (`--setting-sources project`), so `run` passes
+/// this as `--model` to keep the user's choice. The settings `model` counts
+/// only when that file's `env` sets none of `PROVIDER_ENV`. The run inherits
+/// the process env, so `ANTHROPIC_MODEL` there still counts.
+/// `CLAUDE_CONFIG_DIR` is read from the host process's own env, not the
+/// login shell's.
+pub fn default_model(home: Option<&Path>, var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    if let Some(model) = super::set_var(var, "ANTHROPIC_MODEL") {
+        return Some(model);
+    }
+    let dir = match super::set_var(var, "CLAUDE_CONFIG_DIR") {
+        Some(dir) => PathBuf::from(dir),
+        None => home?.join(".claude"),
+    };
+    let settings: Value =
+        serde_json::from_str(&super::read_small(&dir.join("settings.json"))?).ok()?;
+    let env = &settings["env"];
+    let set = |key: &str| match &env[key] {
+        Value::Null => false,
+        Value::String(s) => !s.trim().is_empty(),
+        _ => true,
+    };
+    if PROVIDER_ENV.iter().any(|k| set(k)) {
+        return None;
+    }
+    settings["model"].as_str().map(str::to_string)
 }
 
 /// Writes `system.md` and `mcp.json` (mode 0600) into the run folder.
