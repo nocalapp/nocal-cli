@@ -1247,7 +1247,11 @@ How it stays safe:
   lists, with the exceptions in Known limits below. Shell commands,
   file writes and edits, web fetch and search, and tools on any MCP server
   other than nocal's ask first. Reads, todo and plan tools, subagents and
-  nocal's tools run without asking. Each ask streams to the page as a
+  nocal's tools run without asking. So does a shell command that only
+  reads (for example `tail -n 400 log.txt | grep error`, `git status` or
+  `ls -la`): only known read-only programs, joined by `|`, `&&`, `||` or
+  `;`, with no flag or redirect that writes a file or runs a program. See
+  "Read-only commands" in `crates/nocal-harness/CONTRACT.md`. Each ask streams to the page as a
   `permission` event, and the app shows Allow and Deny. The run waits for
   the answer. Stop, the end of the time budget, or the page going away
   denies every open ask.

@@ -51,7 +51,16 @@ All notable changes to the nocal CLI go here. The format follows
   budget.
 - Every `toolStart` gets one `toolEnd`: calls still open when the run
   ends get `Stopped`.
-- The companion reports version 0.7.1.
+- Local runs no longer ask before a shell command that only reads, in
+  any mode, for Claude Code, Codex and Gemini CLI: for example
+  `tail -n 400 log.txt | grep error`, `git status` or `ls -la`. The command
+  must use only known read-only programs (`cat`, `head`, `tail`, `ls`,
+  `grep`, `rg`, `jq`, `find`, `git status` and others), joined by `|`,
+  `&&`, `||` or `;`, with no flag or redirect that writes a file or runs a
+  program. It still shows as a step. Anything the parser is not sure of
+  asks, and so does every command on Windows. See "Read-only commands" in
+  `crates/nocal-harness/CONTRACT.md`.
+- The companion reports version 0.7.2.
 
 ## [0.6.0] - 2026-12-07
 

@@ -26,7 +26,7 @@ allow lists and modes, with the exceptions in Known limits.
 
 | Kind of tool | What happens |
 | --- | --- |
-| Shell commands | Ask |
+| Shell commands | Ask, except read-only commands (see Read-only commands) |
 | File writes and edits | Ask |
 | Web fetch and web search | Ask |
 | Tools on any MCP server other than `nocal` | Ask |
@@ -307,6 +307,68 @@ The coding agent's own steps (0.7.0):
 
 The other events (`started`, `text`, `stderr`) are unchanged.
 
+## Read-only commands
+
+Since 0.7.2, a shell command that only reads runs without an ask, in every
+mode, as a file read does. It still gets its `toolStart` and `toolEnd` step
+events; it gets no `permission` event. The check is
+`tools::read_only_command`, inside the guard, so the same rule applies to
+all three CLIs:
+
+| CLI | Where the check runs |
+| --- | --- |
+| Claude Code | The `PreToolUse` hook gives no "ask", and a `can_use_tool` with a plain reason (`mode`) is allowed at once. A forced ask (the user's own ask rule, Claude Code's own checks) still goes to the person. |
+| Codex | The read-only sandbox runs such a command with no approval request at all, as before. When Codex sends one anyway (the model asked to run it outside the sandbox), it is accepted at once. |
+| Gemini CLI | `session/request_permission` is answered `allow_once` at once. |
+
+A command is read-only when all of this holds:
+
+- It is POSIX shell text. On Windows no command is read-only: the CLI's
+  shell may be PowerShell or cmd.
+- It is simple commands joined only by `|`, `&&`, `||`, `;` or new lines.
+  A backslash before a new line joins the lines, as the shell does.
+- Each simple command starts with one of these programs, by its bare
+  name: `cat`, `head`, `tail`, `ls`, `pwd`, `echo`, `printf`, `wc`, `grep`,
+  `egrep`, `fgrep`, `rg`, `sort`, `uniq`, `cut`, `tr`, `nl`, `jq`, `stat`,
+  `file`, `du`, `df`, `which`, `whoami`, `date`, `basename`, `dirname`,
+  `realpath`, `diff`, `cmp`, `comm`, `column`, `find`, `git`.
+- Redirects: only input from a plain file name (`< file`), stdout or
+  stderr to `/dev/null` (`2>/dev/null`, `>/dev/null`), and stdout and
+  stderr to each other (`2>&1`, `>&2`).
+- No `$` (variables, `$(...)`), backticks, `<(` or `>(`, `(` or `)`, `{` or
+  `}`, `!`, a comment, a background `&`, `|&`, here-docs or here-strings,
+  `>>`, `>|`, `&>`, `<>`, an env assignment (`FOO=1 ls`), control
+  characters, or an unclosed quote. Quotes and backslashes are read as the
+  shell reads them.
+- These programs only read whatever their flags: `cat`, `head`, `tail`,
+  `ls`, `pwd`, `echo`, `printf`, `wc`, `grep`, `egrep`, `fgrep`, `cut`,
+  `tr`, `nl`, `jq`, `stat`, `du`, `df`, `which`, `whoami`, `basename`,
+  `dirname`, `realpath`, `diff`, `cmp`, `comm`, `column`.
+- The others ask on any unquoted glob (`*`, `?`, `[`, `]`, `^`, `#`), since
+  a file name could expand to a flag, and on these flags:
+  - `find`: `-exec`, `-execdir`, `-ok`, `-okdir`, `-delete`, `-fprint`,
+    `-fprint0`, `-fprintf`, `-fls`.
+  - `sort`: `-o` (also in a group such as `-uo`), `--output`,
+    `--compress-program`.
+  - `uniq`: a second file name (the output file).
+  - `file`: `-C`, `--compile`.
+  - `date`: `-s`, `--set`, or a bare time such as `0101120026`.
+  - `rg`: `--pre`, `--pre-glob`, `--hostname-bin`.
+  - `git`: only `status`, `log`, `show`, `diff`, `blame`, `rev-parse`,
+    `ls-files`, `branch` (no arguments, or only `-a`, `-r`, `-v`, `-vv`,
+    `--all`, `--remotes`, `--list`, `--verbose`) and `remote` (no
+    arguments, or only `-v` or `--verbose`). No option before the
+    subcommand but `--no-pager` (so `-c`, `-C`, `--git-dir`, `--work-tree`,
+    `--exec-path` and `-p` ask). After it, `-o`, `--output`, `--ext-diff`,
+    `--textconv` and `--exec-path` ask.
+  - A long option asks also when it could be a short form of one of these
+    (`--out` for `--output`): GNU tools and git take a unique prefix.
+
+Anything else asks as before, `python3`, `node`, `bash -c`, `sh -c`,
+`awk`, `sed`, `xargs`, `tee`, `env`, `eval`, `exec` and `sudo` included.
+Reading a file needs no ask (Read is a safe tool), so a command that only
+reads is no riskier. Its output goes to the model, as a file read does.
+
 ## How each CLI asks
 
 | CLI | How it runs | How it asks |
@@ -388,6 +450,12 @@ The guard can't close these:
   command without an ask.
 - Codex: a command the read-only sandbox can run (one that only reads)
   runs without an ask.
+- Read-only commands: `git` reads the repository's own config
+  (`.git/config`) and the user's, and some keys there run programs
+  (`core.fsmonitor`, `diff.external`, a diff driver's `textconv`,
+  `gpg.program`). A run's own edits to `.git` always ask, but a repository
+  whose config was changed some other way can run code through
+  `git status` or `git diff`.
 - Claude Code: your own `PermissionRequest` hooks decide before nocal sees
   the ask. A hook that allows a tool skips the ask.
 - Claude Code: managed settings with `allowManagedHooksOnly` can turn off

@@ -551,6 +551,386 @@ fn command_matches(prefix: &str, command: &str) -> bool {
         .is_some_and(|(p, rest)| p == prefix && rest.iter().all(|w| rule_word(w)))
 }
 
+/// Programs a read-only command may use. See `read_only_command`.
+const READ_ONLY_PROGRAMS: &[&str] = &[
+    "cat", "head", "tail", "ls", "pwd", "echo", "printf", "wc", "grep", "egrep", "fgrep", "rg",
+    "sort", "uniq", "cut", "tr", "nl", "jq", "stat", "file", "du", "df", "which", "whoami", "date",
+    "basename", "dirname", "realpath", "diff", "cmp", "comm", "column", "find", "git",
+];
+
+/// Of `READ_ONLY_PROGRAMS`, those that read whatever their flags and
+/// arguments: no flag writes a file or runs a program. The others get
+/// their own check (`checked_args`), and a glob in their arguments asks,
+/// as it could expand to a flag.
+const FLAG_SAFE_PROGRAMS: &[&str] = &[
+    "cat", "head", "tail", "ls", "pwd", "echo", "printf", "wc", "grep", "egrep", "fgrep", "cut",
+    "tr", "nl", "jq", "stat", "du", "df", "which", "whoami", "basename", "dirname", "realpath",
+    "diff", "cmp", "comm", "column",
+];
+
+/// Git subcommands a read-only command may use.
+const READ_ONLY_GIT: &[&str] = &[
+    "status",
+    "log",
+    "show",
+    "diff",
+    "blame",
+    "branch",
+    "rev-parse",
+    "ls-files",
+    "remote",
+];
+
+/// Git subcommand long options that write a file or run a program. Git
+/// takes a unique prefix of a long option, so a prefix of one of these
+/// asks too.
+const GIT_UNSAFE_LONG: &[&str] = &["output", "ext-diff", "textconv", "exec-path"];
+
+/// True when `command` is a POSIX shell command that only reads: simple
+/// commands of `READ_ONLY_PROGRAMS`, joined by `|`, `&&`, `||`, `;` or
+/// new lines, with no flag that writes or runs code. Redirects: input
+/// from a file (`< file`), and stdout or stderr to `/dev/null` or to each
+/// other (`2>/dev/null`, `2>&1`). Anything else, or any text the parser
+/// is not sure of, is not read-only: substitution, variables, subshells,
+/// brace groups, here-docs, background jobs, comments, env assignments.
+/// Never true on Windows, where the shell may be PowerShell.
+pub(crate) fn read_only_command(command: &str) -> bool {
+    if cfg!(windows) {
+        return false;
+    }
+    read_only_posix(command)
+}
+
+/// `read_only_command` on any OS, for the tests.
+pub(crate) fn read_only_posix(command: &str) -> bool {
+    match shell_commands(command) {
+        Some(commands) => !commands.is_empty() && commands.iter().all(|c| read_only_simple(c)),
+        None => false,
+    }
+}
+
+/// One word of a simple command, without its quotes.
+struct Word {
+    text: String,
+    /// It has an unquoted glob character: it may expand to anything.
+    glob: bool,
+}
+
+/// Splits shell text into simple commands, the way a POSIX shell (bash or
+/// zsh) would, and checks each redirect. None for anything it does not
+/// read with certainty, or that is not read-only shell syntax.
+fn shell_commands(text: &str) -> Option<Vec<Vec<Word>>> {
+    // No control characters but tab and new line.
+    if text
+        .chars()
+        .any(|c| c.is_control() && c != '\t' && c != '\n')
+    {
+        return None;
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut commands: Vec<Vec<Word>> = vec![];
+    let mut words: Vec<Word> = vec![];
+    // The word being read, if one started.
+    let mut word: Option<Word> = None;
+    // Whether the word being read has quotes or escapes (it is then never
+    // a file descriptor number).
+    let mut quoted = false;
+    // After `|`, `&&` or `||`: another command must follow.
+    let mut more = false;
+    let mut i = 0;
+
+    fn end_word(words: &mut Vec<Word>, word: &mut Option<Word>, quoted: &mut bool) {
+        if let Some(w) = word.take() {
+            words.push(w);
+        }
+        *quoted = false;
+    }
+
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        match c {
+            '\\' => match next {
+                // A line continuation: removed, the word goes on.
+                Some('\n') => i += 2,
+                Some(n) => {
+                    let w = word.get_or_insert_with(|| Word {
+                        text: String::new(),
+                        glob: false,
+                    });
+                    w.text.push(n);
+                    quoted = true;
+                    i += 2;
+                }
+                None => return None,
+            },
+            '\'' => {
+                let close = chars[i + 1..].iter().position(|&c| c == '\'')? + i + 1;
+                let w = word.get_or_insert_with(|| Word {
+                    text: String::new(),
+                    glob: false,
+                });
+                w.text.extend(&chars[i + 1..close]);
+                quoted = true;
+                i = close + 1;
+            }
+            '"' => {
+                let mut j = i + 1;
+                let mut inner = String::new();
+                loop {
+                    match *chars.get(j)? {
+                        '"' => break,
+                        '$' | '`' => return None,
+                        '\\' => match *chars.get(j + 1)? {
+                            '\n' => j += 2,
+                            n @ ('$' | '`' | '"' | '\\') => {
+                                inner.push(n);
+                                j += 2;
+                            }
+                            _ => {
+                                inner.push('\\');
+                                j += 1;
+                            }
+                        },
+                        ch => {
+                            inner.push(ch);
+                            j += 1;
+                        }
+                    }
+                }
+                let w = word.get_or_insert_with(|| Word {
+                    text: String::new(),
+                    glob: false,
+                });
+                w.text.push_str(&inner);
+                quoted = true;
+                i = j + 1;
+            }
+            ' ' | '\t' => {
+                end_word(&mut words, &mut word, &mut quoted);
+                i += 1;
+            }
+            '\n' | ';' => {
+                end_word(&mut words, &mut word, &mut quoted);
+                if c == ';' {
+                    // `;;` and a `;` with no command before it.
+                    if words.is_empty() || more || next == Some(';') || next == Some('&') {
+                        return None;
+                    }
+                }
+                if !words.is_empty() {
+                    commands.push(std::mem::take(&mut words));
+                }
+                i += 1;
+            }
+            '|' | '&' => {
+                end_word(&mut words, &mut word, &mut quoted);
+                let joined = match (c, next) {
+                    ('|', Some('|')) | ('&', Some('&')) => 2,
+                    // `|&`, a background `&`, `&>` and `&|`.
+                    ('|', Some('&')) | ('&', _) => return None,
+                    _ => 1,
+                };
+                if words.is_empty() {
+                    return None;
+                }
+                commands.push(std::mem::take(&mut words));
+                more = true;
+                i += joined;
+                continue;
+            }
+            '>' | '<' => {
+                // A number right before the operator is its descriptor.
+                let fd = match &word {
+                    Some(w) if !quoted && w.text.chars().all(|d| d.is_ascii_digit()) => {
+                        let fd = w.text.clone();
+                        word = None;
+                        Some(fd)
+                    }
+                    _ => None,
+                };
+                end_word(&mut words, &mut word, &mut quoted);
+                let (op_len, dup) = match (c, next) {
+                    ('>', Some('&')) => (2, true),
+                    // `>>`, `>|`, `<<`, `<(`, `<>`, `<&`, `>(`.
+                    (_, Some('>' | '<' | '|' | '(' | '&')) => return None,
+                    _ => (1, false),
+                };
+                let mut j = i + op_len;
+                while matches!(chars.get(j), Some(' ' | '\t')) {
+                    j += 1;
+                }
+                let start = j;
+                while chars.get(j).is_some_and(|ch| !" \t\n;|&<>()".contains(*ch)) {
+                    j += 1;
+                }
+                let target: String = chars[start..j].iter().collect();
+                if !redirect_ok(c, fd.as_deref(), dup, &target) {
+                    return None;
+                }
+                i = j;
+                // The redirect ends the word; a command may still follow.
+                if words.is_empty() && word.is_none() {
+                    // A redirect alone, before the program: refused.
+                    return None;
+                }
+            }
+            '(' | ')' | '{' | '}' | '`' | '$' | '!' => return None,
+            // A comment.
+            '#' if word.is_none() => return None,
+            _ => {
+                let w = word.get_or_insert_with(|| Word {
+                    text: String::new(),
+                    glob: false,
+                });
+                // zsh (extendedglob) globs with `^` and `#` too. Its `~`
+                // only takes names away, so it stays plain.
+                if "*?[]^#".contains(c) {
+                    w.glob = true;
+                }
+                w.text.push(c);
+                i += 1;
+            }
+        }
+        if !words.is_empty() || word.is_some() {
+            more = false;
+        }
+    }
+    end_word(&mut words, &mut word, &mut quoted);
+    if !words.is_empty() {
+        commands.push(words);
+    } else if more {
+        return None;
+    }
+    Some(commands)
+}
+
+/// True for a redirect that writes nothing: `<` from a plain file name,
+/// and stdout or stderr to `/dev/null` or to each other.
+fn redirect_ok(op: char, fd: Option<&str>, dup: bool, target: &str) -> bool {
+    // The target must be plain text: no quotes, escapes or expansions.
+    let plain = !target.is_empty()
+        && !target
+            .chars()
+            .any(|c| "'\"\\$`{}!*?[]^#".contains(c) || (c == '~' && target.len() > 1));
+    if !plain {
+        return false;
+    }
+    match op {
+        '<' => matches!(fd, None | Some("0")) && !target.starts_with('~'),
+        _ => {
+            let out = matches!(fd, None | Some("1") | Some("2"));
+            if dup {
+                out && matches!(target, "1" | "2")
+            } else {
+                out && target == "/dev/null"
+            }
+        }
+    }
+}
+
+/// True when one simple command only reads.
+fn read_only_simple(words: &[Word]) -> bool {
+    let Some(program) = words.first() else {
+        return false;
+    };
+    if program.glob || !READ_ONLY_PROGRAMS.contains(&program.text.as_str()) {
+        return false;
+    }
+    let program = program.text.as_str();
+    let args = &words[1..];
+    if FLAG_SAFE_PROGRAMS.contains(&program) {
+        return true;
+    }
+    if args.iter().any(|w| w.glob) {
+        return false;
+    }
+    let args: Vec<&str> = args.iter().map(|w| w.text.as_str()).collect();
+    checked_args(program, &args)
+}
+
+/// The name of a long option (`--name` or `--name=value`), or None.
+fn long_name(arg: &str) -> Option<&str> {
+    let rest = arg.strip_prefix("--")?;
+    Some(rest.split('=').next().unwrap_or(rest))
+}
+
+/// True when `arg` is a long option that is, or may abbreviate, one of
+/// `unsafe_names` (GNU and git take a unique prefix).
+fn long_matches(arg: &str, unsafe_names: &[&str]) -> bool {
+    long_name(arg).is_some_and(|n| !n.is_empty() && unsafe_names.iter().any(|u| u.starts_with(n)))
+}
+
+/// True when `arg` is a short option group (`-abc`) with `letter` in it.
+fn short_has(arg: &str, letter: char) -> bool {
+    arg.starts_with('-') && !arg.starts_with("--") && arg[1..].contains(letter)
+}
+
+/// The arguments check of the programs not in `FLAG_SAFE_PROGRAMS`.
+fn checked_args(program: &str, args: &[&str]) -> bool {
+    match program {
+        // `-o` and `--output` write a file; `--compress-program` runs one.
+        "sort" => !args
+            .iter()
+            .any(|a| short_has(a, 'o') || long_matches(a, &["output", "compress-program"])),
+        // A second operand is the output file.
+        "uniq" => args.iter().filter(|a| !a.starts_with('-')).count() <= 1,
+        // `-C` writes a compiled magic file.
+        "file" => !args
+            .iter()
+            .any(|a| short_has(a, 'C') || long_matches(a, &["compile"])),
+        // `-s`, `--set` and a bare time (`0101120026`) set the clock.
+        "date" => !args.iter().any(|a| {
+            short_has(a, 's')
+                || long_matches(a, &["set"])
+                || (!a.starts_with(['-', '+']) && a.chars().all(|c| c.is_ascii_digit() || c == '.'))
+        }),
+        "find" => !args.iter().any(|a| {
+            ["-exec", "-ok", "-delete", "-fprint", "-fls"]
+                .iter()
+                .any(|p| a.starts_with(p))
+        }),
+        // `--pre` and `--hostname-bin` run a program.
+        "rg" => !args
+            .iter()
+            .any(|a| long_matches(a, &["pre", "pre-glob", "hostname-bin"])),
+        "git" => git_read_only(args),
+        _ => false,
+    }
+}
+
+/// True for `git <subcommand> ...` that only reads. No global options but
+/// `--no-pager`: `-c`, `-C`, `--git-dir`, `--work-tree`, `--exec-path`
+/// and the rest ask.
+fn git_read_only(args: &[&str]) -> bool {
+    let args = match args.first() {
+        Some(&"--no-pager") => &args[1..],
+        _ => args,
+    };
+    let Some((sub, rest)) = args.split_first() else {
+        return false;
+    };
+    if !READ_ONLY_GIT.contains(sub) {
+        return false;
+    }
+    if rest
+        .iter()
+        .any(|a| long_matches(a, GIT_UNSAFE_LONG) || a.starts_with("-o"))
+    {
+        return false;
+    }
+    match *sub {
+        "branch" => rest.iter().all(|a| {
+            matches!(
+                *a,
+                "-a" | "-r" | "-v" | "-vv" | "--all" | "--remotes" | "--list" | "--verbose"
+            )
+        }),
+        "remote" => rest.iter().all(|a| matches!(*a, "-v" | "--verbose")),
+        _ => true,
+    }
+}
+
 /// The run's mode and rules: whether a request runs without asking.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Guard {
@@ -590,6 +970,12 @@ impl Guard {
                 (Place::Inside, Mode::Ask) => self.project && self.rules.contains(&Rule::Edits),
                 (Place::Sensitive | Place::Outside, _) => false,
             };
+        }
+        // A command that only reads runs in every mode, as a file read does.
+        if let Class::Command(command) = class
+            && read_only_command(command)
+        {
+            return true;
         }
         self.mode == Mode::Auto || self.rules.iter().any(|r| rule_matches(r, class))
     }
