@@ -312,13 +312,13 @@ The other events (`started`, `text`, `stderr`) are unchanged.
 Since 0.7.2, a shell command that only reads runs without an ask, in every
 mode, as a file read does. It still gets its `toolStart` and `toolEnd` step
 events; it gets no `permission` event. The check is
-`tools::read_only_command`, inside the guard, so the same rule applies to
-all three CLIs:
+`tools::read_only_command`, inside the guard (`Guard::allows`). Claude
+Code and Gemini CLI use it; Codex does not:
 
 | CLI | Where the check runs |
 | --- | --- |
 | Claude Code | The `PreToolUse` hook gives no "ask", and a `can_use_tool` with a plain reason (`mode`) is allowed at once. A forced ask (the user's own ask rule, Claude Code's own checks) still goes to the person. |
-| Codex | The read-only sandbox runs such a command with no approval request at all, as before. When Codex sends one anyway (the model asked to run it outside the sandbox), it is accepted at once. |
+| Codex | The read-only sandbox runs such a command with no approval request at all, as before. Codex asks only for a command that must leave its sandbox, and an Allow there lifts the sandbox, so that request still asks, whatever the command (`Guard::allows_outside_sandbox`). |
 | Gemini CLI | `session/request_permission` is answered `allow_once` at once. |
 
 A command is read-only when all of this holds:
@@ -332,7 +332,9 @@ A command is read-only when all of this holds:
   `egrep`, `fgrep`, `rg`, `sort`, `uniq`, `cut`, `tr`, `nl`, `jq`, `stat`,
   `file`, `du`, `df`, `which`, `whoami`, `date`, `basename`, `dirname`,
   `realpath`, `diff`, `cmp`, `comm`, `column`, `find`, `git`.
-- Redirects: only input from a plain file name (`< file`), stdout or
+- Redirects: only input from a plain relative file name (`< file`; never
+  an absolute path, `..` or `~`, so never bash's `/dev/tcp` or `/dev/udp`
+  sockets) or `/dev/null`, stdout or
   stderr to `/dev/null` (`2>/dev/null`, `>/dev/null`), and stdout and
   stderr to each other (`2>&1`, `>&2`).
 - No `$` (variables, `$(...)`), backticks, `<(` or `>(`, `(` or `)`, `{` or
@@ -340,17 +342,24 @@ A command is read-only when all of this holds:
   `>>`, `>|`, `&>`, `<>`, an env assignment (`FOO=1 ls`), control
   characters, or an unclosed quote. Quotes and backslashes are read as the
   shell reads them.
-- These programs only read whatever their flags: `cat`, `head`, `tail`,
-  `ls`, `pwd`, `echo`, `printf`, `wc`, `grep`, `egrep`, `fgrep`, `cut`,
-  `tr`, `nl`, `jq`, `stat`, `du`, `df`, `which`, `whoami`, `basename`,
-  `dirname`, `realpath`, `diff`, `cmp`, `comm`, `column`.
+- No argument names `/dev/tcp` or `/dev/udp`.
+- These programs only read whatever their flags, and none takes an
+  output file: `cat`, `head`, `ls`, `pwd`, `echo`, `printf`, `wc`, `grep`,
+  `egrep`, `fgrep`, `cut`, `tr`, `nl`, `stat`, `du`, `df`, `which`,
+  `whoami`, `basename`, `dirname`, `realpath`, `diff`, `cmp`, `comm`,
+  `column`.
 - The others ask on any unquoted glob (`*`, `?`, `[`, `]`, `^`, `#`), since
   a file name could expand to a flag, and on these flags:
   - `find`: `-exec`, `-execdir`, `-ok`, `-okdir`, `-delete`, `-fprint`,
     `-fprint0`, `-fprintf`, `-fls`.
   - `sort`: `-o` (also in a group such as `-uo`), `--output`,
     `--compress-program`.
-  - `uniq`: a second file name (the output file).
+  - `uniq`: a second operand (the output file). `-` and every word after
+    `--` count as operands.
+  - `tail`: `-f`, `-F` and `--follow` (it never ends).
+  - `jq`: any argument with `env`, `ENV` or `__prog_args` (`env`, `$ENV`
+    and `$__prog_args` read the run's environment, the run token
+    included).
   - `file`: `-C`, `--compile`.
   - `date`: `-s`, `--set`, or a bare time such as `0101120026`.
   - `rg`: `--pre`, `--pre-glob`, `--hostname-bin`.

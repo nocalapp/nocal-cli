@@ -631,8 +631,9 @@ impl Parser {
             item,
             turn,
         };
-        // The run's mode or rules allow it: no ask.
-        if self.guard.allows(&open.class) {
+        // The run's mode or rules allow it: no ask. Never the read-only
+        // command check: Codex asks only to leave its sandbox.
+        if self.guard.allows_outside_sandbox(&open.class) {
             self.input
                 .push(json!({ "id": id, "result": allow(&open.ask, Scope::Once) }).to_string());
             return open

@@ -563,9 +563,9 @@ const READ_ONLY_PROGRAMS: &[&str] = &[
 /// their own check (`checked_args`), and a glob in their arguments asks,
 /// as it could expand to a flag.
 const FLAG_SAFE_PROGRAMS: &[&str] = &[
-    "cat", "head", "tail", "ls", "pwd", "echo", "printf", "wc", "grep", "egrep", "fgrep", "cut",
-    "tr", "nl", "jq", "stat", "du", "df", "which", "whoami", "basename", "dirname", "realpath",
-    "diff", "cmp", "comm", "column",
+    "cat", "head", "ls", "pwd", "echo", "printf", "wc", "grep", "egrep", "fgrep", "cut", "tr",
+    "nl", "stat", "du", "df", "which", "whoami", "basename", "dirname", "realpath", "diff", "cmp",
+    "comm", "column",
 ];
 
 /// Git subcommands a read-only command may use.
@@ -817,7 +817,14 @@ fn redirect_ok(op: char, fd: Option<&str>, dup: bool, target: &str) -> bool {
         return false;
     }
     match op {
-        '<' => matches!(fd, None | Some("0")) && !target.starts_with('~'),
+        // A relative name inside the working folder, or `/dev/null`: never
+        // an absolute path, `..` or `~` (bash opens `/dev/tcp/host/port`
+        // as a network socket).
+        '<' => {
+            matches!(fd, None | Some("0"))
+                && (target == "/dev/null"
+                    || !(target.starts_with(['/', '~']) || target.contains("..")))
+        }
         _ => {
             let out = matches!(fd, None | Some("1") | Some("2"));
             if dup {
@@ -839,6 +846,13 @@ fn read_only_simple(words: &[Word]) -> bool {
     }
     let program = program.text.as_str();
     let args = &words[1..];
+    // bash's network paths, in case a program hands them to the shell.
+    if args
+        .iter()
+        .any(|w| w.text.contains("/dev/tcp") || w.text.contains("/dev/udp"))
+    {
+        return false;
+    }
     if FLAG_SAFE_PROGRAMS.contains(&program) {
         return true;
     }
@@ -874,7 +888,29 @@ fn checked_args(program: &str, args: &[&str]) -> bool {
             .iter()
             .any(|a| short_has(a, 'o') || long_matches(a, &["output", "compress-program"])),
         // A second operand is the output file.
-        "uniq" => args.iter().filter(|a| !a.starts_with('-')).count() <= 1,
+        // A second operand is the output file. `-` and every word after
+        // `--` count as operands.
+        "uniq" => {
+            let mut operands = 0;
+            let mut ended = false;
+            for a in args {
+                if ended || *a == "-" || !a.starts_with('-') {
+                    operands += 1;
+                } else if *a == "--" {
+                    ended = true;
+                }
+            }
+            operands <= 1
+        }
+        // `-f`, `-F` and `--follow` never end.
+        "tail" => !args
+            .iter()
+            .any(|a| short_has(a, 'f') || short_has(a, 'F') || long_matches(a, &["follow"])),
+        // `env`, `$ENV` and `$__prog_args` read the run's environment and
+        // arguments, the run token included.
+        "jq" => !args
+            .iter()
+            .any(|a| a.contains("env") || a.contains("ENV") || a.contains("__prog_args")),
         // `-C` writes a compiled magic file.
         "file" => !args
             .iter()
@@ -959,6 +995,19 @@ impl Guard {
 
     /// True when the request runs without an ask.
     pub(crate) fn allows(&self, class: &Class) -> bool {
+        // A command that only reads runs in every mode, as a file read does.
+        if let Class::Command(command) = class
+            && read_only_command(command)
+        {
+            return true;
+        }
+        self.allows_outside_sandbox(class)
+    }
+
+    /// `allows` without the read-only command check, for Codex: it asks
+    /// only for a command that must leave its read-only sandbox, so an
+    /// Allow there lifts the sandbox, and only the mode and rules decide.
+    pub(crate) fn allows_outside_sandbox(&self, class: &Class) -> bool {
         if let Class::Edit { paths, grant } = class {
             if *grant {
                 return false;
@@ -970,12 +1019,6 @@ impl Guard {
                 (Place::Inside, Mode::Ask) => self.project && self.rules.contains(&Rule::Edits),
                 (Place::Sensitive | Place::Outside, _) => false,
             };
-        }
-        // A command that only reads runs in every mode, as a file read does.
-        if let Class::Command(command) = class
-            && read_only_command(command)
-        {
-            return true;
         }
         self.mode == Mode::Auto || self.rules.iter().any(|r| rule_matches(r, class))
     }
