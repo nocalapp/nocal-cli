@@ -1653,6 +1653,11 @@ fn a_dropped_stream_denies_an_open_permission_request() {
 
 #[test]
 fn validate_start_reads_mode_rules_work_dir_and_wall() {
+    let dir = if cfg!(windows) {
+        r"C:\project"
+    } else {
+        "/tmp/project"
+    };
     let api = vec!["http://localhost:8000".to_string()];
     let check = |change: Value| {
         let mut body = run_body("r").as_object().unwrap().clone();
@@ -1664,7 +1669,7 @@ fn validate_start_reads_mode_rules_work_dir_and_wall() {
     let ok = check(json!({
         "mode": "auto",
         "allowRules": [{"kind": "edits"}, {"kind": "someday"}, {"kind": "command", "prefix": "npm test"}],
-        "workDir": "/tmp/project",
+        "workDir": dir,
         "wallSeconds": 99_999,
     }))
     .unwrap();
@@ -1678,10 +1683,7 @@ fn validate_start_reads_mode_rules_work_dir_and_wall() {
             }
         ]
     );
-    assert_eq!(
-        ok.work_dir.as_deref(),
-        Some(std::path::Path::new("/tmp/project"))
-    );
+    assert_eq!(ok.work_dir.as_deref(), Some(std::path::Path::new(dir)));
     assert_eq!(ok.wall_seconds, Some(MAX_WALL_SECONDS));
     // Nulls are the defaults.
     let ok = check(json!({"mode": null, "allowRules": null, "workDir": null, "wallSeconds": null}))
