@@ -327,6 +327,7 @@ fn serve(ctx: &Ctx, opts: &OptMap) -> Result<()> {
         api_urls: vec![ctx.endpoints()?.api_url],
         runs_dir: runs_dir.clone(),
         work_dir: None,
+        work_dirs: Arc::new(nocal_harness::recent_work_dirs),
         version: crate::http::VERSION.to_string(),
         detect: Arc::new(nocal_harness::detect),
         locate: Arc::new(|h: nocal_harness::Harness| nocal_harness::which(h.program())),

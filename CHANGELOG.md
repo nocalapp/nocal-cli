@@ -6,6 +6,39 @@ All notable changes to the nocal CLI go here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Local runs stream the coding agent's own steps, for the app's run view.
+  New events: `textDelta` (text as it streams), `toolStart` and `toolEnd`
+  (one tool call: title, detail, then ok, the output's last 4000
+  characters and, for a file change, a unified diff of up to 20000
+  characters), and `todos` (the agent's todo list). A subagent's calls
+  carry its `parent`. nocal's own tools get no step events. Claude Code
+  runs with `--include-partial-messages`.
+- A `permission` event can offer a `rule` and its `ruleLabel`: "always
+  allow" for this conversation (file edits, web access, a command prefix
+  such as `npm test`, or one tool). A command with `;`, `&`, `|`, `>`,
+  `<`, `$(` or a backtick gets no rule.
+- The answer route takes `scope` (`once` or `conversation`) and a deny
+  `message`; `{"allow": bool}` alone still works. `nocal-harness` adds
+  `RunControl::answer_with(id, Answer)`; `answer(id, allow)` stays.
+- Start requests take `mode` (`ask`, `acceptEdits`, `auto`),
+  `allowRules`, `workDir` and `wallSeconds`. A bad `workDir` ends the run
+  at once with `bad_work_dir`. The `done` event adds `allowRules`: the
+  rules the user allowed in the run.
+- `GET /v1/workdirs`: recent project folders from Claude Code and Codex
+  sessions.
+- `GET /v1/status` adds `features`.
+- `nocal ask` takes `a` (always) for an ask that offers a rule.
+
+### Changed
+
+- The time budget stops while an ask waits for an answer. A wall cap,
+  four times the budget by default, still ends the run.
+- The companion reports version 0.7.0.
+
+## [0.6.0] - 2026-12-07
+
 ### Changed
 
 - Local runs (the companion, `nocal ask` and `nocal agent test`) now use

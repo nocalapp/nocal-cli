@@ -7,13 +7,16 @@
 //! and `--permission-prompt-tool stdio`, which sends each ask to the host as
 //! a `can_use_tool` control request.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use super::tools::{self, Answer, Class, Guard, Tools};
 use super::{
     LocalAgentEvent, NOCAL_SERVER, Pending, StartRequest, StreamParser, TITLE_COMMAND, TITLE_EDIT,
-    TITLE_FETCH, TITLE_SEARCH, title_use,
+    TITLE_FETCH, TITLE_FIND, TITLE_READ, TITLE_SEARCH, TITLE_SEARCH_FILES, TITLE_SUBAGENT,
+    TITLE_TODOS, title_use,
 };
 
 pub const INSTALL_FIX: &str =
@@ -90,6 +93,8 @@ pub fn args(req: &StartRequest, dir: &Path) -> Vec<String> {
         "--output-format",
         "stream-json",
         "--verbose",
+        // Streamed text (`stream_event` lines), for `TextDelta`.
+        "--include-partial-messages",
         // Permission asks go to this host as `can_use_tool` requests.
         "--permission-prompt-tool",
         "stdio",
@@ -181,15 +186,48 @@ pub fn error_code(error: &str) -> &'static str {
 const HOOK_ID: &str = "nocal_guard";
 const INIT_ID: &str = "nocal_init";
 
+/// An open `can_use_tool` request.
+struct Ask {
+    request_id: String,
+    input: Value,
+    tool: String,
+    class: Class,
+    /// The tool call it is for.
+    use_id: Option<String>,
+}
+
 /// The stream-json protocol for one run.
 pub struct Parser {
     first_message: String,
     input: Vec<String>,
-    /// `can_use_tool` requests open: request id and tool input.
-    pending: Pending<(String, Value)>,
+    pending: Pending<Ask>,
     /// Requests Claude Code took back, for the run.
     withdrawn: Vec<String>,
+    guard: Guard,
+    tools: Tools,
+    /// File changes by tool call, for their diff.
+    edits: HashMap<String, (String, Value)>,
+    /// Events an answer made.
+    out: Vec<LocalAgentEvent>,
     done: bool,
+}
+
+/// True for nocal's own tools, which never get tool events.
+fn nocal_tool(name: &str) -> bool {
+    let nocal = format!("mcp__{NOCAL_SERVER}");
+    name == nocal || name.starts_with(&format!("{nocal}__"))
+}
+
+/// What kind of action a tool call is, for the mode and the rules.
+fn class(tool: &str, input: &Value) -> Class {
+    match tool {
+        "Bash" | "PowerShell" => {
+            Class::Command(input["command"].as_str().unwrap_or_default().into())
+        }
+        "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => Class::Edit,
+        "WebFetch" | "WebSearch" => Class::Web,
+        _ => Class::Other,
+    }
 }
 
 impl Parser {
@@ -210,6 +248,10 @@ impl Parser {
             input: vec![init.to_string()],
             pending: Pending::default(),
             withdrawn: vec![],
+            guard: Guard::new(req),
+            tools: Tools::default(),
+            edits: HashMap::new(),
+            out: vec![],
             done: false,
         }
     }
@@ -224,6 +266,19 @@ impl Parser {
         );
     }
 
+    /// Notes one of the agent's tool calls, for its tool events.
+    fn note_call(&mut self, id: &str, tool: &str, input: &Value, parent: Option<&str>) {
+        if nocal_tool(tool) || id.is_empty() {
+            return;
+        }
+        let (title, detail) = step(tool, input);
+        self.tools.add(id, tool, title, &detail, parent);
+        if matches!(tool, "Write" | "Edit" | "MultiEdit") && !self.edits.contains_key(id) {
+            self.edits
+                .insert(id.to_string(), (tool.to_string(), input.clone()));
+        }
+    }
+
     fn control_request(&mut self, v: &Value) -> Vec<LocalAgentEvent> {
         let request_id = &v["request_id"];
         let request = &v["request"];
@@ -231,16 +286,30 @@ impl Parser {
             Some("hook_callback") => {
                 let input = &request["input"];
                 let tool = input["tool_name"].as_str().unwrap_or_default();
-                // `ask` wins over the user's allow rules and modes.
-                let answer = if request["callback_id"] == HOOK_ID
-                    && !safe_tool(tool, &input["tool_input"])
-                {
+                let tool_input = &input["tool_input"];
+                // `ask` wins over the user's allow rules and modes, unless
+                // the run's own mode or rules allow the tool.
+                let ask = request["callback_id"] == HOOK_ID
+                    && !safe_tool(tool, tool_input)
+                    && !self.guard.allows(tool, &class(tool, tool_input));
+                let answer = if ask {
                     json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "permissionDecision": "ask" } })
                 } else {
                     json!({})
                 };
                 self.reply(request_id, answer);
-                vec![]
+                let use_id = request["tool_use_id"]
+                    .as_str()
+                    .or_else(|| input["tool_use_id"].as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                self.note_call(&use_id, tool, tool_input, None);
+                // A tool that asks starts once it is allowed.
+                if ask {
+                    vec![]
+                } else {
+                    self.tools.start(&use_id)
+                }
             }
             Some("can_use_tool") => {
                 let tool = request["tool_name"]
@@ -248,14 +317,20 @@ impl Parser {
                     .unwrap_or_default()
                     .to_string();
                 let input = request["input"].clone();
+                let use_id = request["tool_use_id"].as_str().map(str::to_string);
+                if let Some(id) = &use_id {
+                    self.note_call(id, &tool, &input, None);
+                }
+                let class = class(&tool, &input);
                 // Every ask goes to the user, even for a safe tool: the
-                // user's own ask rules sent it here.
-                if PLAN_TOOLS.contains(&tool.as_str()) {
+                // user's own ask rules sent it here. Plan-mode tools, and
+                // what the run's mode or rules allow, run at once.
+                if PLAN_TOOLS.contains(&tool.as_str()) || self.guard.allows(&tool, &class) {
                     self.reply(
                         request_id,
                         json!({ "behavior": "allow", "updatedInput": input }),
                     );
-                    return vec![];
+                    return use_id.map(|id| self.tools.start(&id)).unwrap_or_default();
                 }
                 let (title, detail) = describe(&tool, &input);
                 if !super::fits(&detail) {
@@ -263,13 +338,20 @@ impl Parser {
                         request_id,
                         json!({ "behavior": "deny", "message": super::TOO_LONG }),
                     );
-                    return vec![];
+                    return use_id.map(|id| self.tools.deny(&id)).unwrap_or_default();
                 }
                 let Some(rid) = request_id.as_str() else {
                     return vec![];
                 };
-                let id = self.pending.add((rid.to_string(), input));
-                vec![super::permission(id, &tool, title, &detail)]
+                let rule = tools::offer(&tool, &class);
+                let id = self.pending.add(Ask {
+                    request_id: rid.to_string(),
+                    input,
+                    tool: tool.clone(),
+                    class,
+                    use_id,
+                });
+                vec![super::permission(id, &tool, title, &detail, rule)]
             }
             _ => {
                 let error = json!({
@@ -280,6 +362,149 @@ impl Parser {
                 vec![]
             }
         }
+    }
+
+    /// An assistant message: text (main agent only), todos, and the tool
+    /// calls it makes.
+    fn assistant(&mut self, v: &Value) -> Vec<LocalAgentEvent> {
+        let parent = v["parent_tool_use_id"].as_str();
+        let mut events = vec![];
+        for block in v["message"]["content"].as_array().into_iter().flatten() {
+            match block["type"].as_str() {
+                Some("text") if parent.is_none() => {
+                    let text = block["text"].as_str().unwrap_or_default();
+                    if !text.trim().is_empty() {
+                        events.push(LocalAgentEvent::Text { text: text.into() });
+                    }
+                }
+                Some("tool_use") => {
+                    let name = block["name"].as_str().unwrap_or_default();
+                    let input = &block["input"];
+                    if name == "TodoWrite"
+                        && parent.is_none()
+                        && let Some(todos) = tools::todos(&input["todos"], &["content"])
+                    {
+                        events.push(todos);
+                    }
+                    let id = block["id"].as_str().unwrap_or_default();
+                    self.note_call(id, name, input, parent);
+                }
+                _ => {}
+            }
+        }
+        events
+    }
+
+    /// A user message: the results of tool calls.
+    fn tool_results(&mut self, v: &Value) -> Vec<LocalAgentEvent> {
+        let mut events = vec![];
+        for block in v["message"]["content"].as_array().into_iter().flatten() {
+            if block["type"] != "tool_result" {
+                continue;
+            }
+            let id = block["tool_use_id"].as_str().unwrap_or_default();
+            let ok = !block["is_error"].as_bool().unwrap_or(false);
+            let output = tools::content_text(&block["content"]);
+            let diff = self
+                .edits
+                .remove(id)
+                .filter(|_| ok)
+                .map(|(tool, input)| edit_diff(&tool, &input, &v["tool_use_result"]));
+            events.extend(self.tools.end(id, ok, &output, diff));
+        }
+        events
+    }
+}
+
+/// A unified diff for a Write, Edit or MultiEdit: Claude Code's own patch
+/// when the result has one, else built from the old and new strings.
+fn edit_diff(tool: &str, input: &Value, result: &Value) -> String {
+    let path = input["file_path"].as_str().unwrap_or_default();
+    if let Some(hunks) = result["structuredPatch"]
+        .as_array()
+        .filter(|h| !h.is_empty())
+    {
+        let mut out = format!("--- {path}\n+++ {path}\n");
+        for h in hunks {
+            let n = |k: &str| h[k].as_u64().unwrap_or(0);
+            out.push_str(&format!(
+                "@@ -{},{} +{},{} @@\n",
+                n("oldStart"),
+                n("oldLines"),
+                n("newStart"),
+                n("newLines")
+            ));
+            for line in h["lines"].as_array().into_iter().flatten() {
+                out.push_str(line.as_str().unwrap_or_default());
+                out.push('\n');
+            }
+        }
+        return out;
+    }
+    let text = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_string();
+    let pairs: Vec<(Option<String>, String)> = match tool {
+        "Write" => vec![(None, text(input, "content"))],
+        "Edit" => vec![(Some(text(input, "old_string")), text(input, "new_string"))],
+        _ => input["edits"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|e| (Some(text(e, "old_string")), text(e, "new_string")))
+            .collect(),
+    };
+    let pairs: Vec<(Option<&str>, &str)> = pairs
+        .iter()
+        .map(|(o, n)| (o.as_deref(), n.as_str()))
+        .collect();
+    tools::text_diff(path, &pairs)
+}
+
+/// A tool call as a step title and a short detail.
+pub fn step(tool: &str, input: &Value) -> (String, String) {
+    let field = |k: &str| input[k].as_str().unwrap_or_default().to_string();
+    let path = || {
+        ["file_path", "notebook_path", "path"]
+            .iter()
+            .find_map(|k| input[*k].as_str())
+            .unwrap_or_default()
+            .to_string()
+    };
+    match tool {
+        "Bash" | "PowerShell" => (TITLE_COMMAND.into(), field("command")),
+        "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => (TITLE_EDIT.into(), path()),
+        "Read" | "NotebookRead" => (TITLE_READ.into(), path()),
+        "Grep" => {
+            let mut detail = field("pattern");
+            if let Some(p) = input["path"].as_str() {
+                detail = format!("{detail} in {p}");
+            }
+            (TITLE_SEARCH_FILES.into(), detail)
+        }
+        "Glob" => (TITLE_FIND.into(), field("pattern")),
+        "LS" => (TITLE_FIND.into(), path()),
+        "WebFetch" => (TITLE_FETCH.into(), field("url")),
+        "WebSearch" => (TITLE_SEARCH.into(), field("query")),
+        "Agent" | "Task" => {
+            let detail = input["description"]
+                .as_str()
+                .or_else(|| input["prompt"].as_str())
+                .unwrap_or_default();
+            (TITLE_SUBAGENT.into(), detail.to_string())
+        }
+        "TodoWrite" => {
+            let n = input["todos"].as_array().map_or(0, Vec::len);
+            (TITLE_TODOS.into(), format!("{n} items"))
+        }
+        _ => match tool.strip_prefix("mcp__").and_then(|t| t.split_once("__")) {
+            Some((server, name)) => {
+                let args = tools::json_args(input);
+                (
+                    title_use(server),
+                    format!("{name} {args}").trim().to_string(),
+                )
+            }
+            None => (title_use(tool), tools::json_args(input)),
+        },
     }
 }
 
@@ -336,9 +561,25 @@ impl StreamParser for Parser {
             }
             Some("control_cancel_request") => {
                 let rid = v["request_id"].as_str().unwrap_or_default();
-                let gone = self.pending.withdraw(|(r, _)| r == rid);
+                let gone = self.pending.withdraw(|a| a.request_id == rid);
                 self.withdrawn.extend(gone);
                 vec![]
+            }
+            Some("assistant") => self.assistant(&v),
+            Some("user") => self.tool_results(&v),
+            // `--include-partial-messages`: the main agent's text as it streams.
+            Some("stream_event") if v["parent_tool_use_id"].is_null() => {
+                let event = &v["event"];
+                match event["delta"]["text"].as_str() {
+                    Some(text)
+                        if event["type"] == "content_block_delta"
+                            && event["delta"]["type"] == "text_delta"
+                            && !text.is_empty() =>
+                    {
+                        vec![LocalAgentEvent::TextDelta { text: text.into() }]
+                    }
+                    _ => vec![],
+                }
             }
             _ => {
                 let events = parse_line(line);
@@ -358,16 +599,33 @@ impl StreamParser for Parser {
     }
 
     fn answer(&mut self, id: &str, allow: bool) -> bool {
-        let Some((rid, input)) = self.pending.take(id) else {
+        self.answer_with(id, &Answer::once(allow))
+    }
+
+    fn answer_with(&mut self, id: &str, answer: &Answer) -> bool {
+        let Some(ask) = self.pending.take(id) else {
             return false;
         };
-        let response = if allow {
-            json!({ "behavior": "allow", "updatedInput": input })
+        let use_id = ask.use_id.clone().unwrap_or_default();
+        let response = if answer.allow {
+            if answer.scope == tools::Scope::Conversation {
+                self.guard.add(&ask.tool, &ask.class);
+            }
+            let events = self.tools.start(&use_id);
+            self.out.extend(events);
+            json!({ "behavior": "allow", "updatedInput": ask.input })
         } else {
-            json!({ "behavior": "deny", "message": "The user denied this." })
+            let events = self.tools.deny(&use_id);
+            self.out.extend(events);
+            let message = answer.note().unwrap_or("The user denied this.");
+            json!({ "behavior": "deny", "message": message })
         };
-        self.reply(&json!(rid), response);
+        self.reply(&json!(ask.request_id), response);
         true
+    }
+
+    fn take_events(&mut self) -> Vec<LocalAgentEvent> {
+        std::mem::take(&mut self.out)
     }
 
     fn input_done(&self) -> bool {
@@ -379,9 +637,9 @@ impl StreamParser for Parser {
     }
 }
 
-/// One stdout line as events. Assistant text blocks become `Text`; tool use is
-/// skipped (the API emits the tool frames itself); the `result` line becomes
-/// `Done`. Lines that are not JSON, or of other types, give nothing.
+/// One stdout line as events, without the run's state. The main agent's
+/// assistant text blocks become `Text` (a subagent's never do); the
+/// `result` line becomes `Done`. Tool events need the `Parser`. Lines that are not JSON, or of other types, give nothing.
 pub fn parse_line(line: &str) -> Vec<LocalAgentEvent> {
     let Ok(v) = serde_json::from_str::<Value>(line) else {
         return vec![];
@@ -391,7 +649,7 @@ pub fn parse_line(line: &str) -> Vec<LocalAgentEvent> {
         Some("system") if v["subtype"] == "init" => vec![LocalAgentEvent::Started {
             model: v["model"].as_str().map(str::to_string),
         }],
-        Some("assistant") => v["message"]["content"]
+        Some("assistant") if v["parent_tool_use_id"].is_null() => v["message"]["content"]
             .as_array()
             .into_iter()
             .flatten()
@@ -432,6 +690,7 @@ pub fn parse_line(line: &str) -> Vec<LocalAgentEvent> {
                 result_text: if ok { result } else { None },
                 input_tokens: v["usage"]["input_tokens"].as_u64(),
                 output_tokens: v["usage"]["output_tokens"].as_u64(),
+                allow_rules: vec![],
             }]
         }
         _ => vec![],

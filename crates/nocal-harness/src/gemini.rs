@@ -14,9 +14,10 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+use super::tools::{self, Answer, Class, Guard, Scope, Tools};
 use super::{
     LocalAgentEvent, NOCAL_SERVER, Pending, StartRequest, StreamParser, TITLE_COMMAND, TITLE_EDIT,
-    TITLE_FETCH, title_use,
+    TITLE_FETCH, TITLE_FIND, TITLE_READ, TITLE_SEARCH, TITLE_SEARCH_FILES, TITLE_TODOS, title_use,
 };
 
 pub const INSTALL_FIX: &str = "Install Gemini CLI (https://github.com/google-gemini/gemini-cli), then run `gemini` once and log in.";
@@ -154,6 +155,103 @@ const ID_INIT: u64 = 1;
 const ID_SESSION: u64 = 2;
 const ID_PROMPT: u64 = 3;
 
+/// An open `session/request_permission` request.
+struct Open {
+    request_id: Value,
+    options: Value,
+    tool: String,
+    class: Class,
+    call: String,
+}
+
+/// The tool name of an ACP tool call: Gemini's ids are `<tool>-<time>`;
+/// else the call's kind.
+fn tool_name(call: &Value) -> String {
+    let kind = call["kind"].as_str().unwrap_or("other");
+    let id = call["toolCallId"].as_str().unwrap_or_default();
+    match id.rsplit_once('-') {
+        Some((name, n)) if !name.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => {
+            name.to_string()
+        }
+        _ => kind.to_string(),
+    }
+}
+
+/// True for nocal's own tools, which never get tool events.
+fn nocal_tool(tool: &str) -> bool {
+    tool.starts_with(&format!("mcp_{NOCAL_SERVER}_"))
+}
+
+/// What kind of action a tool call is, for the mode and the rules.
+fn class(call: &Value, tool: &str) -> Class {
+    match call["kind"].as_str().unwrap_or("other") {
+        "execute" => Class::Command(
+            call["rawInput"]["command"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+        ),
+        "edit" | "delete" | "move" => Class::Edit,
+        "fetch" => Class::Web,
+        _ if matches!(tool, "google_web_search" | "web_fetch") => Class::Web,
+        _ => Class::Other,
+    }
+}
+
+/// A tool call as a step title and a short detail.
+fn step(call: &Value, tool: &str) -> (String, String) {
+    let input = &call["rawInput"];
+    let call_title = call["title"].as_str().unwrap_or_default().to_string();
+    let field = |keys: &[&str]| {
+        keys.iter()
+            .find_map(|k| input[*k].as_str())
+            .map(str::to_string)
+    };
+    let path = || {
+        field(&["file_path", "absolute_path", "path", "dir_path"])
+            .or_else(|| call["locations"][0]["path"].as_str().map(str::to_string))
+    };
+    let (title, detail) = match call["kind"].as_str().unwrap_or("other") {
+        "execute" => (TITLE_COMMAND.to_string(), field(&["command"])),
+        "edit" | "delete" | "move" => (TITLE_EDIT.to_string(), path()),
+        "read" => (TITLE_READ.to_string(), path()),
+        "fetch" => (TITLE_FETCH.to_string(), field(&["url", "prompt"])),
+        "search" if tool == "google_web_search" => (TITLE_SEARCH.to_string(), field(&["query"])),
+        "search" if tool == "glob" => (TITLE_FIND.to_string(), field(&["pattern"])),
+        "search" => (TITLE_SEARCH_FILES.to_string(), field(&["pattern", "query"])),
+        _ if tool == "write_todos" => (TITLE_TODOS.to_string(), None),
+        _ => match tool.strip_prefix("mcp_").and_then(|t| t.split_once('_')) {
+            Some((server, _)) => (title_use(server), None),
+            None => (title_use(tool), None),
+        },
+    };
+    let detail = detail.unwrap_or_else(|| {
+        format!("{call_title} {}", tools::json_args(input))
+            .trim()
+            .to_string()
+    });
+    (title, detail)
+}
+
+/// An ACP tool call's content as text, and its diffs.
+fn call_output(content: &Value) -> (String, Option<String>) {
+    let mut text = vec![];
+    let mut diffs = vec![];
+    for item in content.as_array().into_iter().flatten() {
+        match item["type"].as_str() {
+            Some("content") => text.push(tools::content_text(&json!([item["content"]]))),
+            Some("diff") => {
+                let path = item["path"].as_str().unwrap_or_default();
+                let new = item["newText"].as_str().unwrap_or_default();
+                diffs.push(tools::text_diff(path, &[(item["oldText"].as_str(), new)]));
+            }
+            _ => {}
+        }
+    }
+    let diff = (!diffs.is_empty()).then(|| diffs.join("\n"));
+    (text.join("\n"), diff)
+}
+
 /// ACP for one run: `initialize`, `session/new` with nocal's server, one
 /// `session/prompt`, and `session/request_permission` to the host.
 /// Assistant text comes in chunks, gathered into one `Text` per turn: when
@@ -166,8 +264,11 @@ pub struct Parser {
     run_token: String,
     input: Vec<String>,
     session: Option<String>,
-    /// Open `session/request_permission` requests: request id and options.
-    pending: Pending<(Value, Value)>,
+    pending: Pending<Open>,
+    guard: Guard,
+    tools: Tools,
+    /// Events an answer made.
+    out: Vec<LocalAgentEvent>,
     text: String,
     last_text: Option<String>,
     done: bool,
@@ -185,6 +286,9 @@ impl Parser {
             input: vec![],
             session: None,
             pending: Pending::default(),
+            guard: Guard::new(req),
+            tools: Tools::default(),
+            out: vec![],
             text: String::new(),
             last_text: None,
             done: false,
@@ -280,6 +384,7 @@ impl Parser {
                     result_text: self.last_text.clone(),
                     input_tokens: usage["inputTokens"].as_u64(),
                     output_tokens: usage["outputTokens"].as_u64(),
+                    allow_rules: vec![],
                 });
                 events
             }
@@ -287,16 +392,47 @@ impl Parser {
         }
     }
 
+    /// Notes a tool call from a `tool_call` update or a permission request.
+    fn note_call(&mut self, call: &Value) -> Option<String> {
+        let id = call["toolCallId"].as_str()?;
+        let tool = tool_name(call);
+        if nocal_tool(&tool) {
+            return None;
+        }
+        let (title, detail) = step(call, &tool);
+        self.tools.add(id, &tool, title, &detail, None);
+        Some(id.to_string())
+    }
+
+    /// A `tool_call` or `tool_call_update`: a pending call starts when it is
+    /// allowed or runs; a finished one ends.
+    fn tool_update(&mut self, update: &Value) -> Vec<LocalAgentEvent> {
+        let Some(id) = update["toolCallId"].as_str() else {
+            return vec![];
+        };
+        if update["sessionUpdate"] == "tool_call" {
+            self.note_call(update);
+        }
+        match update["status"].as_str() {
+            Some("pending") => vec![],
+            Some(status @ ("completed" | "failed")) => {
+                let (output, diff) = call_output(&update["content"]);
+                self.tools.end(id, status == "completed", &output, diff)
+            }
+            // `in_progress`, or a new call with no status.
+            Some(_) => self.tools.start(id),
+            None if update["sessionUpdate"] == "tool_call" => self.tools.start(id),
+            None => vec![],
+        }
+    }
+
     fn permission(&mut self, v: &Value) -> Vec<LocalAgentEvent> {
         let call = &v["params"]["toolCall"];
         let kind = call["kind"].as_str().unwrap_or("other");
         let call_title = call["title"].as_str().unwrap_or_default();
-        // Gemini's ids are `<tool>-<time>`.
-        let id = call["toolCallId"].as_str().unwrap_or_default();
-        let tool = match id.rsplit_once('-') {
-            Some((name, n)) if !name.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => name,
-            _ => kind,
-        };
+        let tool = tool_name(call);
+        let tool = tool.as_str();
+        let call_id = self.note_call(call).unwrap_or_default();
         let input = &call["rawInput"];
         let field = |k: &str| input[k].as_str().map(str::to_string);
         let (title, detail) = match kind {
@@ -331,19 +467,34 @@ impl Parser {
                 format!("{call_title}\n{args}")
             }
         });
-        if !super::fits(&detail) {
-            // Too long to show: rejected at once.
-            let outcome = pick(&v["params"]["options"], false);
-            self.input.push(
+        let class = class(call, tool);
+        let options = &v["params"]["options"];
+        let reply = |parser: &mut Self, allow: bool| {
+            let outcome = pick(options, allow);
+            parser.input.push(
                 json!({ "jsonrpc": "2.0", "id": v["id"], "result": { "outcome": outcome } })
                     .to_string(),
             );
-            return vec![];
+        };
+        // The run's mode or rules allow it: no ask.
+        if self.guard.allows(tool, &class) {
+            reply(self, true);
+            return self.tools.start(&call_id);
         }
-        let pid = self
-            .pending
-            .add((v["id"].clone(), v["params"]["options"].clone()));
-        vec![super::permission(pid, tool, title, &detail)]
+        if !super::fits(&detail) {
+            // Too long to show: rejected at once.
+            reply(self, false);
+            return self.tools.deny(&call_id);
+        }
+        let rule = tools::offer(tool, &class);
+        let pid = self.pending.add(Open {
+            request_id: v["id"].clone(),
+            options: options.clone(),
+            tool: tool.to_string(),
+            class,
+            call: call_id,
+        });
+        vec![super::permission(pid, tool, title, &detail, rule)]
     }
 }
 
@@ -373,12 +524,25 @@ impl StreamParser for Parser {
         let update = &v["params"]["update"];
         match (method, update["sessionUpdate"].as_str()) {
             (Some("session/update"), Some("agent_message_chunk")) => {
-                if let Some(text) = update["content"]["text"].as_str() {
-                    self.text.push_str(text);
+                match update["content"]["text"].as_str() {
+                    Some(text) if !text.is_empty() => {
+                        self.text.push_str(text);
+                        vec![LocalAgentEvent::TextDelta { text: text.into() }]
+                    }
+                    _ => vec![],
                 }
-                vec![]
             }
-            (Some("session/update"), Some("tool_call")) => self.flush(),
+            (Some("session/update"), Some("tool_call")) => {
+                let mut events = self.flush();
+                events.extend(self.tool_update(update));
+                events
+            }
+            (Some("session/update"), Some("tool_call_update")) => self.tool_update(update),
+            (Some("session/update"), Some("plan")) => {
+                tools::todos(&update["entries"], &["content"])
+                    .into_iter()
+                    .collect()
+            }
             _ => vec![],
         }
     }
@@ -388,14 +552,35 @@ impl StreamParser for Parser {
     }
 
     fn answer(&mut self, id: &str, allow: bool) -> bool {
-        let Some((rid, options)) = self.pending.take(id) else {
+        self.answer_with(id, &Answer::once(allow))
+    }
+
+    /// Only "once" options go on the wire; a `Conversation` answer adds
+    /// the rule to the run's own check. ACP takes no input during a turn,
+    /// so a deny message is dropped.
+    fn answer_with(&mut self, id: &str, answer: &Answer) -> bool {
+        let Some(open) = self.pending.take(id) else {
             return false;
         };
-        let outcome = pick(&options, allow);
+        let events = if answer.allow {
+            if answer.scope == Scope::Conversation {
+                self.guard.add(&open.tool, &open.class);
+            }
+            self.tools.start(&open.call)
+        } else {
+            self.tools.deny(&open.call)
+        };
+        self.out.extend(events);
+        let outcome = pick(&open.options, answer.allow);
         self.input.push(
-            json!({ "jsonrpc": "2.0", "id": rid, "result": { "outcome": outcome } }).to_string(),
+            json!({ "jsonrpc": "2.0", "id": open.request_id, "result": { "outcome": outcome } })
+                .to_string(),
         );
         true
+    }
+
+    fn take_events(&mut self) -> Vec<LocalAgentEvent> {
+        std::mem::take(&mut self.out)
     }
 
     fn input_done(&self) -> bool {

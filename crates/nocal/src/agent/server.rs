@@ -9,14 +9,15 @@
 //! CLI's flags are fixed in nocal-harness.
 //!
 //! | Route | Auth | Answer |
-//! | `GET /v1/status[?nonce=][&pairNonce=]` | origin | `{companion, version, paired, pair_methods, proofs?, pairProofs?}` |
+//! | `GET /v1/status[?nonce=][&pairNonce=]` | origin | `{companion, version, paired, pair_methods, features, proofs?, pairProofs?}` |
 //! | `POST /v1/pair` `{code}` (half A) | origin | `{token}` |
 //! | `POST /v1/pair/account` `{code}` (an API pair code) | origin | `{token}` |
 //! | `POST /v1/pair/prompt` `{}` | origin | `{token}` after the user clicks Allow |
 //! | `GET /v1/harnesses[?force=1]` | token | `LocalHarness[]` |
 //! | `POST /v1/runs` StartRequest | token | NDJSON `LocalAgentEvent`s, `done` last |
 //! | `POST /v1/runs/<id>/stop` | token | 204 |
-//! | `POST /v1/runs/<id>/permissions/<pid>` `{allow}` | token | 204; 404 `no_request` |
+//! | `POST /v1/runs/<id>/permissions/<pid>` `{allow, scope?, message?}` | token | 204; 404 `no_request` |
+//! | `GET /v1/workdirs` | token | `{folders: [{path, lastUsed}]}` |
 //!
 //! Errors are `{"error":{"code","message"}}`. /v1 only grows.
 //!
@@ -44,7 +45,8 @@ use super::pairing::{
 use super::prompt::{PromptAnswer, Prompter};
 use nocal_harness::program::Located;
 use nocal_harness::{
-    CODE_MISSING, Harness, LocalAgentEvent, LocalHarness, RunControl, RunSetup, StartRequest,
+    CODE_MISSING, Harness, LocalAgentEvent, LocalHarness, MAX_WALL_SECONDS, Mode, Rule, RunControl,
+    RunSetup, Scope, StartRequest, WorkDir,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -60,6 +62,20 @@ pub const DETECT_CACHE_MS: f64 = 10.0 * 60.0 * 1000.0;
 /// The largest request body. A system prompt plus a week packet fits easily.
 pub const MAX_BODY_BYTES: usize = 1024 * 1024;
 const MAX_PROMPT_CHARS: usize = 400_000;
+/// The most rules a start request may carry.
+const MAX_ALLOW_RULES: usize = 200;
+/// The longest `workDir`, in bytes.
+const MAX_WORK_DIR_BYTES: usize = 4096;
+/// The longest deny message, in characters.
+const MAX_MESSAGE_CHARS: usize = 4000;
+/// What this companion can do beyond 0.6.0, for `GET /v1/status`.
+pub const FEATURES: &[&str] = &[
+    "toolEvents",
+    "permissionScopes",
+    "modes",
+    "workDir",
+    "workdirs",
+];
 /// The longest run budget a page may ask for. The API gives 420 s.
 pub const MAX_BUDGET_SECONDS: u64 = 1800;
 /// Runs at once. The API allows one running run per person anyway.
@@ -87,6 +103,7 @@ pub type DetectFn = dyn Fn() -> Vec<LocalHarness> + Send + Sync;
 pub type LocateFn = dyn Fn(Harness) -> Option<Located> + Send + Sync;
 pub type DefaultModelFn = dyn Fn(Harness) -> Option<String> + Send + Sync;
 pub type LogFn = dyn Fn(&str) + Send + Sync;
+pub type WorkDirsFn = dyn Fn() -> Vec<WorkDir> + Send + Sync;
 
 pub struct CompanionOptions {
     /// 0 lets the OS pick (tests).
@@ -98,8 +115,12 @@ pub struct CompanionOptions {
     pub api_urls: Vec<String>,
     /// The folder that holds one private folder per run.
     pub runs_dir: PathBuf,
-    /// The folder each run works in. None means the user's home folder.
+    /// The folder each run works in when the start request names none.
+    /// None means the user's home folder.
     pub work_dir: Option<PathBuf>,
+    /// The recent project folders, for `GET /v1/workdirs`
+    /// (`nocal_harness::recent_work_dirs`).
+    pub work_dirs: Arc<WorkDirsFn>,
     pub version: String,
     pub detect: Arc<DetectFn>,
     /// How to start a CLI. None when it is not installed.
@@ -569,6 +590,7 @@ fn handle(
         body.insert("version".into(), json!(opts.version));
         body.insert("paired".into(), json!(paired()?));
         body.insert("pair_methods".into(), json!(pair_methods(opts)));
+        body.insert("features".into(), json!(FEATURES));
         // Proof that this is the companion the page paired with.
         if let Some(nonce) = param("nonce") {
             if !nonce_ok(&nonce) {
@@ -639,6 +661,10 @@ fn handle(
             serde_json::to_value(harnesses).unwrap_or(Value::Null),
         ));
     }
+    if req.method == "GET" && path == "/v1/workdirs" {
+        let folders = (opts.work_dirs)();
+        return Ok(Answer::Json(200, json!({ "folders": folders })));
+    }
     if req.method == "POST" && path == "/v1/runs" {
         return start_run(req, stream, headers, inner, &origin);
     }
@@ -668,8 +694,9 @@ fn handle(
     Err(http(404, "not_found", "No such route."))
 }
 
-/// `POST /v1/runs/<id>/permissions/<pid>` `{"allow": bool}`: the user's
-/// answer to a run's permission request. 404 `no_request` when the run has
+/// `POST /v1/runs/<id>/permissions/<pid>` `{"allow": bool, "scope"?:
+/// "once"|"conversation", "message"?: string}`: the user's answer to a
+/// run's permission request. 404 `no_request` when the run has
 /// no such open request (unknown, answered already, or the run ended), and
 /// when the run was started by another origin.
 fn answer_permission(
@@ -684,6 +711,34 @@ fn answer_permission(
     let Some(allow) = body.get("allow").and_then(Value::as_bool) else {
         return Err(http(400, "bad_request", "allow must be true or false."));
     };
+    let scope = match body.get("scope") {
+        None | Some(Value::Null) => Scope::Once,
+        Some(Value::String(s)) if s == "once" => Scope::Once,
+        Some(Value::String(s)) if s == "conversation" => Scope::Conversation,
+        Some(_) => {
+            return Err(http(
+                400,
+                "bad_request",
+                "scope must be once or conversation.",
+            ));
+        }
+    };
+    let message = match body.get("message") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(m)) if m.chars().count() <= MAX_MESSAGE_CHARS => Some(m.clone()),
+        Some(_) => {
+            return Err(http(
+                400,
+                "bad_request",
+                "message must be text of at most 4000 characters.",
+            ));
+        }
+    };
+    let answer = nocal_harness::Answer {
+        allow,
+        scope,
+        message,
+    };
     let control = inner
         .running
         .lock()
@@ -691,9 +746,14 @@ fn answer_permission(
         .get(run_id)
         .filter(|(_, started_by)| started_by == origin)
         .map(|(control, _)| control.clone());
-    if control.is_some_and(|c| c.answer(pid, allow)) {
+    if control.is_some_and(|c| c.answer_with(pid, answer)) {
+        let scope = if scope == Scope::Conversation {
+            " for the conversation"
+        } else {
+            ""
+        };
         (inner.opts.log)(&format!(
-            "{} {pid} for {run_id}",
+            "{} {pid} for {run_id}{scope}",
             if allow { "allowed" } else { "denied" }
         ));
         return Ok(Answer::NoContent);
@@ -1006,6 +1066,45 @@ pub fn validate_start(
         .ok_or_else(|| {
             format!("budgetSeconds must be a whole number from 1 to {MAX_BUDGET_SECONDS}.")
         })?;
+    let mode = match body.get("mode") {
+        None | Some(Value::Null) => Mode::Ask,
+        Some(v) => serde_json::from_value(v.clone())
+            .map_err(|_| "mode must be ask, acceptEdits or auto.".to_string())?,
+    };
+    let allow_rules = match body.get("allowRules") {
+        None | Some(Value::Null) => vec![],
+        Some(Value::Array(list)) if list.len() <= MAX_ALLOW_RULES => {
+            // A rule this build does not know is dropped.
+            list.iter().filter_map(Rule::from_value).collect()
+        }
+        Some(_) => {
+            return Err(format!(
+                "allowRules must be a list of at most {MAX_ALLOW_RULES} rules."
+            ));
+        }
+    };
+    let work_dir = match body.get("workDir") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(dir))
+            if !dir.is_empty()
+                && dir.len() <= MAX_WORK_DIR_BYTES
+                && !dir.contains('\0')
+                && std::path::Path::new(dir).is_absolute() =>
+        {
+            Some(std::path::PathBuf::from(dir))
+        }
+        Some(_) => return Err("workDir must be an absolute folder path.".into()),
+    };
+    let wall_seconds = match body.get("wallSeconds") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_f64()
+                .filter(|w| w.fract() == 0.0 && *w >= 1.0)
+                // A longer cap is cut to the crate's own limit.
+                .map(|w| w.min(MAX_WALL_SECONDS as f64) as u64)
+                .ok_or("wallSeconds must be a whole number of seconds.")?,
+        ),
+    };
     Ok(StartRequest {
         run_id: run_id.to_string(),
         harness,
@@ -1018,6 +1117,10 @@ pub fn validate_start(
             .unwrap_or_else(|_| mcp_url.to_string()),
         run_token: run_token.to_string(),
         budget_seconds: budget as u64,
+        mode,
+        allow_rules,
+        work_dir,
+        wall_seconds,
     })
 }
 

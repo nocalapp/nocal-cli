@@ -40,6 +40,10 @@ fn request(run_id: &str, model: Option<&str>, budget_seconds: u64) -> StartReque
         mcp_url: "http://127.0.0.1:9/mcp".into(),
         run_token: "nocal_run_secret".into(),
         budget_seconds,
+        mode: Mode::Ask,
+        allow_rules: vec![],
+        work_dir: None,
+        wall_seconds: None,
     }
 }
 
@@ -130,6 +134,7 @@ fn parse_result_success() {
             result_text: Some("You have 3 meetings.".into()),
             input_tokens: Some(120),
             output_tokens: Some(45),
+            allow_rules: vec![],
         }]
     );
 }
@@ -258,6 +263,7 @@ fn args_without_model() {
             "--output-format",
             "stream-json",
             "--verbose",
+            "--include-partial-messages",
             "--permission-prompt-tool",
             "stdio",
             "--permission-mode",
@@ -442,6 +448,7 @@ exit 0
                 result_text: Some("Two".into()),
                 input_tokens: Some(5),
                 output_tokens: Some(7),
+                allow_rules: vec![],
             },
         ]
     );
@@ -879,7 +886,7 @@ fn claude_asks_for_shell_write_web_and_other_mcp_tools() {
         ("mcp__nocalx__x", json!({}), "Use nocalx", "x"),
     ];
     for (n, (tool, input, title, detail)) in cases.iter().enumerate() {
-        let events = parser.line(&claude_ask(&format!("r{n}"), tool, input.clone()));
+        let events = core(parser.line(&claude_ask(&format!("r{n}"), tool, input.clone())));
         assert_eq!(
             events,
             [LocalAgentEvent::Permission {
@@ -887,6 +894,8 @@ fn claude_asks_for_shell_write_web_and_other_mcp_tools() {
                 tool: tool.to_string(),
                 title: title.to_string(),
                 detail: detail.to_string(),
+                rule: None,
+                rule_label: None,
             }],
             "{tool}"
         );
@@ -975,12 +984,19 @@ fn claude_asks_the_user_even_for_a_safe_tool_its_rules_sent() {
             tool: "Read".into(),
             title: "Use Read".into(),
             detail: "file_path: /h/a".into(),
+            rule: Some(Rule::Tool {
+                tool: "Read".into()
+            }),
+            rule_label: Some("Allow `Read` in this conversation".into()),
         }]
     );
     assert!(inputs(parser.as_mut()).is_empty());
     for tool in ["EnterPlanMode", "ExitPlanMode"] {
         let input = json!({"plan": "x"});
-        assert_eq!(parser.line(&claude_ask("r2", tool, input.clone())), []);
+        assert_eq!(
+            core(parser.line(&claude_ask("r2", tool, input.clone()))),
+            []
+        );
         assert_eq!(
             inputs(parser.as_mut()),
             [json!({
@@ -1006,9 +1022,11 @@ fn claude_denies_a_request_too_long_to_show() {
     );
     // One more: denied at once, with no event to approve.
     let long = "a".repeat(DETAIL_CHARS + 1);
-    assert_eq!(
-        parser.line(&claude_ask("r2", "Bash", json!({"command": long}))),
-        []
+    // The step shows as denied.
+    let events = parser.line(&claude_ask("r2", "Bash", json!({"command": long})));
+    assert!(
+        matches!(&events[..], [LocalAgentEvent::ToolStart { .. }, LocalAgentEvent::ToolEnd { ok: false, output, .. }] if output == "Denied"),
+        "{events:?}"
     );
     assert_eq!(
         inputs(parser.as_mut()),
@@ -1187,9 +1205,12 @@ fn stop_denies_open_requests() {
 }
 
 #[test]
-fn budget_end_denies_open_requests() {
+fn wall_cap_end_denies_open_requests() {
+    // The budget clock stops while a request is open; the wall cap ends the run.
     let fake = fake_cli(FAKE_CLAUDE_ASKS_THEN_WAITS);
-    let (rx, control, handle) = start(&fake, request("run-budget-ask", None, 1));
+    let mut req = request("run-budget-ask", None, 1);
+    req.wall_seconds = Some(1);
+    let (rx, control, handle) = start(&fake, req);
     let (id, _) = first_permission(&rx);
     let events = collect(&rx);
     handle.join().unwrap();
@@ -1226,6 +1247,40 @@ fn request_for(harness: Harness, run_id: &str, model: Option<&str>) -> StartRequ
 }
 
 /// Every line of a fixture through one harness parser.
+/// The events of the 0.6.0 contract: no step events, and permissions
+/// without their rule (other tests check those).
+fn core(events: Vec<LocalAgentEvent>) -> Vec<LocalAgentEvent> {
+    events
+        .into_iter()
+        .filter(|e| {
+            !matches!(
+                e,
+                LocalAgentEvent::TextDelta { .. }
+                    | LocalAgentEvent::ToolStart { .. }
+                    | LocalAgentEvent::ToolEnd { .. }
+                    | LocalAgentEvent::Todos { .. }
+            )
+        })
+        .map(|e| match e {
+            LocalAgentEvent::Permission {
+                id,
+                tool,
+                title,
+                detail,
+                ..
+            } => LocalAgentEvent::Permission {
+                id,
+                tool,
+                title,
+                detail,
+                rule: None,
+                rule_label: None,
+            },
+            other => other,
+        })
+        .collect()
+}
+
 fn parse_fixture(harness: Harness, model: Option<&str>, fixture: &str) -> Vec<LocalAgentEvent> {
     let req = request_for(harness, "r", model);
     let mut parser = harness.parser(&req, Path::new("/home/u"));
@@ -1315,7 +1370,7 @@ fn codex_env_carries_the_token() {
 
 #[test]
 fn codex_parses_a_run() {
-    let events = parse_fixture(Harness::Codex, Some("gpt-5"), CODEX_SUCCESS);
+    let events = core(parse_fixture(Harness::Codex, Some("gpt-5"), CODEX_SUCCESS));
     assert_eq!(
         events,
         vec![
@@ -1332,6 +1387,7 @@ fn codex_parses_a_run() {
                 result_text: Some("You have one meeting today: Standup at 09:00.".into()),
                 input_tokens: Some(34979),
                 output_tokens: Some(355),
+                allow_rules: vec![],
             },
         ]
     );
@@ -1459,11 +1515,14 @@ fn codex_approvals_become_permission_events() {
             r#"{"id":14,"method":"item/tool/requestUserInput","params":{}}"#,
         ],
     );
+    let events = core(events);
     let p = |id: &str, tool: &str, title: &str, detail: &str| LocalAgentEvent::Permission {
         id: id.into(),
         tool: tool.into(),
         title: title.into(),
         detail: detail.into(),
+        rule: None,
+        rule_label: None,
     };
     assert_eq!(
         events,
@@ -1727,7 +1786,7 @@ fn gemini_login_check() {
 
 #[test]
 fn gemini_parses_chunks_into_one_text_per_turn() {
-    let events = parse_fixture(Harness::GeminiCli, None, GEMINI_SUCCESS);
+    let events = core(parse_fixture(Harness::GeminiCli, None, GEMINI_SUCCESS));
     assert_eq!(
         events,
         vec![
@@ -1747,6 +1806,7 @@ fn gemini_parses_chunks_into_one_text_per_turn() {
                 result_text: Some("You have one meeting today: Standup at 09:00.".into()),
                 input_tokens: None,
                 output_tokens: None,
+                allow_rules: vec![],
             },
         ]
     );
@@ -1847,11 +1907,14 @@ fn gemini_permission_requests_pick_the_once_options() {
     ];
     let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
     let (events, _) = feed(parser.as_mut(), &lines);
+    let events = core(events);
     let p = |id: &str, tool: &str, title: &str, detail: &str| LocalAgentEvent::Permission {
         id: id.into(),
         tool: tool.into(),
         title: title.into(),
         detail: detail.into(),
+        rule: None,
+        rule_label: None,
     };
     assert_eq!(
         events,
@@ -1940,6 +2003,14 @@ exit 0
         }
     }
     handle.join().unwrap();
+    // The denied call shows as a denied step.
+    assert!(
+        events.iter().any(
+            |e| matches!(e, LocalAgentEvent::ToolEnd { id, ok: false, .. } if id == "run_shell_command-1")
+        ),
+        "{events:?}"
+    );
+    let events = core(events);
     assert_eq!(events.len(), 4, "{events:?}");
     assert!(matches!(events[3], LocalAgentEvent::Done { ok: true, .. }));
     let log = std::fs::read_to_string(fake.tmp.0.join("bin/stdin.log")).unwrap();
@@ -2403,7 +2474,7 @@ fn gemini_rejects_a_request_too_long_to_show() {
         r#"{{"jsonrpc":"2.0","id":40,"method":"session/request_permission","params":{{"sessionId":"s-1","toolCall":{{"toolCallId":"x","title":"run","kind":"execute","rawInput":{{"command":"{long}"}}}},"options":[{{"optionId":"no","name":"Deny","kind":"reject_once"}}]}}}}"#
     );
     let (events, input) = feed(parser.as_mut(), &[&line]);
-    assert_eq!(events, []);
+    assert_eq!(core(events), []);
     assert_eq!(
         input,
         [
@@ -2432,9 +2503,1059 @@ fn codex_a_resolved_request_is_withdrawn_and_a_long_one_declined() {
         r#"{{"id":11,"method":"item/commandExecution/requestApproval","params":{{"threadId":"t","turnId":"u","itemId":"i2","command":"{long}"}}}}"#
     );
     let (events, input) = feed(parser.as_mut(), &[&line]);
-    assert_eq!(events, []);
+    assert_eq!(core(events), []);
     assert_eq!(
         input,
         [json!({ "id": 11, "result": { "decision": "decline" } })]
     );
+}
+
+// --- tool events, rules, modes and the clock -----------------------------------
+
+fn with_mode(mut req: StartRequest, mode: Mode, rules: Vec<Rule>) -> StartRequest {
+    req.mode = mode;
+    req.allow_rules = rules;
+    req
+}
+
+fn claude_ask_for(id: &str, tool: &str, input: Value, use_id: &str) -> String {
+    json!({
+        "type": "control_request",
+        "request_id": id,
+        "request": { "subtype": "can_use_tool", "tool_name": tool, "input": input, "tool_use_id": use_id }
+    })
+    .to_string()
+}
+
+fn claude_hook_for(id: &str, tool: &str, input: Value, use_id: &str) -> String {
+    json!({
+        "type": "control_request",
+        "request_id": id,
+        "request": {
+            "subtype": "hook_callback",
+            "callback_id": "nocal_guard",
+            "input": { "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": input },
+            "tool_use_id": use_id
+        }
+    })
+    .to_string()
+}
+
+fn assistant_tool(id: &str, tool: &str, input: Value, parent: Option<&str>) -> String {
+    json!({
+        "type": "assistant",
+        "parent_tool_use_id": parent,
+        "message": { "content": [{ "type": "tool_use", "id": id, "name": tool, "input": input }] }
+    })
+    .to_string()
+}
+
+fn tool_result(id: &str, content: Value, is_error: bool, result: Value) -> String {
+    json!({
+        "type": "user",
+        "message": { "content": [{ "type": "tool_result", "tool_use_id": id, "content": content, "is_error": is_error }] },
+        "tool_use_result": result
+    })
+    .to_string()
+}
+
+fn start_ev(
+    id: &str,
+    tool: &str,
+    title: &str,
+    detail: &str,
+    parent: Option<&str>,
+) -> LocalAgentEvent {
+    LocalAgentEvent::ToolStart {
+        id: id.into(),
+        tool: tool.into(),
+        title: title.into(),
+        detail: detail.into(),
+        parent: parent.map(String::from),
+    }
+}
+
+fn end_ev(id: &str, ok: bool, output: &str, diff: Option<&str>) -> LocalAgentEvent {
+    LocalAgentEvent::ToolEnd {
+        id: id.into(),
+        ok,
+        output: output.into(),
+        diff: diff.map(String::from),
+    }
+}
+
+#[test]
+fn tool_events_serialize_in_contract_shape() {
+    let events = [
+        LocalAgentEvent::TextDelta { text: "Hi".into() },
+        start_ev("t1", "Bash", "Run a command", "ls", None),
+        end_ev("t1", true, "a\n", Some("--- a\n+++ a\n")),
+        LocalAgentEvent::Todos {
+            items: vec![TodoItem {
+                text: "Write tests".into(),
+                status: TodoStatus::InProgress,
+            }],
+        },
+        LocalAgentEvent::Done {
+            ok: true,
+            error: None,
+            error_code: None,
+            result_text: None,
+            input_tokens: None,
+            output_tokens: None,
+            allow_rules: vec![Rule::Edits],
+        },
+    ];
+    let json: Vec<Value> = events
+        .iter()
+        .map(|e| serde_json::to_value(e).unwrap())
+        .collect();
+    assert_eq!(
+        json,
+        [
+            json!({"type":"textDelta","text":"Hi"}),
+            json!({"type":"toolStart","id":"t1","tool":"Bash","title":"Run a command","detail":"ls","parent":null}),
+            json!({"type":"toolEnd","id":"t1","ok":true,"output":"a\n","diff":"--- a\n+++ a\n"}),
+            json!({"type":"todos","items":[{"text":"Write tests","status":"inProgress"}]}),
+            json!({"type":"done","ok":true,"error":null,"errorCode":null,"resultText":null,"inputTokens":null,"outputTokens":null,"allowRules":[{"kind":"edits"}]}),
+        ]
+    );
+}
+
+#[test]
+fn start_request_reads_the_new_fields_and_drops_unknown_rules() {
+    let req: StartRequest = serde_json::from_value(json!({
+        "runId": "r", "harness": "claude_code", "systemPrompt": "s", "firstMessage": "m",
+        "mcpUrl": "http://127.0.0.1:9/mcp", "runToken": "t", "budgetSeconds": 30,
+        "mode": "acceptEdits",
+        "allowRules": [{"kind":"command","prefix":"npm test"}, {"kind":"later"}, {"kind":"web"}, {"kind":"command","prefix":""}],
+        "workDir": "/tmp", "wallSeconds": 99
+    }))
+    .unwrap();
+    assert_eq!(req.mode, Mode::AcceptEdits);
+    assert_eq!(
+        req.allow_rules,
+        [
+            Rule::Command {
+                prefix: "npm test".into()
+            },
+            Rule::Web
+        ]
+    );
+    assert_eq!(req.work_dir.as_deref(), Some(Path::new("/tmp")));
+    assert_eq!(wall_seconds(&req), 99);
+    // The old shape still reads, with the defaults.
+    let old: StartRequest = serde_json::from_value(json!({
+        "runId": "r", "harness": "codex", "systemPrompt": "s", "firstMessage": "m",
+        "mcpUrl": "http://127.0.0.1:9/mcp", "runToken": "t", "budgetSeconds": 30
+    }))
+    .unwrap();
+    assert_eq!(
+        (old.mode, old.allow_rules.len(), old.work_dir.clone()),
+        (Mode::Ask, 0, None)
+    );
+    assert_eq!(wall_seconds(&old), 120);
+    // Never under the budget, never over the cap.
+    let mut r = old.clone();
+    r.wall_seconds = Some(1);
+    assert_eq!(wall_seconds(&r), 30);
+    r.wall_seconds = Some(1_000_000);
+    assert_eq!(wall_seconds(&r), MAX_WALL_SECONDS);
+}
+
+#[test]
+fn command_rules_take_the_first_words_of_plain_commands_only() {
+    use tools::command_prefix;
+    assert_eq!(
+        command_prefix("npm test -- --watch").as_deref(),
+        Some("npm test")
+    );
+    assert_eq!(command_prefix("git status").as_deref(), Some("git status"));
+    assert_eq!(command_prefix("ls -la").as_deref(), Some("ls"));
+    assert_eq!(
+        command_prefix("cargo build --release").as_deref(),
+        Some("cargo build")
+    );
+    for compound in [
+        "npm test && rm -rf /",
+        "ls; rm x",
+        "cat a | sh",
+        "echo x > f",
+        "echo $(id)",
+        "echo `id`",
+        "sudo rm x",
+        "bash -c 'rm x'",
+        "FOO=1 npm test",
+        "env npm test",
+        "",
+    ] {
+        assert_eq!(command_prefix(compound), None, "{compound}");
+    }
+    let rule = Rule::Command {
+        prefix: "npm test".into(),
+    };
+    assert_eq!(
+        rule.label(),
+        "Allow `npm test` commands in this conversation"
+    );
+    assert_eq!(Rule::Edits.label(), "Allow file edits in this conversation");
+    assert_eq!(Rule::Web.label(), "Allow web access in this conversation");
+}
+
+#[test]
+fn claude_streams_text_and_skips_subagent_text() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    let delta = |parent: Value| {
+        json!({"type":"stream_event","parent_tool_use_id":parent,"event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hel"}}}).to_string()
+    };
+    assert_eq!(
+        parser.line(&delta(Value::Null)),
+        [LocalAgentEvent::TextDelta { text: "Hel".into() }]
+    );
+    assert_eq!(parser.line(&delta(json!("tu1"))), []);
+    let sub = json!({"type":"assistant","parent_tool_use_id":"tu1","message":{"content":[{"type":"text","text":"sub says"}]}}).to_string();
+    assert_eq!(parser.line(&sub), []);
+    assert_eq!(parse_line(&sub), []);
+    let main = json!({"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"text","text":"Hello"}]}}).to_string();
+    assert_eq!(
+        parser.line(&main),
+        [LocalAgentEvent::Text {
+            text: "Hello".into()
+        }]
+    );
+}
+
+#[test]
+fn claude_tool_calls_give_start_and_end_with_output_and_diff() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    // A safe tool: noted from the assistant message, started by the hook.
+    assert_eq!(
+        parser.line(&assistant_tool(
+            "t1",
+            "Read",
+            json!({"file_path": "/h/a.txt"}),
+            None
+        )),
+        []
+    );
+    assert_eq!(
+        parser.line(&claude_hook_for(
+            "h1",
+            "Read",
+            json!({"file_path": "/h/a.txt"}),
+            "t1"
+        )),
+        [start_ev("t1", "Read", TITLE_READ, "/h/a.txt", None)]
+    );
+    assert_eq!(
+        parser.line(&tool_result(
+            "t1",
+            json!([{"type":"text","text":"one\ntwo"}]),
+            false,
+            json!({})
+        )),
+        [end_ev("t1", true, "one\ntwo", None)]
+    );
+    // An edit asks; allowed, it starts; its result carries Claude Code's patch.
+    let edit = json!({"file_path": "/h/b.txt", "old_string": "a", "new_string": "b"});
+    parser.line(&assistant_tool("t2", "Edit", edit.clone(), None));
+    parser.line(&claude_hook_for("h2", "Edit", edit.clone(), "t2"));
+    let events = parser.line(&claude_ask_for("r2", "Edit", edit, "t2"));
+    let [LocalAgentEvent::Permission { id, rule, .. }] = &events[..] else {
+        panic!("{events:?}")
+    };
+    assert_eq!(rule, &Some(Rule::Edits));
+    assert!(parser.answer(id, true));
+    assert_eq!(
+        parser.take_events(),
+        [start_ev("t2", "Edit", TITLE_EDIT, "/h/b.txt", None)]
+    );
+    let patch = json!({"structuredPatch":[{"oldStart":3,"oldLines":1,"newStart":3,"newLines":1,"lines":["-a","+b"]}]});
+    assert_eq!(
+        parser.line(&tool_result("t2", json!("ok"), false, patch)),
+        [end_ev(
+            "t2",
+            true,
+            "ok",
+            Some("--- /h/b.txt\n+++ /h/b.txt\n@@ -3,1 +3,1 @@\n-a\n+b\n")
+        )]
+    );
+    // A Write with no patch: the diff is built from its content.
+    let write = json!({"file_path": "/h/c.txt", "content": "x\ny"});
+    parser.line(&assistant_tool("t3", "Write", write.clone(), None));
+    let events = parser.line(&claude_ask_for("r3", "Write", write, "t3"));
+    let [LocalAgentEvent::Permission { id, .. }] = &events[..] else {
+        panic!("{events:?}")
+    };
+    parser.answer(id, true);
+    parser.take_events();
+    assert_eq!(
+        parser.line(&tool_result("t3", json!("done"), false, json!({}))),
+        [end_ev(
+            "t3",
+            true,
+            "done",
+            Some("--- /dev/null\n+++ /h/c.txt\n@@ -0,0 +1,2 @@\n+x\n+y\n")
+        )]
+    );
+    // A failed call ends not ok.
+    parser.line(&assistant_tool(
+        "t4",
+        "Glob",
+        json!({"pattern": "*.rs"}),
+        None,
+    ));
+    parser.line(&claude_hook_for(
+        "h4",
+        "Glob",
+        json!({"pattern": "*.rs"}),
+        "t4",
+    ));
+    assert_eq!(
+        parser.line(&tool_result("t4", json!("bad glob"), true, json!({}))),
+        [end_ev("t4", false, "bad glob", None)]
+    );
+}
+
+#[test]
+fn claude_subagent_calls_nest_and_nocal_tools_and_todos() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    parser.line(&assistant_tool(
+        "a1",
+        "Agent",
+        json!({"description": "Look around", "prompt": "go"}),
+        None,
+    ));
+    assert_eq!(
+        parser.line(&claude_hook_for(
+            "h1",
+            "Agent",
+            json!({"prompt": "go"}),
+            "a1"
+        )),
+        [start_ev("a1", "Agent", TITLE_SUBAGENT, "Look around", None)]
+    );
+    parser.line(&assistant_tool(
+        "s1",
+        "Grep",
+        json!({"pattern": "fn main", "path": "/h"}),
+        Some("a1"),
+    ));
+    assert_eq!(
+        parser.line(&claude_hook_for(
+            "h2",
+            "Grep",
+            json!({"pattern": "fn main"}),
+            "s1"
+        )),
+        [start_ev(
+            "s1",
+            "Grep",
+            TITLE_SEARCH_FILES,
+            "fn main in /h",
+            Some("a1")
+        )]
+    );
+    // nocal's own tools: no tool events (the API shows them).
+    parser.line(&assistant_tool(
+        "n1",
+        "mcp__nocal__events_list",
+        json!({}),
+        None,
+    ));
+    assert_eq!(
+        parser.line(&claude_hook_for(
+            "h3",
+            "mcp__nocal__events_list",
+            json!({}),
+            "n1"
+        )),
+        []
+    );
+    assert_eq!(
+        parser.line(&tool_result("n1", json!("[]"), false, json!({}))),
+        []
+    );
+    // The main agent's todo list.
+    let todos = json!({"todos":[{"content":"Read","status":"completed","activeForm":"Reading"},{"content":"Fix","status":"in_progress","activeForm":"Fixing"},{"content":"Test","status":"pending","activeForm":"Testing"}]});
+    assert_eq!(
+        parser.line(&assistant_tool("w1", "TodoWrite", todos.clone(), None)),
+        [LocalAgentEvent::Todos {
+            items: vec![
+                TodoItem {
+                    text: "Read".into(),
+                    status: TodoStatus::Completed
+                },
+                TodoItem {
+                    text: "Fix".into(),
+                    status: TodoStatus::InProgress
+                },
+                TodoItem {
+                    text: "Test".into(),
+                    status: TodoStatus::Pending
+                },
+            ]
+        }]
+    );
+    // A subagent's todo list is not the run's.
+    assert_eq!(
+        parser.line(&assistant_tool("w2", "TodoWrite", todos, Some("a1"))),
+        []
+    );
+}
+
+#[test]
+fn claude_conversation_answer_adds_the_rule_and_deny_carries_the_message() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    let events = parser.line(&claude_ask_for(
+        "r1",
+        "Bash",
+        json!({"command": "npm test"}),
+        "t1",
+    ));
+    let [
+        LocalAgentEvent::Permission {
+            id,
+            rule,
+            rule_label,
+            ..
+        },
+    ] = &events[..]
+    else {
+        panic!("{events:?}")
+    };
+    assert_eq!(
+        rule,
+        &Some(Rule::Command {
+            prefix: "npm test".into()
+        })
+    );
+    assert_eq!(
+        rule_label.as_deref(),
+        Some("Allow `npm test` commands in this conversation")
+    );
+    assert!(parser.answer_with(
+        id,
+        &Answer {
+            allow: true,
+            scope: Scope::Conversation,
+            message: None
+        }
+    ));
+    parser.take_input();
+    parser.take_events();
+    // The same prefix now passes the hook and the ask at once.
+    parser.line(&claude_hook_for(
+        "h2",
+        "Bash",
+        json!({"command": "npm test -- a"}),
+        "t2",
+    ));
+    assert_eq!(
+        inputs(parser.as_mut())[0]["response"]["response"],
+        json!({})
+    );
+    assert_eq!(
+        parser.line(&claude_ask_for(
+            "r3",
+            "Bash",
+            json!({"command": "npm test -- b"}),
+            "t3"
+        )),
+        [start_ev("t3", "Bash", TITLE_COMMAND, "npm test -- b", None)]
+    );
+    assert_eq!(
+        inputs(parser.as_mut())[0]["response"]["response"]["behavior"],
+        "allow"
+    );
+    // Not a compound command that starts the same way.
+    let events = parser.line(&claude_ask_for(
+        "r4",
+        "Bash",
+        json!({"command": "npm test && rm -rf /"}),
+        "t4",
+    ));
+    let [LocalAgentEvent::Permission { id, rule, .. }] = &events[..] else {
+        panic!("{events:?}")
+    };
+    assert_eq!(rule, &None);
+    // A deny with a message: Claude Code gets the message as the reason.
+    assert!(parser.answer_with(
+        id,
+        &Answer {
+            allow: false,
+            scope: Scope::Once,
+            message: Some(" Use pnpm, not npm ".into())
+        }
+    ));
+    let reply = inputs(parser.as_mut());
+    assert_eq!(
+        reply[0]["response"]["response"],
+        json!({"behavior": "deny", "message": "Use pnpm, not npm"})
+    );
+    assert_eq!(
+        parser.take_events(),
+        [
+            start_ev("t4", "Bash", TITLE_COMMAND, "npm test && rm -rf /", None),
+            end_ev("t4", false, "Denied", None)
+        ]
+    );
+}
+
+#[test]
+fn claude_modes_and_start_rules_skip_the_ask() {
+    let edit = json!({"file_path": "/h/a.txt", "content": "x"});
+    let bash = json!({"command": "rm x"});
+    let decision = |parser: &mut Box<dyn StreamParser + Send>, tool: &str, input: &Value| {
+        parser.line(&claude_hook_for("h", tool, input.clone(), "t"));
+        inputs(parser.as_mut())[0]["response"]["response"]["hookSpecificOutput"]["permissionDecision"].clone()
+    };
+    // Auto: nothing asks (the user's own deny rules still run: the hook
+    // gives no decision).
+    let mut auto = Harness::ClaudeCode.parser(
+        &with_mode(request("r", None, 30), Mode::Auto, vec![]),
+        Path::new("/h"),
+    );
+    auto.take_input();
+    assert_eq!(decision(&mut auto, "Bash", &bash), Value::Null);
+    assert_eq!(decision(&mut auto, "Write", &edit), Value::Null);
+    assert!(core(auto.line(&claude_ask_for("r", "Bash", bash.clone(), "t9"))).is_empty());
+    // Accept edits: edits run, commands ask.
+    let mut edits = Harness::ClaudeCode.parser(
+        &with_mode(request("r", None, 30), Mode::AcceptEdits, vec![]),
+        Path::new("/h"),
+    );
+    edits.take_input();
+    assert_eq!(decision(&mut edits, "Write", &edit), Value::Null);
+    assert_eq!(decision(&mut edits, "Bash", &bash), "ask");
+    // The conversation's rules from the start request.
+    let rules = vec![
+        Rule::Web,
+        Rule::Tool {
+            tool: "mcp__github__create_issue".into(),
+        },
+    ];
+    let mut ruled = Harness::ClaudeCode.parser(
+        &with_mode(request("r", None, 30), Mode::Ask, rules),
+        Path::new("/h"),
+    );
+    ruled.take_input();
+    assert_eq!(
+        decision(&mut ruled, "WebFetch", &json!({"url": "https://x"})),
+        Value::Null
+    );
+    assert_eq!(
+        decision(&mut ruled, "mcp__github__create_issue", &json!({})),
+        Value::Null
+    );
+    assert_eq!(
+        decision(&mut ruled, "mcp__github__delete_repo", &json!({})),
+        "ask"
+    );
+    assert_eq!(decision(&mut ruled, "Bash", &bash), "ask");
+}
+
+#[test]
+fn codex_items_give_tool_events() {
+    let mut parser =
+        Harness::Codex.parser(&request_for(Harness::Codex, "r", None), Path::new("/h"));
+    parser.take_input();
+    let (events, _) = feed(
+        parser.as_mut(),
+        &[
+            r#"{"id":3,"result":{"thread":{"id":"t"},"model":"m"}}"#,
+            r#"{"method":"item/agentMessage/delta","params":{"threadId":"t","turnId":"u","itemId":"m1","delta":"Hi"}}"#,
+            r#"{"method":"item/started","params":{"threadId":"t","turnId":"u","item":{"type":"commandExecution","id":"c1","command":"ls","cwd":"/h","status":"inProgress"}}}"#,
+            r#"{"method":"item/commandExecution/outputDelta","params":{"threadId":"t","turnId":"u","itemId":"c1","delta":"a\n"}}"#,
+            r#"{"method":"item/completed","params":{"threadId":"t","turnId":"u","item":{"type":"commandExecution","id":"c1","command":"ls","status":"completed","exitCode":0}}}"#,
+            r#"{"method":"item/started","params":{"threadId":"t","turnId":"u","item":{"type":"commandExecution","id":"c2","command":"false","status":"inProgress"}}}"#,
+            r#"{"method":"item/completed","params":{"threadId":"t","turnId":"u","item":{"type":"commandExecution","id":"c2","command":"false","status":"failed","exitCode":1,"aggregatedOutput":"boom"}}}"#,
+            r#"{"method":"item/started","params":{"threadId":"t","turnId":"u","item":{"type":"mcpToolCall","id":"n1","server":"nocal","tool":"events_list","arguments":{},"status":"inProgress"}}}"#,
+            r#"{"method":"item/completed","params":{"threadId":"t","turnId":"u","item":{"type":"mcpToolCall","id":"n1","server":"nocal","tool":"events_list","status":"completed"}}}"#,
+            r#"{"method":"item/started","params":{"threadId":"t","turnId":"u","item":{"type":"mcpToolCall","id":"g1","server":"github","tool":"get_issue","arguments":{"n":1},"status":"inProgress"}}}"#,
+            r#"{"method":"item/completed","params":{"threadId":"t","turnId":"u","item":{"type":"mcpToolCall","id":"g1","server":"github","tool":"get_issue","status":"failed","error":{"message":"nope"}}}}"#,
+            r#"{"method":"item/started","params":{"threadId":"t","turnId":"u","item":{"type":"webSearch","id":"w1","query":"rust"}}}"#,
+            r#"{"method":"item/completed","params":{"threadId":"t","turnId":"u","item":{"type":"webSearch","id":"w1","query":"rust"}}}"#,
+            r#"{"method":"item/started","params":{"threadId":"t","turnId":"u","item":{"type":"fileChange","id":"f1","changes":[{"path":"/h/a.txt","kind":{"type":"update"},"diff":"@@ -1 +1 @@\n-a\n+b\n"}],"status":"inProgress"}}}"#,
+            r#"{"method":"item/completed","params":{"threadId":"t","turnId":"u","item":{"type":"fileChange","id":"f1","changes":[{"path":"/h/a.txt","kind":{"type":"update"},"diff":"@@ -1 +1 @@\n-a\n+b\n"}],"status":"completed"}}}"#,
+            r#"{"method":"turn/plan/updated","params":{"threadId":"t","turnId":"u","explanation":null,"plan":[{"step":"Look","status":"completed"},{"step":"Fix","status":"inProgress"}]}}"#,
+            // Another thread (a subagent's): nothing.
+            r#"{"method":"item/started","params":{"threadId":"sub","turnId":"x","item":{"type":"commandExecution","id":"c9","command":"ls","status":"inProgress"}}}"#,
+            r#"{"method":"item/agentMessage/delta","params":{"threadId":"sub","turnId":"x","itemId":"m9","delta":"sub"}}"#,
+        ],
+    );
+    assert_eq!(
+        events[1..],
+        [
+            LocalAgentEvent::TextDelta { text: "Hi".into() },
+            start_ev("c1", "shell", TITLE_COMMAND, "ls", None),
+            end_ev("c1", true, "a\n", None),
+            start_ev("c2", "shell", TITLE_COMMAND, "false", None),
+            end_ev("c2", false, "boom", None),
+            start_ev(
+                "g1",
+                "github.get_issue",
+                "Use github",
+                "get_issue {\"n\":1}",
+                None
+            ),
+            end_ev("g1", false, "nope", None),
+            start_ev("w1", "web_search", TITLE_SEARCH, "rust", None),
+            end_ev("w1", true, "", None),
+            start_ev("f1", "apply_patch", TITLE_EDIT, "/h/a.txt", None),
+            end_ev(
+                "f1",
+                true,
+                "/h/a.txt",
+                Some("--- /h/a.txt\n+++ /h/a.txt\n@@ -1 +1 @@\n-a\n+b\n")
+            ),
+            LocalAgentEvent::Todos {
+                items: vec![
+                    TodoItem {
+                        text: "Look".into(),
+                        status: TodoStatus::Completed
+                    },
+                    TodoItem {
+                        text: "Fix".into(),
+                        status: TodoStatus::InProgress
+                    },
+                ]
+            },
+        ]
+    );
+}
+
+#[test]
+fn codex_answers_take_scope_rules_and_messages() {
+    let mut parser =
+        Harness::Codex.parser(&request_for(Harness::Codex, "r", None), Path::new("/h"));
+    parser.take_input();
+    let ask = |id: u64, item: &str, command: &str| {
+        format!(
+            r#"{{"id":{id},"method":"item/commandExecution/requestApproval","params":{{"threadId":"t","turnId":"u","itemId":"{item}","command":"{command}","cwd":"/h"}}}}"#
+        )
+    };
+    let started = |item: &str, command: &str| {
+        format!(
+            r#"{{"method":"item/started","params":{{"threadId":"t","turnId":"u","item":{{"type":"commandExecution","id":"{item}","command":"{command}","status":"inProgress"}}}}}}"#
+        )
+    };
+    let (_, _) = feed(
+        parser.as_mut(),
+        &[r#"{"id":3,"result":{"thread":{"id":"t"},"model":"m"}}"#],
+    );
+    // The item starts while its ask waits: no start until it is allowed.
+    let (events, _) = feed(
+        parser.as_mut(),
+        &[&ask(10, "c1", "npm test"), &started("c1", "npm test")],
+    );
+    let [LocalAgentEvent::Permission { id, rule, .. }] = &events[..] else {
+        panic!("{events:?}")
+    };
+    assert_eq!(
+        rule,
+        &Some(Rule::Command {
+            prefix: "npm test".into()
+        })
+    );
+    assert!(parser.answer_with(
+        id,
+        &Answer {
+            allow: true,
+            scope: Scope::Conversation,
+            message: None
+        }
+    ));
+    assert_eq!(
+        parser.take_events(),
+        [start_ev("c1", "shell", TITLE_COMMAND, "npm test", None)]
+    );
+    assert_eq!(
+        inputs(parser.as_mut()),
+        [json!({"id": 10, "result": {"decision": "acceptForSession"}})]
+    );
+    // The rule answers the next one itself.
+    // (Here the item starts after its ask was answered.)
+    let (events, input) = feed(
+        parser.as_mut(),
+        &[
+            &ask(11, "c2", "npm test -- x"),
+            &started("c2", "npm test -- x"),
+        ],
+    );
+    assert_eq!(
+        events,
+        [start_ev(
+            "c2",
+            "shell",
+            TITLE_COMMAND,
+            "npm test -- x",
+            None
+        )]
+    );
+    assert_eq!(input, [json!({"id": 11, "result": {"decision": "accept"}})]);
+    // A deny with a message: a decline, then the message as the turn's next input.
+    let (events, _) = feed(parser.as_mut(), &[&ask(12, "c3", "rm -rf build")]);
+    let [LocalAgentEvent::Permission { id, .. }] = &events[..] else {
+        panic!("{events:?}")
+    };
+    assert!(parser.answer_with(
+        id,
+        &Answer {
+            allow: false,
+            scope: Scope::Once,
+            message: Some("Keep build".into())
+        }
+    ));
+    let input = inputs(parser.as_mut());
+    assert_eq!(
+        input[0],
+        json!({"id": 12, "result": {"decision": "decline"}})
+    );
+    assert_eq!(input[1]["method"], "turn/steer");
+    assert_eq!(
+        input[1]["params"],
+        json!({"threadId": "t", "expectedTurnId": "u", "input": [{"type": "text", "text": "Keep build", "text_elements": []}]})
+    );
+    // A steer that fails (the turn ended) does not fail the run.
+    let steer_id = input[1]["id"].as_u64().unwrap();
+    let (events, _) = feed(
+        parser.as_mut(),
+        &[&format!(
+            r#"{{"id":{steer_id},"error":{{"code":-1,"message":"no active turn"}}}}"#
+        )],
+    );
+    assert_eq!(events, []);
+    assert_eq!(parser.last_error(), None);
+    // Auto mode answers every approval itself.
+    let mut auto = Harness::Codex.parser(
+        &with_mode(request_for(Harness::Codex, "r", None), Mode::Auto, vec![]),
+        Path::new("/h"),
+    );
+    auto.take_input();
+    let (events, input) = feed(
+        auto.as_mut(),
+        &[
+            &started("c1", "rm -rf /tmp/x"),
+            &ask(20, "c1", "rm -rf /tmp/x"),
+        ],
+    );
+    assert_eq!(
+        events,
+        [start_ev(
+            "c1",
+            "shell",
+            TITLE_COMMAND,
+            "rm -rf /tmp/x",
+            None
+        )]
+    );
+    assert_eq!(input, [json!({"id": 20, "result": {"decision": "accept"}})]);
+}
+
+#[test]
+fn gemini_tool_calls_give_tool_events_and_todos() {
+    let mut parser =
+        Harness::GeminiCli.parser(&request_for(Harness::GeminiCli, "r", None), Path::new("/h"));
+    parser.take_input();
+    let update = |u: Value| {
+        json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s-1","update":u}})
+            .to_string()
+    };
+    let lines = [
+        update(
+            json!({"sessionUpdate":"tool_call","toolCallId":"read_file-1","title":"a.txt","kind":"read","status":"in_progress","rawInput":{"absolute_path":"/h/a.txt"}}),
+        ),
+        update(
+            json!({"sessionUpdate":"tool_call_update","toolCallId":"read_file-1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"hello"}}]}),
+        ),
+        update(
+            json!({"sessionUpdate":"tool_call","toolCallId":"replace-2","title":"Edit a.txt","kind":"edit","status":"pending","rawInput":{"file_path":"/h/a.txt"}}),
+        ),
+        update(
+            json!({"sessionUpdate":"tool_call_update","toolCallId":"replace-2","status":"in_progress"}),
+        ),
+        update(
+            json!({"sessionUpdate":"tool_call_update","toolCallId":"replace-2","status":"completed","content":[{"type":"diff","path":"/h/a.txt","oldText":"a","newText":"b"}]}),
+        ),
+        update(
+            json!({"sessionUpdate":"tool_call","toolCallId":"mcp_nocal_events_list-3","title":"events","kind":"other","status":"in_progress"}),
+        ),
+        update(
+            json!({"sessionUpdate":"tool_call_update","toolCallId":"mcp_nocal_events_list-3","status":"completed"}),
+        ),
+        update(
+            json!({"sessionUpdate":"plan","entries":[{"content":"Read","priority":"high","status":"completed"},{"content":"Edit","priority":"high","status":"in_progress"}]}),
+        ),
+    ];
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let (events, _) = feed(parser.as_mut(), &lines);
+    assert_eq!(
+        events,
+        [
+            start_ev("read_file-1", "read_file", TITLE_READ, "/h/a.txt", None),
+            end_ev("read_file-1", true, "hello", None),
+            start_ev("replace-2", "replace", TITLE_EDIT, "/h/a.txt", None),
+            end_ev(
+                "replace-2",
+                true,
+                "",
+                Some("--- /h/a.txt\n+++ /h/a.txt\n@@ -1,1 +1,1 @@\n-a\n+b\n")
+            ),
+            LocalAgentEvent::Todos {
+                items: vec![
+                    TodoItem {
+                        text: "Read".into(),
+                        status: TodoStatus::Completed
+                    },
+                    TodoItem {
+                        text: "Edit".into(),
+                        status: TodoStatus::InProgress
+                    },
+                ]
+            },
+        ]
+    );
+}
+
+#[test]
+fn gemini_rules_answer_asks_and_conversation_answers_add_them() {
+    let ask = |id: u64, call: &str, command: &str| {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":{id},"method":"session/request_permission","params":{{"sessionId":"s-1","toolCall":{{"toolCallId":"{call}","title":"{command}","kind":"execute","rawInput":{{"command":"{command}"}}}},"options":[{{"optionId":"ok","name":"Allow","kind":"allow_once"}},{{"optionId":"no","name":"Deny","kind":"reject_once"}}]}}}}"#
+        )
+    };
+    let mut parser =
+        Harness::GeminiCli.parser(&request_for(Harness::GeminiCli, "r", None), Path::new("/h"));
+    parser.take_input();
+    let (events, _) = feed(
+        parser.as_mut(),
+        &[&ask(7, "run_shell_command-1", "cargo test")],
+    );
+    let [LocalAgentEvent::Permission { id, rule, .. }] = &events[..] else {
+        panic!("{events:?}")
+    };
+    assert_eq!(
+        rule,
+        &Some(Rule::Command {
+            prefix: "cargo test".into()
+        })
+    );
+    assert!(parser.answer_with(
+        id,
+        &Answer {
+            allow: true,
+            scope: Scope::Conversation,
+            message: None
+        }
+    ));
+    assert_eq!(
+        parser.take_events(),
+        [start_ev(
+            "run_shell_command-1",
+            "run_shell_command",
+            TITLE_COMMAND,
+            "cargo test",
+            None
+        )]
+    );
+    // Only "once" goes on the wire; the next one is answered by the rule.
+    let ok = json!({"outcome": "selected", "optionId": "ok"});
+    assert_eq!(inputs(parser.as_mut())[0]["result"]["outcome"], ok);
+    let (events, input) = feed(
+        parser.as_mut(),
+        &[&ask(8, "run_shell_command-2", "cargo test -p x")],
+    );
+    assert_eq!(
+        events,
+        [start_ev(
+            "run_shell_command-2",
+            "run_shell_command",
+            TITLE_COMMAND,
+            "cargo test -p x",
+            None
+        )]
+    );
+    assert_eq!(input[0]["result"]["outcome"], ok);
+    // Accept edits from the start request.
+    let mut edits = Harness::GeminiCli.parser(
+        &with_mode(
+            request_for(Harness::GeminiCli, "r", None),
+            Mode::AcceptEdits,
+            vec![],
+        ),
+        Path::new("/h"),
+    );
+    edits.take_input();
+    let write = r#"{"jsonrpc":"2.0","id":9,"method":"session/request_permission","params":{"sessionId":"s-1","toolCall":{"toolCallId":"write_file-3","title":"Write","kind":"edit","locations":[{"path":"/h/a.txt"}]},"options":[{"optionId":"ok","name":"Allow","kind":"allow_once"}]}}"#;
+    let (events, input) = feed(edits.as_mut(), &[write]);
+    assert!(core(events).is_empty());
+    assert_eq!(input[0]["result"]["outcome"], ok);
+    let (events, _) = feed(edits.as_mut(), &[&ask(10, "run_shell_command-4", "ls")]);
+    assert!(
+        matches!(&events[..], [LocalAgentEvent::Permission { .. }]),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn run_with_a_bad_work_dir_never_starts() {
+    let fake = fake_cli("echo started > \"$(dirname \"$0\")/ran\"; exit 0");
+    let file = fake.tmp.0.join("file.txt");
+    std::fs::write(&file, "x").unwrap();
+    for dir in [
+        PathBuf::from("relative/dir"),
+        fake.tmp.0.join("missing"),
+        file,
+    ] {
+        let mut req = request("run-bad-dir", None, 30);
+        req.work_dir = Some(dir.clone());
+        let (rx, _control, handle) = start(&fake, req);
+        let events = collect(&rx);
+        handle.join().unwrap();
+        assert_eq!(events.len(), 1, "{dir:?}: {events:?}");
+        assert_eq!(
+            done_code(&events[0]).as_deref(),
+            Some(CODE_BAD_WORK_DIR),
+            "{dir:?}"
+        );
+    }
+    assert!(!fake.tmp.0.join("bin/ran").exists());
+}
+
+#[test]
+fn run_works_in_the_requested_folder() {
+    let fake = fake_cli(
+        r#"pwd -P > "$(dirname "$0")/cwd"
+echo '{"type":"result","subtype":"success","is_error":false,"result":"OK"}'
+exit 0"#,
+    );
+    let project = fake.tmp.0.join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let mut req = request("run-work-dir", None, 30);
+    req.work_dir = Some(project.clone());
+    let (rx, _control, handle) = start(&fake, req);
+    let events = collect(&rx);
+    handle.join().unwrap();
+    assert!(
+        matches!(events.last(), Some(LocalAgentEvent::Done { ok: true, .. })),
+        "{events:?}"
+    );
+    let cwd = std::fs::read_to_string(fake.tmp.0.join("bin/cwd")).unwrap();
+    assert_eq!(
+        Path::new(cwd.trim()),
+        std::fs::canonicalize(&project).unwrap()
+    );
+}
+
+#[test]
+fn the_budget_waits_while_a_request_is_open_and_done_carries_the_rules() {
+    // A 1 s budget; the answer comes after 2 s. The run still ends well.
+    let fake = fake_cli(FAKE_CLAUDE_ASKS);
+    let mut req = request("run-pause", None, 1);
+    req.wall_seconds = Some(30);
+    let (rx, control, handle) = start(&fake, req);
+    let (id, _) = first_permission(&rx);
+    std::thread::sleep(Duration::from_millis(2000));
+    assert!(control.answer_with(
+        &id,
+        Answer {
+            allow: true,
+            scope: Scope::Conversation,
+            message: None
+        }
+    ));
+    let events = collect(&rx);
+    handle.join().unwrap();
+    match events.last() {
+        Some(LocalAgentEvent::Done {
+            ok: true,
+            allow_rules,
+            ..
+        }) => {
+            assert_eq!(
+                allow_rules,
+                &[Rule::Command {
+                    prefix: "rm x".into()
+                }]
+            );
+        }
+        other => panic!("{other:?}: {events:?}"),
+    }
+    assert_eq!(
+        stdin_log(&fake)[2]["response"]["response"]["behavior"],
+        "allow"
+    );
+}
+
+#[test]
+fn recent_work_dirs_read_claude_and_codex_sessions() {
+    use std::time::SystemTime;
+    let tmp = TempDir::new();
+    let home = home_in(&tmp.0);
+    let a = tmp.0.join("proj-a");
+    let b = tmp.0.join("proj-b");
+    std::fs::create_dir_all(&a).unwrap();
+    std::fs::create_dir_all(&b).unwrap();
+    let set_time = |p: &Path, secs: u64| {
+        let f = std::fs::File::options().write(true).open(p).unwrap();
+        f.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(secs))
+            .unwrap();
+    };
+    // Claude Code: the newest line's cwd in the newest file of each folder.
+    let pa = home.join(".claude/projects/-x-proj-a");
+    std::fs::create_dir_all(&pa).unwrap();
+    let line = |cwd: &Path| json!({"type": "user", "cwd": cwd}).to_string();
+    std::fs::write(
+        pa.join("old.jsonl"),
+        format!("{}\n", line(&tmp.0.join("gone"))),
+    )
+    .unwrap();
+    set_time(&pa.join("old.jsonl"), 1_000);
+    std::fs::write(
+        pa.join("new.jsonl"),
+        format!("{}\n{}\nnot json\n", line(&tmp.0.join("gone")), line(&a)),
+    )
+    .unwrap();
+    set_time(&pa.join("new.jsonl"), 2_000_000_000);
+    // A folder whose cwd no longer exists is left out.
+    let gone = home.join(".claude/projects/-x-gone");
+    std::fs::create_dir_all(&gone).unwrap();
+    std::fs::write(gone.join("s.jsonl"), line(&tmp.0.join("gone"))).unwrap();
+    // Codex: the first line's payload.cwd, at any date folder.
+    let day = home.join(".codex/sessions/2026/12/08");
+    std::fs::create_dir_all(&day).unwrap();
+    let meta = json!({"type": "session_meta", "payload": {"cwd": b}}).to_string();
+    std::fs::write(day.join("rollout-1.jsonl"), format!("{meta}\n{{}}\n")).unwrap();
+    set_time(&day.join("rollout-1.jsonl"), 1_900_000_000);
+    // Codex also used a again, earlier: listed once, at its newest time.
+    let again = json!({"cwd": a}).to_string();
+    std::fs::write(day.join("rollout-0.jsonl"), again).unwrap();
+    set_time(&day.join("rollout-0.jsonl"), 1_800_000_000);
+    let dirs = recent_work_dirs_in(&home, &|_| None);
+    assert_eq!(
+        dirs,
+        [
+            WorkDir {
+                path: a.display().to_string(),
+                last_used: "2033-05-18T03:33:20Z".into()
+            },
+            WorkDir {
+                path: b.display().to_string(),
+                last_used: "2030-03-17T17:46:40Z".into()
+            },
+        ]
+    );
+    // CLAUDE_CONFIG_DIR and CODEX_HOME move the folders.
+    let other = tmp.0.join("elsewhere");
+    std::fs::create_dir_all(&other).unwrap();
+    let var = |k: &str| {
+        (k == "CLAUDE_CONFIG_DIR" || k == "CODEX_HOME").then(|| other.display().to_string())
+    };
+    assert_eq!(recent_work_dirs_in(&home, &var), []);
+    // No folders at all: an empty list.
+    assert_eq!(recent_work_dirs_in(&tmp.0.join("nobody"), &|_| None), []);
 }

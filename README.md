@@ -786,8 +786,9 @@ passed to it. The nocal CLI never calls nocal's cloud AI.
 The engine has your own tools, MCP servers and instruction files, and works
 in your home folder. Shell commands, file edits, web requests and other MCP
 servers' tools ask first: at a terminal, `nocal ask` shows the request on
-stderr and waits for `y`. Without a terminal, it denies the request and
-prints a note.
+stderr and waits for `y`. When the request offers a rule, `a` (always)
+allows it and the same kind of request for the rest of the run. Without a
+terminal, it denies the request and prints a note.
 
 1. The CLI picks a ready engine: `--engine claude`, `codex` or `gemini`,
    or by default the first ready one in that order. Pick the model with
@@ -1273,9 +1274,28 @@ How it stays safe:
   the run has no open ask with that id. The event is
   `{"type":"permission","id","tool","title","detail"}`. See
   `crates/nocal-harness/CONTRACT.md`.
+- The answer can carry more (0.7.0): `"scope": "conversation"` also
+  allows what the event's `rule` names for the rest of the run, and
+  `"message"` with a deny tells the agent what to do instead. Claude Code
+  gets the message as the deny reason. Codex gets a plain decline, then
+  the message as the turn's next input. Gemini CLI can't take input
+  during a turn, so its message is dropped. `nocal ask` takes `a` for an
+  ask that has a rule.
+- A start request can set `mode` (`ask`, `acceptEdits` or `auto`),
+  `allowRules` (the rules the user allowed earlier in the conversation),
+  `workDir` (the folder to work in, absolute, a folder you own) and
+  `wallSeconds`. In `auto` nothing asks, but your own deny rules still
+  apply. The run's `done` event lists the rules the user allowed in it.
+- The run streams the coding agent's own steps: `textDelta`, `toolStart`,
+  `toolEnd` (with the output's tail and, for edits, a unified diff) and
+  `todos`. nocal's own tools get no step events.
+- `GET /v1/workdirs` lists recent project folders from your Claude Code
+  and Codex sessions, for the app's folder picker. It only reads them.
 - One run at a time. A run stops at its time budget, on Stop, or when the
-  page goes away. A run that does not exit is ended a second after its
-  budget plus the kill grace.
+  page goes away. The budget clock stops while an ask waits for you; a
+  wall cap (`wallSeconds`, by default four times the budget) still ends
+  the run. A run that does not exit is ended a second after it stops plus
+  the kill grace.
 
 ### Known limits
 

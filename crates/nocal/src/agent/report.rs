@@ -468,6 +468,7 @@ mod tests {
             result_text: None,
             input_tokens: Some(3),
             output_tokens: None,
+            allow_rules: vec![],
         };
         assert_eq!(
             crate::js::stringify(&finish_for(&done(true, None, None), Some("m"))),
