@@ -484,6 +484,7 @@ fn run_ask(
         ("runToken", "run_token"),
         ("budgetSeconds", "budget_seconds"),
         ("wallSeconds", "wall_seconds"),
+        ("pauseWallWhileWaiting", "waiting_extends_run"),
     ] {
         if let Some(v) = started.get(from) {
             check.insert(to.into(), v.clone());
@@ -511,6 +512,13 @@ fn run_ask(
             return Err(err);
         }
     };
+
+    // The API extends the run token while an ask waits only when the
+    // reports say so.
+    if start_req.pause_wall_while_waiting {
+        let control = control.clone();
+        reporter.report_waiting(Arc::new(move || control.is_waiting()));
+    }
 
     let setup = nocal_harness::RunSetup {
         program: launch,
@@ -933,6 +941,11 @@ mod tests {
                 "budgetSeconds must be a whole number from 1 to 1800.",
                 "budget_seconds",
                 json!(86400),
+            ),
+            (
+                "pauseWallWhileWaiting must be true or false.",
+                "waiting_extends_run",
+                json!("yes"),
             ),
         ];
         for (why, field, value) in bad {

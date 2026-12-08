@@ -400,7 +400,7 @@ fn needs_a_token_for_this_origin() {
     let status = call(w.port(), "GET", "/v1/status", &[], None).json();
     assert_eq!(
         status,
-        json!({"companion":"nocal","version":"0.0.0-test","paired":false,"pair_methods":["link","account","prompt"],"features":["toolEvents","permissionScopes","modes","workDir","workdirs"]})
+        json!({"companion":"nocal","version":"0.0.0-test","paired":false,"pair_methods":["link","account","prompt"],"features":["toolEvents","permissionScopes","modes","workDir","workdirs","waitWithoutLimit"]})
     );
     assert_eq!(
         call(
@@ -1685,12 +1685,24 @@ fn validate_start_reads_mode_rules_work_dir_and_wall() {
     );
     assert_eq!(ok.work_dir.as_deref(), Some(std::path::Path::new(dir)));
     assert_eq!(ok.wall_seconds, Some(MAX_WALL_SECONDS));
+    assert!(!ok.pause_wall_while_waiting);
+    assert!(
+        check(json!({"pauseWallWhileWaiting": true}))
+            .unwrap()
+            .pause_wall_while_waiting
+    );
     // Nulls are the defaults.
-    let ok = check(json!({"mode": null, "allowRules": null, "workDir": null, "wallSeconds": null}))
+    let ok = check(json!({"mode": null, "allowRules": null, "workDir": null, "wallSeconds": null, "pauseWallWhileWaiting": null}))
         .unwrap();
     assert_eq!(
-        (ok.mode, ok.allow_rules.len(), ok.work_dir, ok.wall_seconds),
-        (Mode::Ask, 0, None, None)
+        (
+            ok.mode,
+            ok.allow_rules.len(),
+            ok.work_dir,
+            ok.wall_seconds,
+            ok.pause_wall_while_waiting
+        ),
+        (Mode::Ask, 0, None, None, false)
     );
     let err = |change: Value| check(change).unwrap_err();
     assert_eq!(
@@ -1705,6 +1717,12 @@ fn validate_start_reads_mode_rules_work_dir_and_wall() {
         assert_eq!(
             err(json!({ "workDir": dir })),
             "workDir must be an absolute folder path."
+        );
+    }
+    for pause in [json!(1), json!("true"), json!({})] {
+        assert_eq!(
+            err(json!({ "pauseWallWhileWaiting": pause })),
+            "pauseWallWhileWaiting must be true or false."
         );
     }
     for wall in [json!(0), json!(1.5), json!("60")] {

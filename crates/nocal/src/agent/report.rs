@@ -71,7 +71,12 @@ struct State {
     /// Jobs queued and not done yet.
     queued: usize,
     heartbeat_on: bool,
+    /// Gives true while the run waits for the person; each report then
+    /// carries `"waiting": true`. None: never sent.
+    waiting: Option<Waiting>,
 }
+
+type Waiting = Arc<dyn Fn() -> bool + Send + Sync>;
 
 struct Shared {
     api: ApiClient,
@@ -132,6 +137,14 @@ impl RunReporter {
         if self.jobs.send(beat).is_err() {
             self.shared.state.lock().unwrap().queued -= 1;
         }
+    }
+
+    /// From now on each report and heartbeat sends `"waiting": true` while
+    /// `waiting` gives true, so the API extends the run token for the
+    /// time the run waits for the person. Use it only when the API's start
+    /// answer has `waiting_extends_run`.
+    pub fn report_waiting(&self, waiting: Waiting) {
+        self.shared.state.lock().unwrap().waiting = Some(waiting);
     }
 
     /// Texts the API has not taken yet.
@@ -235,7 +248,7 @@ impl Drop for RunReporter {
 fn send(shared: &Shared, mut beat: bool) {
     shared.state.lock().unwrap().in_flight = true;
     loop {
-        let (texts, finish) = {
+        let (texts, finish, waiting) = {
             let st = shared.state.lock().unwrap();
             if st.dead {
                 break;
@@ -251,7 +264,7 @@ fn send(shared: &Shared, mut beat: bool) {
             } else {
                 None
             };
-            (texts, finish)
+            (texts, finish, st.waiting.clone())
         };
         if texts.is_empty() && finish.is_none() && !beat {
             break;
@@ -263,6 +276,9 @@ fn send(shared: &Shared, mut beat: bool) {
         }
         if let Some(finish) = &finish {
             body.insert("finish".into(), finish.clone());
+        }
+        if finish.is_none() && waiting.is_some_and(|w| w()) {
+            body.insert("waiting".into(), json!(true));
         }
         let mut req = ApiRequest::new("POST", shared.path.clone());
         req.body = RequestBody::Json(Value::Object(body));
@@ -423,6 +439,44 @@ mod tests {
             assert_eq!(seen.lock().unwrap().len(), 1, "{status}");
             assert!(!r.finished());
         }
+    }
+
+    #[test]
+    fn reports_carry_waiting_only_while_the_run_waits() {
+        let (base, seen) = fake::serve(|_, _, _| (200, "{}".into()));
+        let r = RunReporter::new(fake::client(&base), "run_1", Arc::new(|| {}), 50, 5_000);
+        // Not turned on: never sent.
+        r.text("a");
+        r.flush(&|| false);
+        let waiting = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        r.report_waiting({
+            let waiting = waiting.clone();
+            Arc::new(move || waiting.load(Ordering::SeqCst))
+        });
+        r.text("b");
+        r.flush(&|| false);
+        // Heartbeats carry it too.
+        r.start_heartbeat();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while seen.lock().unwrap().len() < 3 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        waiting.store(false, Ordering::SeqCst);
+        r.text("c");
+        r.finish(json!({"status": "completed"}));
+        r.flush(&|| false);
+        let bodies: Vec<Value> = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|l| serde_json::from_str(l.splitn(3, ' ').nth(2).unwrap()).unwrap())
+            .collect();
+        assert_eq!(bodies[0], json!({"texts": ["a"]}));
+        assert_eq!(bodies[1], json!({"texts": ["b"], "waiting": true}));
+        assert_eq!(bodies[2], json!({"waiting": true}), "{bodies:?}");
+        let last = bodies.last().unwrap();
+        assert!(last.get("waiting").is_none(), "{bodies:?}");
+        assert_eq!(last["finish"]["status"], "completed");
     }
 
     #[test]

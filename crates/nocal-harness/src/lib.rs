@@ -375,10 +375,17 @@ pub struct StartRequest {
     /// else the user's home folder.
     #[serde(default)]
     pub work_dir: Option<PathBuf>,
-    /// The hard cap on the run's time, budget pauses included. None: the
-    /// budget (no extra time for pauses).
+    /// The hard cap on the run's time, budget pauses included (unless
+    /// `pause_wall_while_waiting`). None: the budget (no extra time for
+    /// pauses).
     #[serde(default)]
     pub wall_seconds: Option<u64>,
+    /// True: the wall cap also stops while any request is open, as the
+    /// budget does, so a run waits for the person without a time limit.
+    /// Set it only when the API extends the run token while the run waits
+    /// (its start answer's `waiting_extends_run`). Default false.
+    #[serde(default)]
+    pub pause_wall_while_waiting: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -910,6 +917,12 @@ impl RunControl {
         !self.0.asks.lock().unwrap().open.is_empty()
     }
 
+    /// True while the run has a permission request nobody answered yet.
+    /// A host's API reporter sends it as `waiting`.
+    pub fn is_waiting(&self) -> bool {
+        self.waiting()
+    }
+
     /// The CLI took the request back: a late answer gets false.
     fn withdraw(&self, id: &str) {
         let mut asks = self.0.asks.lock().unwrap();
@@ -1304,10 +1317,9 @@ fn run_in(
     let started = Instant::now();
     let budget = Duration::from_secs(req.budget_seconds);
     // The budget clock stops while the host has a request to answer; the
-    // wall cap does not.
+    // wall cap stops too only with `pause_wall_while_waiting`.
     let mut clock = BudgetClock::new(started, budget);
-    let wall = started.checked_add(Duration::from_secs(wall_seconds(req)));
-    let past = |at: Option<Instant>| at.is_some_and(|at| Instant::now() >= at);
+    let mut wall = BudgetClock::new(started, Duration::from_secs(wall_seconds(req)));
     let mut stop: Option<(StopReason, Instant)> = None;
     let mut killed = false;
     let mut stdout_open = true;
@@ -1338,12 +1350,14 @@ fn run_in(
                 }
             }
             send_input(parser.as_mut(), &stdin_tx, &mut stdin_closed);
-            clock.tick(control.waiting());
+            let waiting = control.waiting();
+            clock.tick(waiting);
+            wall.tick(waiting && req.pause_wall_while_waiting);
             let reason = if control.is_canceled() {
                 Some(StopReason::Stopped)
             } else if clock.spent() {
                 Some(StopReason::Budget)
-            } else if past(wall) {
+            } else if wall.spent() {
                 Some(StopReason::Wall)
             } else {
                 None
@@ -1530,8 +1544,9 @@ fn with_rules(done: LocalAgentEvent, rules: Vec<Rule>) -> LocalAgentEvent {
     }
 }
 
-/// The run's budget, which does not count the time the host takes to
-/// answer a request.
+/// A run clock: the budget, which does not count the time the host takes
+/// to answer a request, or the wall cap (paused only with
+/// `pause_wall_while_waiting`).
 struct BudgetClock {
     started: Instant,
     budget: Duration,
