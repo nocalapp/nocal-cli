@@ -128,7 +128,7 @@ impl Harness {
     /// A new parser for one run, which works in `cwd` (the user's home).
     pub fn parser(self, req: &StartRequest, cwd: &Path) -> Box<dyn StreamParser + Send> {
         match self {
-            Harness::ClaudeCode => Box::new(claude::Parser::new(req)),
+            Harness::ClaudeCode => Box::new(claude::Parser::new_in(req, cwd)),
             Harness::Codex => Box::new(codex::Parser::new(req, cwd)),
             Harness::GeminiCli => Box::new(gemini::Parser::new(req, cwd)),
         }
@@ -163,6 +163,12 @@ pub trait StreamParser {
     /// Events an answer made (a tool call starts, or ends as denied), since
     /// the last call.
     fn take_events(&mut self) -> Vec<LocalAgentEvent> {
+        vec![]
+    }
+    /// Ends every tool call that started and has not ended (`ok` false,
+    /// output `Stopped`). The run calls it once, just before `done`, so
+    /// each `ToolStart` gets exactly one `ToolEnd`.
+    fn close_steps(&mut self) -> Vec<LocalAgentEvent> {
         vec![]
     }
     /// True once the CLI needs no more input: the run closes its stdin.
@@ -369,8 +375,8 @@ pub struct StartRequest {
     /// else the user's home folder.
     #[serde(default)]
     pub work_dir: Option<PathBuf>,
-    /// The hard cap on the run's time, budget pauses included. None: four
-    /// times the budget.
+    /// The hard cap on the run's time, budget pauses included. None: the
+    /// budget (no extra time for pauses).
     #[serde(default)]
     pub wall_seconds: Option<u64>,
 }
@@ -1038,12 +1044,15 @@ pub const MAX_BUDGET_SECONDS: u64 = 1800;
 /// The longest wall cap a run gets, whatever the request says.
 pub const MAX_WALL_SECONDS: u64 = 4 * MAX_BUDGET_SECONDS;
 
-/// The wall cap of a run: `wall_seconds`, else four times the budget; never
-/// under the budget or over `MAX_WALL_SECONDS`.
+/// The wall cap of a run: `wall_seconds`, never under the budget or over
+/// `MAX_WALL_SECONDS`. Without `wall_seconds` (an older API or page) it is
+/// the budget itself, so the run never outlives the API's run token: the
+/// budget clock's pauses then give no extra time.
 pub fn wall_seconds(req: &StartRequest) -> u64 {
-    req.wall_seconds
-        .unwrap_or(req.budget_seconds.saturating_mul(4))
-        .clamp(req.budget_seconds, MAX_WALL_SECONDS.max(req.budget_seconds))
+    match req.wall_seconds {
+        Some(wall) => wall.clamp(req.budget_seconds, MAX_WALL_SECONDS.max(req.budget_seconds)),
+        None => req.budget_seconds,
+    }
 }
 
 /// Checks a requested working folder: absolute, an existing folder, and
@@ -1490,6 +1499,9 @@ fn run_in(
             LocalAgentEvent::failed(error, code)
         }
     };
+    for event in parser.close_steps() {
+        on_event(event);
+    }
     on_event(with_rules(done, added));
     Ok(())
 }

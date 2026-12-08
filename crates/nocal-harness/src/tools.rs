@@ -3,6 +3,8 @@
 //! Shared by the three parsers. See CONTRACT.md.
 
 use std::collections::HashSet;
+use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -32,10 +34,12 @@ pub enum Mode {
     /// The guard: shell, file changes, web and other MCP servers ask.
     #[default]
     Ask,
-    /// File writes and edits run without asking; the rest asks.
+    /// File writes and edits inside the run's working folder run without
+    /// asking, except protected files (`protected_path`); the rest asks.
     AcceptEdits,
-    /// Everything runs without asking. The user's own deny rules still
-    /// apply.
+    /// Everything runs without asking, except edits to protected files,
+    /// edits whose path is unknown and Codex file changes that also grant
+    /// writes elsewhere. The user's own deny rules still apply.
     Auto,
 }
 
@@ -44,15 +48,18 @@ pub enum Mode {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Rule {
-    /// Every file write and edit.
+    /// File writes and edits inside the run's working folder, except
+    /// protected files.
     Edits,
-    /// Shell commands whose words start with `prefix`'s words. Never
-    /// matches a command with `;`, `&`, `|`, `>`, `<`, `$(` or a backtick.
+    /// Shell commands that start with the two words of `prefix` (a program
+    /// and its subcommand), and whose other words are plain
+    /// (`safe_word`). Never matches a command with `;`, `&`, `|`, `>`,
+    /// `<`, `$(` or a backtick.
     Command { prefix: String },
     /// Web fetch and web search.
     Web,
-    /// One other tool, by the CLI's own tool name.
-    Tool { tool: String },
+    /// One MCP tool of one server (never nocal's, never a built-in tool).
+    Tool { server: String, tool: String },
 }
 
 /// The most characters of a rule's prefix or tool name.
@@ -67,7 +74,9 @@ impl Rule {
                 format!("Allow `{prefix}` commands in this conversation")
             }
             Rule::Web => "Allow web access in this conversation".into(),
-            Rule::Tool { tool } => format!("Allow `{tool}` in this conversation"),
+            Rule::Tool { server, tool } => {
+                format!("Allow `{tool}` from `{server}` in this conversation")
+            }
         }
     }
 
@@ -76,12 +85,12 @@ impl Rule {
     pub fn from_value(value: &Value) -> Option<Rule> {
         let rule: Rule = serde_json::from_value(value.clone()).ok()?;
         let ok = match &rule {
-            Rule::Command { prefix } => {
-                !prefix.trim().is_empty()
-                    && prefix.chars().count() <= RULE_CHARS
-                    && plain_command(prefix)
+            // Only a prefix this build would offer itself.
+            Rule::Command { prefix } => command_prefix(prefix).as_deref() == Some(prefix.as_str()),
+            Rule::Tool { server, tool } => {
+                let fine = |t: &str| !t.trim().is_empty() && t.chars().count() <= RULE_CHARS;
+                fine(server) && fine(tool) && server != super::NOCAL_SERVER
             }
-            Rule::Tool { tool } => !tool.trim().is_empty() && tool.chars().count() <= RULE_CHARS,
             Rule::Edits | Rule::Web => true,
         };
         ok.then_some(rule)
@@ -144,80 +153,260 @@ impl Answer {
 /// What kind of action a tool call is, for the ask rules.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Class {
-    /// A shell command, with its text.
+    /// A POSIX shell command, with its text.
     Command(String),
-    Edit,
+    /// A file change: the paths it touches (empty when unknown), and
+    /// whether an Allow also grants writes elsewhere (Codex `grantRoot`).
+    Edit {
+        paths: Vec<PathBuf>,
+        grant: bool,
+    },
     Web,
+    /// A tool of an MCP server other than nocal's.
+    Mcp {
+        server: String,
+        tool: String,
+    },
+    /// Anything else: built-in tools, PowerShell, requests for more access.
     Other,
+}
+
+impl Class {
+    /// A file change of these paths.
+    pub(crate) fn edit(paths: impl IntoIterator<Item = PathBuf>) -> Class {
+        Class::Edit {
+            paths: paths.into_iter().collect(),
+            grant: false,
+        }
+    }
+}
+
+/// Folders an edit always asks for, wherever they are: version control,
+/// the coding agents' own config, editor and git hooks, keys, user config.
+const PROTECTED_DIRS: &[&str] = &[
+    ".git", ".claude", ".codex", ".gemini", ".ssh", ".vscode", ".idea", ".husky", ".config",
+    "Library",
+];
+/// Files an edit always asks for: config that runs code or holds secrets,
+/// shell startup files and agent instruction files.
+const PROTECTED_FILES: &[&str] = &[
+    ".mcp.json",
+    ".envrc",
+    ".npmrc",
+    ".gitconfig",
+    ".netrc",
+    ".zshrc",
+    ".zshenv",
+    ".zprofile",
+    ".zlogin",
+    ".bashrc",
+    ".bash_profile",
+    ".profile",
+    ".bash_login",
+    "CLAUDE.md",
+    "AGENTS.md",
+    "GEMINI.md",
+];
+
+/// True when any part of `path` is a protected folder or file.
+pub(crate) fn protected_path(path: &Path) -> bool {
+    path.components().any(|c| match c {
+        Component::Normal(name) => name
+            .to_str()
+            .is_none_or(|n| PROTECTED_DIRS.contains(&n) || PROTECTED_FILES.contains(&n)),
+        _ => false,
+    })
+}
+
+/// `path` with every symlink resolved: the real path of the nearest folder
+/// that exists, plus the parts that do not exist yet. None when a part is
+/// `..` or `.` after that, or a link that points nowhere.
+pub(crate) fn real_path(path: &Path) -> Option<PathBuf> {
+    let mut rest = vec![];
+    let mut at = path.to_path_buf();
+    loop {
+        if let Ok(real) = std::fs::canonicalize(&at) {
+            let mut out = real;
+            for part in rest.iter().rev() {
+                out.push(part);
+            }
+            return Some(out);
+        }
+        // A link whose target is missing: writing it would write there.
+        if std::fs::symlink_metadata(&at).is_ok() {
+            return None;
+        }
+        match at.components().next_back()? {
+            Component::Normal(name) => rest.push(name.to_os_string()),
+            _ => return None,
+        }
+        at = at.parent()?.to_path_buf();
+    }
+}
+
+/// Where one edit lands, for the guard.
+enum Place {
+    /// Inside the working folder, not protected.
+    Inside,
+    /// Outside the working folder, not protected.
+    Outside,
+    /// Protected, unknown or unresolvable: always asks.
+    Ask,
+}
+
+fn place(paths: &[PathBuf], root: &Path) -> Place {
+    if paths.is_empty() {
+        return Place::Ask;
+    }
+    let mut inside = true;
+    for path in paths {
+        let full = if path.is_absolute() {
+            path.clone()
+        } else {
+            root.join(path)
+        };
+        let Some(real) = real_path(&full) else {
+            return Place::Ask;
+        };
+        if protected_path(&real) || protected_path(&full) {
+            return Place::Ask;
+        }
+        inside &= real.starts_with(root);
+    }
+    if inside {
+        Place::Inside
+    } else {
+        Place::Outside
+    }
 }
 
 /// Shell text that joins, pipes, redirects or substitutes commands. A
 /// command with any of these never matches a prefix rule.
 const UNSAFE_SHELL: &[&str] = &[";", "&", "|", ">", "<", "$(", "`", "\n", "\r"];
 
-/// Programs that run another command: a prefix rule for one of them would
-/// allow anything.
-const WRAPPERS: &[&str] = &[
-    "sh", "bash", "zsh", "fish", "dash", "eval", "exec", "sudo", "doas", "env", "xargs", "nohup",
-    "command", "time", "nice", "timeout", "watch", "su",
+/// Programs that never get a command rule: interpreters and runners,
+/// programs that run another command, and programs whose arguments alone
+/// can run code, write anywhere or reach the network.
+const NO_RULE: &[&str] = &[
+    // Interpreters and shells.
+    "python",
+    "python3",
+    "node",
+    "deno",
+    "bun",
+    "ruby",
+    "perl",
+    "php",
+    "lua",
+    "osascript",
+    "pwsh",
+    "powershell",
+    "cmd",
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "dash",
+    "ksh",
+    // Wrappers.
+    "env",
+    "sudo",
+    "doas",
+    "su",
+    "xargs",
+    "nohup",
+    "time",
+    "timeout",
+    "nice",
+    "exec",
+    "eval",
+    "source",
+    ".",
+    "npx",
+    "bunx",
+    "uvx",
+    "pnpx",
+    "stdbuf",
+    "script",
+    "parallel",
+    "flock",
+    "caffeinate",
+    "arch",
+    "busybox",
+    "ssh",
+    "command",
+    "builtin",
+    "watch",
+    // Arguments that run code or write anywhere.
+    "find",
+    "sed",
+    "awk",
+    "gawk",
+    "curl",
+    "wget",
+    "rm",
+    "mv",
+    "cp",
+    "dd",
+    "chmod",
+    "chown",
+    "ln",
+    "tee",
+    "make",
 ];
 
 fn plain_command(command: &str) -> bool {
     !UNSAFE_SHELL.iter().any(|s| command.contains(s))
 }
 
-/// The rule prefix for a command: its first word, plus a second word that
-/// reads like a subcommand (`npm test`, `git status`). None for a compound
-/// command, an env assignment or a program that runs other commands.
+/// A word a command rule lets through after its prefix: letters, digits
+/// and `._/:@%+,-` only. No `=`, quotes, `$`, globs, brackets, `~`, `!`,
+/// `#` or backslash.
+pub(crate) fn safe_word(word: &str) -> bool {
+    !word.is_empty()
+        && word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._/:@%+,-".contains(c))
+}
+
+/// A subcommand: starts with a letter or digit, then letters, digits,
+/// `-`, `_` or `:`. Never a flag.
+fn subcommand(word: &str) -> bool {
+    word.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_:".contains(c))
+}
+
+/// The rule prefix for a command: `program subcommand` (`npm test`,
+/// `git status`). None for a compound command, a program in `NO_RULE`, a
+/// command with no subcommand, or one with a word that is not plain.
 pub(crate) fn command_prefix(command: &str) -> Option<String> {
     let command = command.trim();
-    if command.is_empty() || !plain_command(command) || command.chars().count() > RULE_CHARS {
+    if !plain_command(command) || command.chars().count() > RULE_CHARS {
         return None;
     }
     let words: Vec<&str> = command.split_whitespace().collect();
-    let first = *words.first()?;
-    let name = first.rsplit('/').next().unwrap_or(first);
-    if first.contains('=') || WRAPPERS.contains(&name) {
+    let (&program, &sub) = (words.first()?, words.get(1)?);
+    let name = program.rsplit('/').next().unwrap_or(program);
+    if !safe_word(program) || NO_RULE.contains(&name) || !subcommand(sub) {
         return None;
     }
-    let sub = words.get(1).filter(|w| {
-        !w.starts_with('-')
-            && w.chars().any(|c| c.is_ascii_alphabetic())
-            && w.chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ':')
-    });
-    Some(match sub {
-        Some(sub) => format!("{first} {sub}"),
-        None => first.to_string(),
-    })
+    if !words[2..].iter().all(|w| safe_word(w)) {
+        return None;
+    }
+    Some(format!("{program} {sub}"))
 }
 
-/// True when `command`'s words start with `prefix`'s words.
+/// True when `command` starts with `prefix`'s two words and the rest of
+/// its words are plain.
 fn command_matches(prefix: &str, command: &str) -> bool {
     let want: Vec<&str> = prefix.split_whitespace().collect();
     let have: Vec<&str> = command.split_whitespace().collect();
-    plain_command(command) && !want.is_empty() && have.starts_with(&want)
-}
-
-/// The rule a `Permission` event offers. None for a compound command, and
-/// for a request for more access.
-pub(crate) fn offer(tool: &str, class: &Class) -> Option<Rule> {
-    match class {
-        Class::Command(command) => command_prefix(command).map(|prefix| Rule::Command { prefix }),
-        Class::Edit => Some(Rule::Edits),
-        Class::Web => Some(Rule::Web),
-        Class::Other if tool.is_empty() || tool == "request_permissions" => None,
-        Class::Other => Some(Rule::Tool { tool: tool.into() }),
-    }
-}
-
-fn rule_matches(rule: &Rule, tool: &str, class: &Class) -> bool {
-    match (rule, class) {
-        (Rule::Edits, Class::Edit) | (Rule::Web, Class::Web) => true,
-        (Rule::Command { prefix }, Class::Command(command)) => command_matches(prefix, command),
-        (Rule::Tool { tool: t }, Class::Other) => t == tool,
-        _ => false,
-    }
+    want.len() == 2
+        && plain_command(command)
+        && have.starts_with(&want)
+        && have[2..].iter().all(|w| safe_word(w))
 }
 
 /// The run's mode and rules: whether a request runs without asking.
@@ -225,33 +414,74 @@ fn rule_matches(rule: &Rule, tool: &str, class: &Class) -> bool {
 pub(crate) struct Guard {
     mode: Mode,
     rules: Vec<Rule>,
+    /// The run's working folder, resolved: the scope of edit rules.
+    root: PathBuf,
 }
 
 impl Guard {
-    pub(crate) fn new(req: &super::StartRequest) -> Self {
+    /// The guard for a run in `work_dir`.
+    pub(crate) fn new(req: &super::StartRequest, work_dir: &Path) -> Self {
         Guard {
             mode: req.mode,
             rules: req.allow_rules.clone(),
+            root: real_path(work_dir).unwrap_or_else(|| work_dir.to_path_buf()),
         }
     }
 
     /// True when the request runs without an ask.
-    pub(crate) fn allows(&self, tool: &str, class: &Class) -> bool {
-        match self.mode {
-            Mode::Auto => return true,
-            Mode::AcceptEdits if *class == Class::Edit => return true,
-            _ => {}
+    pub(crate) fn allows(&self, class: &Class) -> bool {
+        if let Class::Edit { paths, grant } = class {
+            if *grant {
+                return false;
+            }
+            return match (place(paths, &self.root), self.mode) {
+                (Place::Ask, _) => false,
+                (_, Mode::Auto) | (Place::Inside, Mode::AcceptEdits) => true,
+                (Place::Inside, Mode::Ask) => self.rules.contains(&Rule::Edits),
+                (Place::Outside, _) => false,
+            };
         }
-        self.rules.iter().any(|r| rule_matches(r, tool, class))
+        self.mode == Mode::Auto || self.rules.iter().any(|r| rule_matches(r, class))
+    }
+
+    /// The rule a `Permission` event offers: None for a compound command
+    /// or one in `NO_RULE`, a built-in tool, a request for more access, and
+    /// an edit an edit rule would not cover.
+    pub(crate) fn offer(&self, class: &Class) -> Option<Rule> {
+        match class {
+            Class::Command(command) => {
+                command_prefix(command).map(|prefix| Rule::Command { prefix })
+            }
+            Class::Edit { paths, grant } => {
+                (!grant && matches!(place(paths, &self.root), Place::Inside)).then_some(Rule::Edits)
+            }
+            Class::Web => Some(Rule::Web),
+            Class::Mcp { server, tool } if server != super::NOCAL_SERVER => Some(Rule::Tool {
+                server: server.clone(),
+                tool: tool.clone(),
+            }),
+            Class::Mcp { .. } | Class::Other => None,
+        }
     }
 
     /// Adds the rule of a request the user allowed for the conversation.
-    pub(crate) fn add(&mut self, tool: &str, class: &Class) {
-        if let Some(rule) = offer(tool, class)
+    pub(crate) fn add(&mut self, class: &Class) {
+        if let Some(rule) = self.offer(class)
             && !self.rules.contains(&rule)
         {
             self.rules.push(rule);
         }
+    }
+}
+
+fn rule_matches(rule: &Rule, class: &Class) -> bool {
+    match (rule, class) {
+        (Rule::Web, Class::Web) => true,
+        (Rule::Command { prefix }, Class::Command(command)) => command_matches(prefix, command),
+        (Rule::Tool { server, tool }, Class::Mcp { server: s, tool: t }) => {
+            server == s && tool == t
+        }
+        _ => false,
     }
 }
 
@@ -358,6 +588,20 @@ pub(crate) fn content_text(content: &Value) -> String {
     }
 }
 
+/// A unified diff of a deleted file: every old line as `-`.
+pub(crate) fn deleted_diff(path: &str, old: &str) -> String {
+    let lines: Vec<&str> = old.lines().collect();
+    let mut out = format!(
+        "--- {path}\n+++ /dev/null\n@@ -{},{} +0,0 @@\n",
+        usize::from(!lines.is_empty()),
+        lines.len()
+    );
+    for line in lines {
+        out.push_str(&format!("-{line}\n"));
+    }
+    out
+}
+
 /// A unified diff from an old and a new text. The CLI gives no line
 /// numbers, so each hunk starts at line 1.
 pub(crate) fn text_diff(path: &str, pairs: &[(Option<&str>, &str)]) -> String {
@@ -403,7 +647,15 @@ struct Call {
 pub(crate) struct Tools {
     calls: Vec<(String, Call)>,
     ended: HashSet<String>,
+    /// Calls to start soon, unless an ask for them comes first.
+    later: Vec<(String, Instant)>,
 }
+
+/// How long a call waits in `Tools::later` for an ask.
+pub(crate) const START_WAIT: Duration = Duration::from_millis(250);
+
+/// The `ToolEnd` output of a call the run ended while it ran.
+pub const STOPPED: &str = "Stopped";
 
 impl Tools {
     /// Notes a call. A known call only gains a parent it lacked.
@@ -469,6 +721,7 @@ impl Tools {
         if !self.known(id) {
             return vec![];
         }
+        self.wait(id);
         let mut events = self.start(id);
         self.calls.retain(|(k, _)| k != id);
         self.ended.insert(id.to_string());
@@ -486,5 +739,45 @@ impl Tools {
     /// A call the user denied: `ToolStart`, then `ToolEnd` with `Denied`.
     pub(crate) fn deny(&mut self, id: &str) -> Vec<LocalAgentEvent> {
         self.end(id, false, DENIED, None)
+    }
+
+    /// Starts `id` after `START_WAIT`, unless `wait` takes it back first.
+    pub(crate) fn start_later(&mut self, id: &str) {
+        if self.known(id) && !self.later.iter().any(|(k, _)| k == id) {
+            self.later.push((id.to_string(), Instant::now()));
+        }
+    }
+
+    /// An ask came for `id`: it starts only once allowed.
+    pub(crate) fn wait(&mut self, id: &str) {
+        self.later.retain(|(k, _)| k != id);
+    }
+
+    /// Starts the calls in `later`: all of them, or only those that waited
+    /// `START_WAIT`.
+    pub(crate) fn start_due(&mut self, all: bool) -> Vec<LocalAgentEvent> {
+        let due: Vec<String> = self
+            .later
+            .iter()
+            .filter(|(_, at)| all || at.elapsed() >= START_WAIT)
+            .map(|(k, _)| k.clone())
+            .collect();
+        self.later.retain(|(k, _)| !due.contains(k));
+        due.iter().flat_map(|id| self.start(id)).collect()
+    }
+
+    /// Ends every call that started and has not ended: `ok` false, output
+    /// `Stopped`. The run calls it before `done`.
+    pub(crate) fn close_open(&mut self) -> Vec<LocalAgentEvent> {
+        self.later.clear();
+        let open: Vec<String> = self
+            .calls
+            .iter()
+            .filter(|(_, c)| c.started)
+            .map(|(k, _)| k.clone())
+            .collect();
+        open.iter()
+            .flat_map(|id| self.end(id, false, STOPPED, None))
+            .collect()
     }
 }

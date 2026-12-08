@@ -1436,7 +1436,7 @@ fn prompt_unavailable_is_501_and_not_listed() {
 
 // --- permission requests ----------------------------------------------------
 
-/// A fake Claude Code that asks to run `rm x`, logs what it reads to
+/// A fake Claude Code that asks to run `npm test`, logs what it reads to
 /// `stdin.log`, then ends with the answer as its result. It ignores
 /// SIGTERM, so a stop's denial still reaches the log.
 #[cfg(unix)]
@@ -1446,7 +1446,7 @@ read -r l; printf '%s\n' "$l" >> "$log"
 echo '{"type":"control_response","response":{"subtype":"success","request_id":"nocal_init","response":{}}}'
 read -r l; printf '%s\n' "$l" >> "$log"
 echo '{"type":"system","subtype":"init","model":"claude-test"}'
-echo '{"type":"control_request","request_id":"perm-1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"rm x"},"tool_use_id":"tu1"}}'
+echo '{"type":"control_request","request_id":"perm-1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"npm test"},"tool_use_id":"tu1"}}'
 read -r l; printf '%s\n' "$l" >> "$log"
 echo '{"type":"result","subtype":"success","is_error":false,"result":"answered"}'"#;
 
@@ -1522,7 +1522,7 @@ fn a_permission_event_is_streamed_and_answered() {
         let (ask, _keep, rest) = run_until_ask(&w, "run-ask");
         assert_eq!(
             ask,
-            json!({"type":"permission","id":"p1","tool":"Bash","title":"Run a command","detail":"rm x","rule":{"kind":"command","prefix":"rm x"},"ruleLabel":"Allow `rm x` commands in this conversation"})
+            json!({"type":"permission","id":"p1","tool":"Bash","title":"Run a command","detail":"npm test","rule":{"kind":"command","prefix":"npm test"},"ruleLabel":"Allow `npm test` commands in this conversation"})
         );
         // A bad body is refused and leaves the request open.
         let bad = answer(&w, "run-ask", "p1", r#"{"allow":"yes"}"#);
@@ -1744,7 +1744,7 @@ fn a_permission_answer_takes_scope_and_message() {
     assert_eq!(last["type"], "done");
     assert_eq!(
         last["allowRules"],
-        json!([{"kind": "command", "prefix": "rm x"}])
+        json!([{"kind": "command", "prefix": "npm test"}])
     );
     assert_eq!(answer_seen(&w).as_deref(), Some("allow"));
 }

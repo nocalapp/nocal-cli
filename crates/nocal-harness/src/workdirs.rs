@@ -97,9 +97,20 @@ fn claude_dirs(projects: &Path) -> Vec<(PathBuf, SystemTime)> {
     let Ok(entries) = std::fs::read_dir(projects) else {
         return vec![];
     };
+    // The most recently changed project folders first: a new session file
+    // changes its folder's time.
+    let mut folders: Vec<(PathBuf, SystemTime)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let meta = e.metadata().ok()?;
+            meta.is_dir()
+                .then(|| (e.path(), meta.modified().unwrap_or(SystemTime::UNIX_EPOCH)))
+        })
+        .collect();
+    folders.sort_by_key(|f| std::cmp::Reverse(f.1));
     let mut out = vec![];
-    for entry in entries.flatten().take(MAX_FILES) {
-        let mut files = jsonl_files(&entry.path());
+    for (folder, _) in folders.into_iter().take(MAX_FILES) {
+        let mut files = jsonl_files(&folder);
         files.sort_by_key(|f| std::cmp::Reverse(f.1));
         let Some((newest, at)) = files.into_iter().next() else {
             continue;
@@ -149,12 +160,14 @@ fn codex_dirs(sessions: &Path) -> Vec<(PathBuf, SystemTime)> {
         .collect()
 }
 
+/// The `cwd` of the first line that has one, in the file's first
+/// `READ_BYTES`.
 fn first_cwd(path: &Path) -> Option<PathBuf> {
     let file = std::fs::File::open(path).ok()?;
     let mut bytes = vec![];
     file.take(READ_BYTES).read_to_end(&mut bytes).ok()?;
     let text = String::from_utf8_lossy(&bytes);
-    cwd_of(text.lines().next()?)
+    text.lines().find_map(cwd_of)
 }
 
 /// `2026-12-08T10:00:00Z`.

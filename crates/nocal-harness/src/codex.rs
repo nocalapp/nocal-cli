@@ -161,7 +161,6 @@ const ID_STEER: u64 = 100;
 struct Open {
     request_id: Value,
     ask: Ask,
-    tool: String,
     class: Class,
     /// The item (tool call) it is for, and its turn.
     item: Option<String>,
@@ -223,7 +222,7 @@ impl Parser {
             withdrawn: vec![],
             changes: Map::new(),
             pending: Pending::default(),
-            guard: Guard::new(req),
+            guard: Guard::new(req, cwd),
             tools: Tools::default(),
             output: HashMap::new(),
             out: vec![],
@@ -372,6 +371,28 @@ impl Parser {
         }
     }
 
+    /// The paths of a file change item, from its `item/started`, resolved
+    /// against the working folder. Empty when unknown.
+    fn change_paths(&self, item: Option<&str>) -> Vec<PathBuf> {
+        let Some(changes) = item
+            .and_then(|i| self.changes.get(i))
+            .and_then(Value::as_array)
+        else {
+            return vec![];
+        };
+        let mut paths = vec![];
+        for c in changes {
+            let Some(path) = c["path"].as_str() else {
+                return vec![];
+            };
+            paths.push(Path::new(&self.cwd).join(path));
+            if let Some(to) = move_path(c) {
+                paths.push(Path::new(&self.cwd).join(to));
+            }
+        }
+        paths
+    }
+
     /// True for a notification about another thread (a subagent's).
     fn other_thread(&self, params: &Value) -> bool {
         match (params["threadId"].as_str(), &self.thread) {
@@ -458,15 +479,7 @@ impl Parser {
                 let paths: Vec<&str> = changes.iter().filter_map(|c| c["path"].as_str()).collect();
                 let diff = changes
                     .iter()
-                    .filter_map(|c| {
-                        let path = c["path"].as_str().unwrap_or_default();
-                        let diff = c["diff"].as_str().filter(|d| !d.is_empty())?;
-                        Some(if diff.starts_with("---") {
-                            diff.to_string()
-                        } else {
-                            format!("--- {path}\n+++ {path}\n{diff}")
-                        })
-                    })
+                    .filter_map(change_diff)
                     .collect::<Vec<_>>()
                     .join("\n");
                 self.tools
@@ -583,19 +596,43 @@ impl Parser {
         };
         let class = match &ask {
             Ask::Decision if title == TITLE_COMMAND => Class::Command(text("command")),
-            Ask::Decision => Class::Edit,
-            _ => Class::Other,
+            // A non-empty `grantRoot`: Allow also lets it write elsewhere.
+            Ask::Decision => Class::Edit {
+                paths: self.change_paths(item.as_deref()),
+                grant: !text("grantRoot").is_empty(),
+            },
+            Ask::Elicitation => match params["_meta"]["tool_name"].as_str() {
+                Some(name) => Class::Mcp {
+                    server: text("serverName"),
+                    tool: name.to_string(),
+                },
+                None => Class::Other,
+            },
+            Ask::Permissions(_) => Class::Other,
         };
+        // The call is known from here: a deny gives it `ToolStart` and
+        // `ToolEnd`, and its later `item/started` adds nothing.
+        if let (Some(i), Ask::Decision) = (&item, &ask) {
+            let shown = if title == TITLE_COMMAND {
+                text("command")
+            } else {
+                self.change_paths(Some(i))
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+            self.tools.add(i, &tool, title.to_string(), &shown, None);
+        }
         let open = Open {
             request_id: id.clone(),
             ask,
-            tool: tool.clone(),
             class,
             item,
             turn,
         };
         // The run's mode or rules allow it: no ask.
-        if self.guard.allows(&open.tool, &open.class) {
+        if self.guard.allows(&open.class) {
             self.input
                 .push(json!({ "id": id, "result": allow(&open.ask, Scope::Once) }).to_string());
             return open
@@ -614,10 +651,46 @@ impl Parser {
                 .map(|i| self.tools.deny(i))
                 .unwrap_or_default();
         }
-        let rule = tools::offer(&open.tool, &open.class);
+        let rule = self.guard.offer(&open.class);
         let pid = self.pending.add(open);
         vec![super::permission(pid, &tool, title, &detail, rule)]
     }
+}
+
+/// Where an update moves the file to, if it does.
+fn move_path(change: &Value) -> Option<&str> {
+    let kind = &change["kind"];
+    kind["move_path"]
+        .as_str()
+        .or(kind["movePath"].as_str())
+        .filter(|p| !p.is_empty())
+}
+
+/// One change's unified diff. For `add` Codex gives the new file's text and
+/// for `delete` the old one's; for `update` a unified diff.
+fn change_diff(change: &Value) -> Option<String> {
+    let path = change["path"].as_str().unwrap_or_default();
+    let text = change["diff"].as_str().unwrap_or_default();
+    let kind = change["kind"]["type"]
+        .as_str()
+        .or(change["kind"].as_str())
+        .unwrap_or("update");
+    let diff = match kind {
+        "add" => tools::text_diff(path, &[(None, text)]),
+        "delete" => tools::deleted_diff(path, text),
+        _ => {
+            let body = if text.starts_with("---") || text.is_empty() {
+                text.to_string()
+            } else {
+                format!("--- {path}\n+++ {path}\n{text}")
+            };
+            match move_path(change) {
+                Some(to) => format!("Moved {path} to {to}\n{body}"),
+                None => body,
+            }
+        }
+    };
+    (!diff.trim().is_empty()).then_some(diff)
 }
 
 impl StreamParser for Parser {
@@ -643,18 +716,19 @@ impl StreamParser for Parser {
             return self.server_request(&v);
         }
         let params = &v["params"];
+        // Codex took a request back (the turn ended some other way). Any
+        // thread's: a subagent's requests come to the host too.
+        if method == Some("serverRequest/resolved") {
+            let rid = &params["requestId"];
+            let gone = self.pending.withdraw(|o| o.request_id == *rid);
+            self.withdrawn.extend(gone);
+            return vec![];
+        }
         if self.other_thread(params) {
             return vec![];
         }
         match method {
             Some("item/started") => self.item_started(&params["item"]),
-            // Codex took a request back (the turn ended some other way).
-            Some("serverRequest/resolved") => {
-                let rid = &params["requestId"];
-                let gone = self.pending.withdraw(|o| o.request_id == *rid);
-                self.withdrawn.extend(gone);
-                vec![]
-            }
             Some("item/agentMessage/delta") => match params["delta"].as_str() {
                 Some(text) if !text.is_empty() => {
                     vec![LocalAgentEvent::TextDelta { text: text.into() }]
@@ -744,7 +818,7 @@ impl StreamParser for Parser {
         let item = open.item.clone().unwrap_or_default();
         let result = if answer.allow {
             if answer.scope == Scope::Conversation {
-                self.guard.add(&open.tool, &open.class);
+                self.guard.add(&open.class);
             }
             let events = self.tools.start(&item);
             self.out.extend(events);
@@ -777,6 +851,10 @@ impl StreamParser for Parser {
 
     fn take_events(&mut self) -> Vec<LocalAgentEvent> {
         std::mem::take(&mut self.out)
+    }
+
+    fn close_steps(&mut self) -> Vec<LocalAgentEvent> {
+        self.tools.close_open()
     }
 
     fn input_done(&self) -> bool {

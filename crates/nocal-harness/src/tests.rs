@@ -984,10 +984,8 @@ fn claude_asks_the_user_even_for_a_safe_tool_its_rules_sent() {
             tool: "Read".into(),
             title: "Use Read".into(),
             detail: "file_path: /h/a".into(),
-            rule: Some(Rule::Tool {
-                tool: "Read".into()
-            }),
-            rule_label: Some("Allow `Read` in this conversation".into()),
+            rule: None,
+            rule_label: None,
         }]
     );
     assert!(inputs(parser.as_mut()).is_empty());
@@ -2654,7 +2652,8 @@ fn start_request_reads_the_new_fields_and_drops_unknown_rules() {
         (old.mode, old.allow_rules.len(), old.work_dir.clone()),
         (Mode::Ask, 0, None)
     );
-    assert_eq!(wall_seconds(&old), 120);
+    // No wall cap given: the budget, so the run never outlives its token.
+    assert_eq!(wall_seconds(&old), 30);
     // Never under the budget, never over the cap.
     let mut r = old.clone();
     r.wall_seconds = Some(1);
@@ -2671,7 +2670,8 @@ fn command_rules_take_the_first_words_of_plain_commands_only() {
         Some("npm test")
     );
     assert_eq!(command_prefix("git status").as_deref(), Some("git status"));
-    assert_eq!(command_prefix("ls -la").as_deref(), Some("ls"));
+    // A program with no subcommand gets no rule.
+    assert_eq!(command_prefix("ls -la"), None);
     assert_eq!(
         command_prefix("cargo build --release").as_deref(),
         Some("cargo build")
@@ -2739,6 +2739,8 @@ fn claude_tool_calls_give_start_and_end_with_output_and_diff() {
         )),
         []
     );
+    // The hook lets it pass; it starts with the next line that is not its
+    // ask (or after a short wait).
     assert_eq!(
         parser.line(&claude_hook_for(
             "h1",
@@ -2746,7 +2748,7 @@ fn claude_tool_calls_give_start_and_end_with_output_and_diff() {
             json!({"file_path": "/h/a.txt"}),
             "t1"
         )),
-        [start_ev("t1", "Read", TITLE_READ, "/h/a.txt", None)]
+        []
     );
     assert_eq!(
         parser.line(&tool_result(
@@ -2755,7 +2757,10 @@ fn claude_tool_calls_give_start_and_end_with_output_and_diff() {
             false,
             json!({})
         )),
-        [end_ev("t1", true, "one\ntwo", None)]
+        [
+            start_ev("t1", "Read", TITLE_READ, "/h/a.txt", None),
+            end_ev("t1", true, "one\ntwo", None)
+        ]
     );
     // An edit asks; allowed, it starts; its result carries Claude Code's patch.
     let edit = json!({"file_path": "/h/b.txt", "old_string": "a", "new_string": "b"});
@@ -2814,7 +2819,10 @@ fn claude_tool_calls_give_start_and_end_with_output_and_diff() {
     ));
     assert_eq!(
         parser.line(&tool_result("t4", json!("bad glob"), true, json!({}))),
-        [end_ev("t4", false, "bad glob", None)]
+        [
+            start_ev("t4", "Glob", TITLE_FIND, "*.rs", None),
+            end_ev("t4", false, "bad glob", None)
+        ]
     );
 }
 
@@ -2835,14 +2843,17 @@ fn claude_subagent_calls_nest_and_nocal_tools_and_todos() {
             json!({"prompt": "go"}),
             "a1"
         )),
+        []
+    );
+    assert_eq!(
+        parser.line(&assistant_tool(
+            "s1",
+            "Grep",
+            json!({"pattern": "fn main", "path": "/h"}),
+            Some("a1"),
+        )),
         [start_ev("a1", "Agent", TITLE_SUBAGENT, "Look around", None)]
     );
-    parser.line(&assistant_tool(
-        "s1",
-        "Grep",
-        json!({"pattern": "fn main", "path": "/h"}),
-        Some("a1"),
-    ));
     assert_eq!(
         parser.line(&claude_hook_for(
             "h2",
@@ -2850,6 +2861,11 @@ fn claude_subagent_calls_nest_and_nocal_tools_and_todos() {
             json!({"pattern": "fn main"}),
             "s1"
         )),
+        []
+    );
+    std::thread::sleep(tools::START_WAIT);
+    assert_eq!(
+        parser.take_events(),
         [start_ev(
             "s1",
             "Grep",
@@ -3035,7 +3051,8 @@ fn claude_modes_and_start_rules_skip_the_ask() {
     let rules = vec![
         Rule::Web,
         Rule::Tool {
-            tool: "mcp__github__create_issue".into(),
+            server: "github".into(),
+            tool: "create_issue".into(),
         },
     ];
     let mut ruled = Harness::ClaudeCode.parser(
@@ -3476,12 +3493,8 @@ fn the_budget_waits_while_a_request_is_open_and_done_carries_the_rules() {
             allow_rules,
             ..
         }) => {
-            assert_eq!(
-                allow_rules,
-                &[Rule::Command {
-                    prefix: "rm x".into()
-                }]
-            );
+            // `rm` never gets a command rule.
+            assert_eq!(allow_rules, &[]);
         }
         other => panic!("{other:?}: {events:?}"),
     }
@@ -3558,4 +3571,623 @@ fn recent_work_dirs_read_claude_and_codex_sessions() {
     assert_eq!(recent_work_dirs_in(&home, &var), []);
     // No folders at all: an empty list.
     assert_eq!(recent_work_dirs_in(&tmp.0.join("nobody"), &|_| None), []);
+}
+
+// Security review fixes.
+
+fn edit_guard(mode: Mode, rules: Vec<Rule>, root: &Path) -> tools::Guard {
+    tools::Guard::new(&with_mode(request("r", None, 30), mode, rules), root)
+}
+
+#[test]
+fn edits_run_alone_only_inside_the_work_dir_and_never_for_protected_files() {
+    use tools::Class;
+    let tmp = TempDir::new();
+    let root = tmp.0.join("proj");
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    let outside = tmp.0.join("other");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+    std::os::unix::fs::symlink(tmp.0.join("nowhere"), root.join("dangling")).unwrap();
+    let edit = |p: PathBuf| Class::edit([p]);
+    for mode in [Mode::AcceptEdits, Mode::Ask] {
+        let rules = if mode == Mode::Ask {
+            vec![Rule::Edits]
+        } else {
+            vec![]
+        };
+        let guard = edit_guard(mode, rules, &root);
+        // Inside, new files and folders included.
+        assert!(guard.allows(&edit(root.join("src/main.rs"))), "{mode:?}");
+        assert!(guard.allows(&edit(root.join("new/dir/f.txt"))), "{mode:?}");
+        assert!(
+            guard.allows(&Class::edit([PathBuf::from("src/rel.rs")])),
+            "{mode:?}"
+        );
+        // Outside, through a link, `..`, or a link to nowhere: ask.
+        for p in [
+            outside.join("f"),
+            root.join("link/f"),
+            root.join("../other/f"),
+            root.join("dangling"),
+        ] {
+            assert!(!guard.allows(&edit(p.clone())), "{mode:?} {p:?}");
+        }
+    }
+    // Protected files ask in every mode, Auto too.
+    for mode in [Mode::Ask, Mode::AcceptEdits, Mode::Auto] {
+        let guard = edit_guard(mode, vec![Rule::Edits], &root);
+        for p in [
+            ".git/hooks/pre-commit",
+            ".claude/settings.json",
+            ".vscode/tasks.json",
+            ".husky/pre-push",
+            "sub/.mcp.json",
+            ".envrc",
+            "CLAUDE.md",
+            "docs/AGENTS.md",
+            ".zshrc",
+        ] {
+            assert!(!guard.allows(&edit(root.join(p))), "{mode:?} {p}");
+            assert_eq!(guard.offer(&edit(root.join(p))), None, "{p}");
+        }
+        // Unknown path: ask.
+        assert!(!guard.allows(&Class::edit([])), "{mode:?}");
+        // A Codex change that also grants writes elsewhere: ask, no rule.
+        let grant = Class::Edit {
+            paths: vec![root.join("src/a.rs")],
+            grant: true,
+        };
+        assert!(!guard.allows(&grant), "{mode:?}");
+        assert_eq!(guard.offer(&grant), None);
+    }
+    // Auto still runs an edit outside the folder; the edit rule offers only inside.
+    let guard = edit_guard(Mode::Auto, vec![], &root);
+    assert!(guard.allows(&edit(outside.join("f"))));
+    assert_eq!(guard.offer(&edit(outside.join("f"))), None);
+    assert_eq!(guard.offer(&edit(root.join("a.txt"))), Some(Rule::Edits));
+}
+
+#[test]
+fn claude_edits_use_the_run_work_dir_and_forced_asks_reach_the_person() {
+    let tmp = TempDir::new();
+    let root = std::fs::canonicalize(&tmp.0).unwrap();
+    let req = with_mode(request("r", None, 30), Mode::Auto, vec![]);
+    let mut parser = Harness::ClaudeCode.parser(&req, &root);
+    parser.take_input();
+    let hook = |parser: &mut Box<dyn StreamParser + Send>, input: Value| {
+        parser.line(&claude_hook_for("h", "Write", input, "t"));
+        inputs(parser.as_mut())[0]["response"]["response"]["hookSpecificOutput"]
+            ["permissionDecision"]
+            .clone()
+    };
+    assert_eq!(
+        hook(&mut parser, json!({"file_path": root.join("a.txt")})),
+        Value::Null
+    );
+    assert_eq!(
+        hook(
+            &mut parser,
+            json!({"file_path": root.join(".claude/settings.json")})
+        ),
+        "ask"
+    );
+    // Claude Code's own safety check asks: never answered by the mode.
+    let ask = json!({
+        "type": "control_request", "request_id": "r1",
+        "request": {
+            "subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "npm test"},
+            "tool_use_id": "t1", "decision_reason_type": "safetyCheck", "classifier_approvable": true
+        }
+    })
+    .to_string();
+    let events = core(parser.line(&ask));
+    assert!(
+        matches!(
+            &events[..],
+            [LocalAgentEvent::Permission { rule: None, .. }]
+        ),
+        "{events:?}"
+    );
+    assert!(inputs(parser.as_mut()).is_empty());
+    // An ask without such a reason: Auto answers it.
+    let plain = claude_ask_for("r2", "Bash", json!({"command": "npm test"}), "t2");
+    assert!(core(parser.line(&plain)).is_empty());
+    assert_eq!(
+        inputs(parser.as_mut())[0]["response"]["response"]["behavior"],
+        "allow"
+    );
+}
+
+#[test]
+fn command_rules_need_plain_words_and_a_program_that_can_have_one() {
+    use tools::command_prefix;
+    // Only `program subcommand`.
+    assert_eq!(
+        command_prefix("cargo test --lib").as_deref(),
+        Some("cargo test")
+    );
+    assert_eq!(command_prefix("npm run build").as_deref(), Some("npm run"));
+    for no in [
+        "ls -la",
+        "git -c core.pager=x log",
+        "git -C /x status",
+        "git --exec-path=/x status",
+        "python3 x.py",
+        "node -e x",
+        "npx foo bar",
+        "find . -delete",
+        "sed -i s/a/b/ f",
+        "curl https://x",
+        "make all",
+        "rm -rf x",
+        "/usr/bin/env npm test",
+        "xargs rm",
+        "npm test --x=1",
+        "npm test '$HOME'",
+        "npm test *.rs",
+        "npm test ~/x",
+    ] {
+        assert_eq!(command_prefix(no), None, "{no}");
+    }
+    // A matching command needs plain words after the prefix too.
+    let guard = edit_guard(
+        Mode::Ask,
+        vec![Rule::Command {
+            prefix: "cargo test".into(),
+        }],
+        Path::new("/h"),
+    );
+    let cmd = |c: &str| tools::Class::Command(c.into());
+    assert!(guard.allows(&cmd("cargo test")));
+    assert!(guard.allows(&cmd("cargo test --lib -p nocal-harness")));
+    for no in [
+        "cargo test --config=x",
+        "cargo test \"x y\"",
+        "cargo test $X",
+        "cargo test x*",
+        "cargo test {a,b}",
+        "cargo test ~x",
+        "cargo test !x",
+        "cargo test #x",
+        "cargo test a\\b",
+        "cargo test (x)",
+        "cargo testing",
+        "cargo test; rm x",
+    ] {
+        assert!(!guard.allows(&cmd(no)), "{no}");
+    }
+    // A stored rule this build would not offer is dropped.
+    let rules: Vec<Rule> = tools::lenient_rules(json!([
+        {"kind": "command", "prefix": "rm x"},
+        {"kind": "command", "prefix": "npm"},
+        {"kind": "command", "prefix": "npm test"},
+    ]))
+    .unwrap();
+    assert_eq!(
+        rules,
+        [Rule::Command {
+            prefix: "npm test".into()
+        }]
+    );
+    // PowerShell never gets a command rule.
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    let events = parser.line(&claude_ask(
+        "r1",
+        "PowerShell",
+        json!({"command": "npm test"}),
+    ));
+    assert!(
+        matches!(
+            &events[..],
+            [LocalAgentEvent::Permission { rule: None, .. }]
+        ),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn tool_rules_are_for_mcp_tools_only_and_carry_the_server() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    let rule_of = |parser: &mut Box<dyn StreamParser + Send>, tool: &str| match &parser
+        .line(&claude_ask("r", tool, json!({"x": 1})))[..]
+    {
+        [LocalAgentEvent::Permission { rule, .. }] => rule.clone(),
+        other => panic!("{other:?}"),
+    };
+    for builtin in ["Agent", "Task", "Monitor", "Skill", "mcp__nocal__notes"] {
+        assert_eq!(rule_of(&mut parser, builtin), None, "{builtin}");
+    }
+    assert_eq!(
+        rule_of(&mut parser, "mcp__github__create_issue"),
+        Some(Rule::Tool {
+            server: "github".into(),
+            tool: "create_issue".into()
+        })
+    );
+    assert_eq!(
+        Rule::Tool {
+            server: "github".into(),
+            tool: "create_issue".into()
+        }
+        .label(),
+        "Allow `create_issue` from `github` in this conversation"
+    );
+    // Codex: the elicitation's server and tool.
+    let mut codex = Harness::Codex.parser(&request_for(Harness::Codex, "r", None), Path::new("/h"));
+    codex.take_input();
+    let (events, _) = feed(
+        codex.as_mut(),
+        &[
+            r#"{"id":9,"method":"mcpServer/elicitation/request","params":{"serverName":"github","message":"Run?","_meta":{"tool_name":"create_issue"}}}"#,
+        ],
+    );
+    assert!(
+        matches!(&events[..], [LocalAgentEvent::Permission { rule: Some(Rule::Tool { server, tool }), .. }] if server == "github" && tool == "create_issue"),
+        "{events:?}"
+    );
+    // Gemini: from the title; a built-in gets none.
+    let mut gemini =
+        Harness::GeminiCli.parser(&request_for(Harness::GeminiCli, "r", None), Path::new("/h"));
+    gemini.take_input();
+    let ask = |id: u32, call: &str| {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":{id},"method":"session/request_permission","params":{{"sessionId":"s","toolCall":{call},"options":[]}}}}"#
+        )
+    };
+    let events = gemini.line(&ask(
+        1,
+        r#"{"toolCallId":"mcp_git_hub_create_issue-17","title":"create_issue (git_hub MCP Server)","kind":"other"}"#,
+    ));
+    assert!(
+        matches!(&events[..], [LocalAgentEvent::Permission { rule: Some(Rule::Tool { server, tool }), .. }] if server == "git_hub" && tool == "create_issue"),
+        "{events:?}"
+    );
+    let events = gemini.line(&ask(
+        2,
+        r#"{"toolCallId":"save_memory-18","title":"Save","kind":"other"}"#,
+    ));
+    assert!(
+        matches!(
+            &events[..],
+            [LocalAgentEvent::Permission { rule: None, .. }]
+        ),
+        "{events:?}"
+    );
+}
+
+// Correctness review fixes.
+
+#[test]
+fn every_started_tool_gets_one_end_when_the_run_stops() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    parser.line(&assistant_tool(
+        "t1",
+        "Read",
+        json!({"file_path": "/h/a"}),
+        None,
+    ));
+    parser.line(&claude_hook_for(
+        "h1",
+        "Read",
+        json!({"file_path": "/h/a"}),
+        "t1",
+    ));
+    parser.line(&assistant_tool("t2", "Grep", json!({"pattern": "x"}), None));
+    // t1 started; t2 never did and gets nothing.
+    assert_eq!(
+        parser.close_steps(),
+        [end_ev("t1", false, tools::STOPPED, None)]
+    );
+    assert_eq!(parser.close_steps(), []);
+    // Codex and Gemini too.
+    let mut codex = Harness::Codex.parser(&request_for(Harness::Codex, "r", None), Path::new("/h"));
+    feed(
+        codex.as_mut(),
+        &[
+            r#"{"id":3,"result":{"thread":{"id":"t"},"model":"m"}}"#,
+            r#"{"method":"item/started","params":{"threadId":"t","item":{"type":"webSearch","id":"w1","query":"q"}}}"#,
+        ],
+    );
+    assert_eq!(
+        codex.close_steps(),
+        [end_ev("w1", false, tools::STOPPED, None)]
+    );
+    let mut gemini =
+        Harness::GeminiCli.parser(&request_for(Harness::GeminiCli, "r", None), Path::new("/h"));
+    gemini.line(r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"read_file-1","status":"in_progress","title":"Read","kind":"read","rawInput":{"absolute_path":"/h/a"}}}}"#);
+    assert_eq!(
+        gemini.close_steps(),
+        [end_ev("read_file-1", false, tools::STOPPED, None)]
+    );
+}
+
+#[test]
+fn a_stopped_run_ends_its_open_tools_before_done() {
+    let fake = fake_cli(FAKE_CLAUDE_ASKS_THEN_WAITS);
+    let (rx, control, handle) = start(&fake, request("run-close", None, 30));
+    let (id, _) = first_permission(&rx);
+    // Allowed, the call starts; then the CLI exits with it still open.
+    assert!(control.answer(&id, true));
+    let events = collect(&rx);
+    handle.join().unwrap();
+    let n = events.len();
+    assert!(
+        matches!(&events[n - 2..], [LocalAgentEvent::ToolEnd { ok: false, output, .. }, LocalAgentEvent::Done { .. }] if output == tools::STOPPED),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn codex_registers_calls_at_their_ask() {
+    let mut parser =
+        Harness::Codex.parser(&request_for(Harness::Codex, "r", None), Path::new("/h"));
+    parser.take_input();
+    feed(
+        parser.as_mut(),
+        &[r#"{"id":3,"result":{"thread":{"id":"t"},"model":"m"}}"#],
+    );
+    let ask = |id: u64, item: &str| {
+        format!(
+            r#"{{"id":{id},"method":"item/commandExecution/requestApproval","params":{{"threadId":"t","turnId":"u","itemId":"{item}","command":"npm test"}}}}"#
+        )
+    };
+    let started = |item: &str| {
+        format!(
+            r#"{{"method":"item/started","params":{{"threadId":"t","item":{{"type":"commandExecution","id":"{item}","command":"npm test"}}}}}}"#
+        )
+    };
+    // Denied before its item started: start and end, Denied.
+    let (events, _) = feed(parser.as_mut(), &[&ask(10, "c1")]);
+    let [LocalAgentEvent::Permission { id, .. }] = &events[..] else {
+        panic!("{events:?}")
+    };
+    assert!(parser.answer(id, false));
+    assert_eq!(
+        parser.take_events(),
+        [
+            start_ev("c1", "shell", TITLE_COMMAND, "npm test", None),
+            end_ev("c1", false, tools::DENIED, None)
+        ]
+    );
+    let (events, _) = feed(parser.as_mut(), &[&started("c1")]);
+    assert_eq!(events, []);
+    // Allowed before its item started: one start only.
+    let (events, _) = feed(parser.as_mut(), &[&ask(11, "c2")]);
+    let [LocalAgentEvent::Permission { id, .. }] = &events[..] else {
+        panic!("{events:?}")
+    };
+    assert!(parser.answer(id, true));
+    assert_eq!(
+        parser.take_events(),
+        [start_ev("c2", "shell", TITLE_COMMAND, "npm test", None)]
+    );
+    let (events, _) = feed(parser.as_mut(), &[&started("c2")]);
+    assert_eq!(events, []);
+}
+
+#[test]
+fn codex_withdraws_a_subagent_threads_request() {
+    let mut parser =
+        Harness::Codex.parser(&request_for(Harness::Codex, "r", None), Path::new("/h"));
+    feed(
+        parser.as_mut(),
+        &[r#"{"id":3,"result":{"thread":{"id":"t"},"model":"m"}}"#],
+    );
+    let (events, _) = feed(
+        parser.as_mut(),
+        &[
+            r#"{"id":20,"method":"item/commandExecution/requestApproval","params":{"threadId":"sub","turnId":"u","itemId":"c9","command":"npm test"}}"#,
+        ],
+    );
+    let [LocalAgentEvent::Permission { id, .. }] = &events[..] else {
+        panic!("{events:?}")
+    };
+    let id = id.clone();
+    feed(
+        parser.as_mut(),
+        &[r#"{"method":"serverRequest/resolved","params":{"threadId":"sub","requestId":20}}"#],
+    );
+    assert_eq!(parser.take_withdrawn(), [id]);
+}
+
+#[test]
+fn codex_file_change_diffs_follow_the_kind() {
+    let mut parser =
+        Harness::Codex.parser(&request_for(Harness::Codex, "r", None), Path::new("/h"));
+    feed(
+        parser.as_mut(),
+        &[r#"{"id":3,"result":{"thread":{"id":"t"},"model":"m"}}"#],
+    );
+    let changes = json!([
+        {"path": "new.txt", "kind": {"type": "add"}, "diff": "a\nb\n"},
+        {"path": "old.txt", "kind": {"type": "delete"}, "diff": "x\n"},
+        {"path": "m.txt", "kind": {"type": "update", "move_path": "n.txt"}, "diff": "@@ -1 +1 @@\n-p\n+q\n"},
+    ]);
+    let item = json!({"type": "fileChange", "id": "f1", "changes": changes, "status": "completed"});
+    let started =
+        json!({"method": "item/started", "params": {"threadId": "t", "item": item}}).to_string();
+    let done =
+        json!({"method": "item/completed", "params": {"threadId": "t", "item": item}}).to_string();
+    let (events, _) = feed(parser.as_mut(), &[&started, &done]);
+    let diff = events.iter().find_map(|e| match e {
+        LocalAgentEvent::ToolEnd { diff, .. } => diff.clone(),
+        _ => None,
+    });
+    assert_eq!(
+        diff.as_deref(),
+        Some(
+            "--- /dev/null\n+++ new.txt\n@@ -0,0 +1,2 @@\n+a\n+b\n\n\
+             --- old.txt\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-x\n\n\
+             Moved m.txt to n.txt\n--- m.txt\n+++ m.txt\n@@ -1 +1 @@\n-p\n+q\n"
+        )
+    );
+}
+
+#[test]
+fn work_dirs_take_the_newest_claude_folders_and_any_codex_line_with_a_cwd() {
+    use std::time::SystemTime;
+    let tmp = TempDir::new();
+    let home = home_in(&tmp.0);
+    let proj = tmp.0.join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    let projects = home.join(".claude/projects");
+    let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
+    for i in 0..410 {
+        let d = projects.join(format!("-old-{i}"));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::File::open(&d).unwrap().set_modified(old).unwrap();
+    }
+    let newest = projects.join("-new");
+    std::fs::create_dir_all(&newest).unwrap();
+    std::fs::write(
+        newest.join("s.jsonl"),
+        json!({"cwd": proj}).to_string() + "\n",
+    )
+    .unwrap();
+    // Codex: the cwd on a later line.
+    let codex_proj = tmp.0.join("cproj");
+    std::fs::create_dir_all(&codex_proj).unwrap();
+    let day = home.join(".codex/sessions/2026/12/08");
+    std::fs::create_dir_all(&day).unwrap();
+    std::fs::write(
+        day.join("rollout-1.jsonl"),
+        format!(
+            "{{\"type\":\"x\"}}\nnot json\n{}\n",
+            json!({"payload": {"cwd": codex_proj}})
+        ),
+    )
+    .unwrap();
+    let paths: Vec<String> = recent_work_dirs_in(&home, &|_| None)
+        .into_iter()
+        .map(|d| d.path)
+        .collect();
+    assert!(paths.contains(&proj.display().to_string()), "{paths:?}");
+    assert!(
+        paths.contains(&codex_proj.display().to_string()),
+        "{paths:?}"
+    );
+}
+
+#[test]
+fn gemini_skips_nocal_tools_by_their_server() {
+    let mut parser =
+        Harness::GeminiCli.parser(&request_for(Harness::GeminiCli, "r", None), Path::new("/h"));
+    let line = |id: &str, title: &str| {
+        json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{
+            "sessionUpdate":"tool_call","toolCallId":id,"status":"in_progress","title":title,"kind":"other"}}})
+        .to_string()
+    };
+    assert_eq!(
+        parser.line(&line("events_list-17", "events_list (nocal MCP Server)")),
+        []
+    );
+    let meta = json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{
+        "sessionUpdate":"tool_call","toolCallId":"x-18","status":"in_progress","title":"x","kind":"other",
+        "_meta":{"serverName":"nocal","toolName":"x"}}}})
+    .to_string();
+    assert_eq!(parser.line(&meta), []);
+}
+
+#[test]
+fn claude_task_tools_give_todos() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    let todos = |events: Vec<LocalAgentEvent>| {
+        events.into_iter().find_map(|e| match e {
+            LocalAgentEvent::Todos { items } => Some(
+                items
+                    .into_iter()
+                    .map(|i| (i.text, i.status))
+                    .collect::<Vec<_>>(),
+            ),
+            _ => None,
+        })
+    };
+    parser.line(&assistant_tool(
+        "c1",
+        "TaskCreate",
+        json!({"subject": "Build", "description": "d"}),
+        None,
+    ));
+    let events = parser.line(&tool_result(
+        "c1",
+        json!("ok"),
+        false,
+        json!({"task": {"id": "1", "subject": "Build"}}),
+    ));
+    assert_eq!(
+        todos(events),
+        Some(vec![("Build".into(), TodoStatus::Pending)])
+    );
+    parser.line(&assistant_tool(
+        "c2",
+        "TaskCreate",
+        json!({"subject": "Test", "description": "d"}),
+        None,
+    ));
+    parser.line(&tool_result(
+        "c2",
+        json!("ok"),
+        false,
+        json!({"task": {"id": "2", "subject": "Test"}}),
+    ));
+    parser.line(&assistant_tool(
+        "c3",
+        "TaskUpdate",
+        json!({"taskId": "1", "status": "in_progress"}),
+        None,
+    ));
+    let events = parser.line(&tool_result(
+        "c3",
+        json!("ok"),
+        false,
+        json!({"success": true}),
+    ));
+    assert_eq!(
+        todos(events),
+        Some(vec![
+            ("Build".into(), TodoStatus::InProgress),
+            ("Test".into(), TodoStatus::Pending)
+        ])
+    );
+    parser.line(&assistant_tool("c4", "TaskList", json!({}), None));
+    let events = parser.line(&tool_result(
+        "c4",
+        json!("ok"),
+        false,
+        json!({"tasks": [{"id": "2", "subject": "Test", "status": "completed", "blockedBy": []}]}),
+    ));
+    assert_eq!(
+        todos(events),
+        Some(vec![("Test".into(), TodoStatus::Completed)])
+    );
+}
+
+#[test]
+fn claude_asks_before_it_starts_a_call_its_own_rules_stopped() {
+    let mut parser = Harness::ClaudeCode.parser(&request("r", None, 30), Path::new("/h"));
+    parser.take_input();
+    let read = json!({"file_path": "/h/a"});
+    parser.line(&assistant_tool("t1", "Read", read.clone(), None));
+    // The hook passes it, then the user's own ask rule asks.
+    assert_eq!(
+        parser.line(&claude_hook_for("h1", "Read", read.clone(), "t1")),
+        []
+    );
+    let events = parser.line(&claude_ask_for("r1", "Read", read, "t1"));
+    let [LocalAgentEvent::Permission { id, .. }] = &events[..] else {
+        panic!("{events:?}")
+    };
+    // No start while it waits, even past the start wait.
+    std::thread::sleep(tools::START_WAIT);
+    assert_eq!(parser.take_events(), []);
+    assert!(parser.answer(id, true));
+    assert_eq!(
+        parser.take_events(),
+        [start_ev("t1", "Read", TITLE_READ, "/h/a", None)]
+    );
 }

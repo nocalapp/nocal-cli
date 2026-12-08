@@ -10,7 +10,7 @@
 //! prompt goes before the first message. An admin-tier policy file makes
 //! every tool ask, except reads, todo and plan tools and nocal's tools.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
@@ -159,7 +159,6 @@ const ID_PROMPT: u64 = 3;
 struct Open {
     request_id: Value,
     options: Value,
-    tool: String,
     class: Class,
     call: String,
 }
@@ -177,9 +176,69 @@ fn tool_name(call: &Value) -> String {
     }
 }
 
-/// True for nocal's own tools, which never get tool events.
-fn nocal_tool(tool: &str) -> bool {
+/// The MCP server and tool of a call, when it is an MCP tool: from the
+/// call's own fields when present, else its title (`tool (server MCP
+/// Server)`), else its id (`mcp_<server>_<tool>-<time>`).
+fn mcp_tool(call: &Value, tool: &str) -> Option<(String, String)> {
+    let field = |k: &str| {
+        call["_meta"][k]
+            .as_str()
+            .or(call[k].as_str())
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+    };
+    if let Some(server) = field("serverName") {
+        let name = field("toolName").unwrap_or_else(|| {
+            tool.strip_prefix(&format!("mcp_{server}_"))
+                .unwrap_or(tool)
+                .to_string()
+        });
+        return Some((server, name));
+    }
+    let title = call["title"].as_str().unwrap_or_default();
+    if let Some((name, server)) = title
+        .strip_suffix(" MCP Server)")
+        .and_then(|t| t.rsplit_once(" ("))
+        .filter(|(n, s)| !n.is_empty() && !s.is_empty())
+    {
+        return Some((server.to_string(), name.to_string()));
+    }
+    tool.strip_prefix("mcp_")
+        .and_then(|t| t.split_once('_'))
+        .map(|(server, name)| (server.to_string(), name.to_string()))
+}
+
+/// True for nocal's own tools, which never get tool events: by the call's
+/// MCP server, or the id's prefix.
+fn nocal_tool(call: &Value, tool: &str) -> bool {
     tool.starts_with(&format!("mcp_{NOCAL_SERVER}_"))
+        || mcp_tool(call, tool).is_some_and(|(server, _)| server == NOCAL_SERVER)
+}
+
+/// The paths of an edit, delete or move. Empty when unknown.
+fn edit_paths(call: &Value) -> Vec<PathBuf> {
+    let input = &call["rawInput"];
+    let mut paths: Vec<PathBuf> = [
+        "file_path",
+        "absolute_path",
+        "path",
+        "source",
+        "destination",
+        "new_path",
+    ]
+    .iter()
+    .filter_map(|k| input[*k].as_str())
+    .map(PathBuf::from)
+    .collect();
+    paths.extend(
+        call["locations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|l| l["path"].as_str())
+            .map(PathBuf::from),
+    );
+    paths
 }
 
 /// What kind of action a tool call is, for the mode and the rules.
@@ -191,10 +250,13 @@ fn class(call: &Value, tool: &str) -> Class {
                 .unwrap_or_default()
                 .to_string(),
         ),
-        "edit" | "delete" | "move" => Class::Edit,
+        "edit" | "delete" | "move" => Class::edit(edit_paths(call)),
         "fetch" => Class::Web,
         _ if matches!(tool, "google_web_search" | "web_fetch") => Class::Web,
-        _ => Class::Other,
+        _ => match mcp_tool(call, tool) {
+            Some((server, tool)) => Class::Mcp { server, tool },
+            None => Class::Other,
+        },
     }
 }
 
@@ -286,7 +348,7 @@ impl Parser {
             input: vec![],
             session: None,
             pending: Pending::default(),
-            guard: Guard::new(req),
+            guard: Guard::new(req, cwd),
             tools: Tools::default(),
             out: vec![],
             text: String::new(),
@@ -396,7 +458,7 @@ impl Parser {
     fn note_call(&mut self, call: &Value) -> Option<String> {
         let id = call["toolCallId"].as_str()?;
         let tool = tool_name(call);
-        if nocal_tool(&tool) {
+        if nocal_tool(call, &tool) {
             return None;
         }
         let (title, detail) = step(call, &tool);
@@ -477,7 +539,7 @@ impl Parser {
             );
         };
         // The run's mode or rules allow it: no ask.
-        if self.guard.allows(tool, &class) {
+        if self.guard.allows(&class) {
             reply(self, true);
             return self.tools.start(&call_id);
         }
@@ -486,11 +548,10 @@ impl Parser {
             reply(self, false);
             return self.tools.deny(&call_id);
         }
-        let rule = tools::offer(tool, &class);
+        let rule = self.guard.offer(&class);
         let pid = self.pending.add(Open {
             request_id: v["id"].clone(),
             options: options.clone(),
-            tool: tool.to_string(),
             class,
             call: call_id,
         });
@@ -564,7 +625,7 @@ impl StreamParser for Parser {
         };
         let events = if answer.allow {
             if answer.scope == Scope::Conversation {
-                self.guard.add(&open.tool, &open.class);
+                self.guard.add(&open.class);
             }
             self.tools.start(&open.call)
         } else {
@@ -581,6 +642,10 @@ impl StreamParser for Parser {
 
     fn take_events(&mut self) -> Vec<LocalAgentEvent> {
         std::mem::take(&mut self.out)
+    }
+
+    fn close_steps(&mut self) -> Vec<LocalAgentEvent> {
+        self.tools.close_open()
     }
 
     fn input_done(&self) -> bool {

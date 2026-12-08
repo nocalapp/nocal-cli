@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::tools::{self, Answer, Class, Guard, Tools};
+use super::tools::{self, Answer, Class, Guard, TodoItem, TodoStatus, Tools};
 use super::{
     LocalAgentEvent, NOCAL_SERVER, Pending, StartRequest, StreamParser, TITLE_COMMAND, TITLE_EDIT,
     TITLE_FETCH, TITLE_FIND, TITLE_READ, TITLE_SEARCH, TITLE_SEARCH_FILES, TITLE_SUBAGENT,
@@ -190,7 +190,6 @@ const INIT_ID: &str = "nocal_init";
 struct Ask {
     request_id: String,
     input: Value,
-    tool: String,
     class: Class,
     /// The tool call it is for.
     use_id: Option<String>,
@@ -209,6 +208,10 @@ pub struct Parser {
     edits: HashMap<String, (String, Value)>,
     /// Events an answer made.
     out: Vec<LocalAgentEvent>,
+    /// The main agent's task list (`TaskCreate`, `TaskUpdate`,
+    /// `TaskList`), by task id, and the task calls waiting for a result.
+    tasks: Vec<(String, TodoItem)>,
+    task_calls: HashMap<String, (String, Value)>,
     done: bool,
 }
 
@@ -219,19 +222,52 @@ fn nocal_tool(name: &str) -> bool {
 }
 
 /// What kind of action a tool call is, for the mode and the rules.
+/// True when Claude Code's own checks (protected files, safety checks,
+/// paths outside the working folder) or the user's own ask rules forced a
+/// `can_use_tool`. nocal's mode and rules never answer those: the person
+/// does.
+fn forced_ask(request: &Value) -> bool {
+    let reason = request["decision_reason_type"].as_str();
+    matches!(
+        reason,
+        Some("rule" | "safetyCheck" | "workingDir" | "sandboxOverride")
+    ) || !request["classifier_approvable"].is_null()
+        || !request["matched_ask_rule"].is_null()
+        || !request["blocked_path"].is_null()
+        || request["suppress_always_allow_rule"] == true
+        || request["requires_user_interaction"] == true
+}
+
+/// PowerShell gets no command rule: its words don't follow the shell's.
 fn class(tool: &str, input: &Value) -> Class {
     match tool {
-        "Bash" | "PowerShell" => {
-            Class::Command(input["command"].as_str().unwrap_or_default().into())
-        }
-        "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => Class::Edit,
+        "Bash" => Class::Command(input["command"].as_str().unwrap_or_default().into()),
+        "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => Class::edit(
+            ["file_path", "notebook_path"]
+                .iter()
+                .filter_map(|k| input[*k].as_str())
+                .map(PathBuf::from),
+        ),
         "WebFetch" | "WebSearch" => Class::Web,
-        _ => Class::Other,
+        _ => match tool.strip_prefix("mcp__").and_then(|t| t.split_once("__")) {
+            Some((server, name)) if server != NOCAL_SERVER => Class::Mcp {
+                server: server.into(),
+                tool: name.into(),
+            },
+            _ => Class::Other,
+        },
     }
 }
 
 impl Parser {
+    /// A parser for a run in the user's home folder.
     pub fn new(req: &StartRequest) -> Self {
+        let home = super::home_dir().unwrap_or_default();
+        Parser::new_in(req, &home)
+    }
+
+    /// A parser for a run in `work_dir`, the scope of edit rules.
+    pub fn new_in(req: &StartRequest, work_dir: &Path) -> Self {
         // The SDK's `initialize` with one PreToolUse hook for every tool.
         let init = json!({
             "type": "control_request",
@@ -248,10 +284,12 @@ impl Parser {
             input: vec![init.to_string()],
             pending: Pending::default(),
             withdrawn: vec![],
-            guard: Guard::new(req),
+            guard: Guard::new(req, work_dir),
             tools: Tools::default(),
             edits: HashMap::new(),
             out: vec![],
+            tasks: vec![],
+            task_calls: HashMap::new(),
             done: false,
         }
     }
@@ -291,7 +329,7 @@ impl Parser {
                 // the run's own mode or rules allow the tool.
                 let ask = request["callback_id"] == HOOK_ID
                     && !safe_tool(tool, tool_input)
-                    && !self.guard.allows(tool, &class(tool, tool_input));
+                    && !self.guard.allows(&class(tool, tool_input));
                 let answer = if ask {
                     json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "permissionDecision": "ask" } })
                 } else {
@@ -304,12 +342,13 @@ impl Parser {
                     .unwrap_or_default()
                     .to_string();
                 self.note_call(&use_id, tool, tool_input, None);
-                // A tool that asks starts once it is allowed.
-                if ask {
-                    vec![]
-                } else {
-                    self.tools.start(&use_id)
+                // A tool that asks starts once it is allowed. One that passes
+                // starts a moment later, unless the user's own ask rules send a
+                // `can_use_tool` for it first: the ask goes before the start.
+                if !ask {
+                    self.tools.start_later(&use_id);
                 }
+                vec![]
             }
             Some("can_use_tool") => {
                 let tool = request["tool_name"]
@@ -322,10 +361,13 @@ impl Parser {
                     self.note_call(id, &tool, &input, None);
                 }
                 let class = class(&tool, &input);
+                let forced = forced_ask(request);
                 // Every ask goes to the user, even for a safe tool: the
                 // user's own ask rules sent it here. Plan-mode tools, and
-                // what the run's mode or rules allow, run at once.
-                if PLAN_TOOLS.contains(&tool.as_str()) || self.guard.allows(&tool, &class) {
+                // what the run's mode or rules allow, run at once, unless
+                // Claude Code's own checks or the user's ask rules forced
+                // the ask: those always go to the user.
+                if PLAN_TOOLS.contains(&tool.as_str()) || (!forced && self.guard.allows(&class)) {
                     self.reply(
                         request_id,
                         json!({ "behavior": "allow", "updatedInput": input }),
@@ -343,11 +385,15 @@ impl Parser {
                 let Some(rid) = request_id.as_str() else {
                     return vec![];
                 };
-                let rule = tools::offer(&tool, &class);
+                // A rule would never cover a forced ask: offer none.
+                let rule = if forced {
+                    None
+                } else {
+                    self.guard.offer(&class)
+                };
                 let id = self.pending.add(Ask {
                     request_id: rid.to_string(),
                     input,
-                    tool: tool.clone(),
                     class,
                     use_id,
                 });
@@ -387,6 +433,10 @@ impl Parser {
                         events.push(todos);
                     }
                     let id = block["id"].as_str().unwrap_or_default();
+                    if TASK_TOOLS.contains(&name) && parent.is_none() {
+                        self.task_calls
+                            .insert(id.to_string(), (name.to_string(), input.clone()));
+                    }
                     self.note_call(id, name, input, parent);
                 }
                 _ => {}
@@ -411,10 +461,86 @@ impl Parser {
                 .filter(|_| ok)
                 .map(|(tool, input)| edit_diff(&tool, &input, &v["tool_use_result"]));
             events.extend(self.tools.end(id, ok, &output, diff));
+            if let Some((tool, input)) = self.task_calls.remove(id)
+                && ok
+                && self.task_result(id, &tool, &input, &v["tool_use_result"])
+            {
+                events.push(LocalAgentEvent::Todos {
+                    items: self.tasks.iter().map(|(_, t)| t.clone()).collect(),
+                });
+            }
         }
         events
     }
+
+    /// Applies one task tool's result to the task list. True when the
+    /// list changed.
+    fn task_result(&mut self, use_id: &str, tool: &str, input: &Value, result: &Value) -> bool {
+        let text = |v: &Value, k: &str| v[k].as_str().map(str::to_string);
+        match tool {
+            "TaskCreate" => {
+                let id = text(&result["task"], "id").unwrap_or_else(|| use_id.to_string());
+                let Some(subject) = text(&result["task"], "subject").or(text(input, "subject"))
+                else {
+                    return false;
+                };
+                self.tasks.push((
+                    id,
+                    TodoItem {
+                        text: subject,
+                        status: TodoStatus::Pending,
+                    },
+                ));
+                true
+            }
+            "TaskUpdate" => {
+                let Some(id) = text(input, "taskId") else {
+                    return false;
+                };
+                let status = text(input, "status");
+                if status.as_deref() == Some("deleted") {
+                    let before = self.tasks.len();
+                    self.tasks.retain(|(k, _)| *k != id);
+                    return self.tasks.len() != before;
+                }
+                let Some((_, task)) = self.tasks.iter_mut().find(|(k, _)| *k == id) else {
+                    return false;
+                };
+                if let Some(subject) = text(input, "subject") {
+                    task.text = subject;
+                }
+                if let Some(status) = status {
+                    task.status = tools::todo_status(&status);
+                }
+                true
+            }
+            _ => {
+                let Some(list) = result["tasks"].as_array() else {
+                    return false;
+                };
+                self.tasks = list
+                    .iter()
+                    .filter_map(|t| {
+                        Some((
+                            text(t, "id")?,
+                            TodoItem {
+                                text: text(t, "subject")?,
+                                status: tools::todo_status(
+                                    t["status"].as_str().unwrap_or_default(),
+                                ),
+                            },
+                        ))
+                    })
+                    .collect();
+                true
+            }
+        }
+    }
 }
+
+/// Claude Code's task list tools, which newer versions use in place of
+/// `TodoWrite`.
+const TASK_TOOLS: &[&str] = &["TaskCreate", "TaskUpdate", "TaskList"];
 
 /// A unified diff for a Write, Edit or MultiEdit: Claude Code's own patch
 /// when the result has one, else built from the old and new strings.
@@ -533,11 +659,8 @@ pub fn describe(tool: &str, input: &Value) -> (String, String) {
     }
 }
 
-impl StreamParser for Parser {
-    fn line(&mut self, line: &str) -> Vec<LocalAgentEvent> {
-        let Ok(v) = serde_json::from_str::<Value>(line) else {
-            return vec![];
-        };
+impl Parser {
+    fn parse(&mut self, line: &str, v: Value) -> Vec<LocalAgentEvent> {
         match v["type"].as_str() {
             Some("control_request") => self.control_request(&v),
             // The hook is in place: the first message goes now. Without
@@ -593,6 +716,32 @@ impl StreamParser for Parser {
             }
         }
     }
+}
+
+impl StreamParser for Parser {
+    fn line(&mut self, line: &str) -> Vec<LocalAgentEvent> {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            return vec![];
+        };
+        // A call that passed the hook starts now, unless this line is its
+        // ask (the user's own ask rules): then the ask goes first.
+        let mut events = match v["request"]["subtype"].as_str() {
+            Some("can_use_tool") => {
+                if let Some(id) = v["request"]["tool_use_id"].as_str() {
+                    self.tools.wait(id);
+                }
+                vec![]
+            }
+            Some("hook_callback") => vec![],
+            _ => self.tools.start_due(true),
+        };
+        events.extend(self.parse(line, v));
+        events
+    }
+
+    fn close_steps(&mut self) -> Vec<LocalAgentEvent> {
+        self.tools.close_open()
+    }
 
     fn take_input(&mut self) -> Vec<String> {
         std::mem::take(&mut self.input)
@@ -609,7 +758,7 @@ impl StreamParser for Parser {
         let use_id = ask.use_id.clone().unwrap_or_default();
         let response = if answer.allow {
             if answer.scope == tools::Scope::Conversation {
-                self.guard.add(&ask.tool, &ask.class);
+                self.guard.add(&ask.class);
             }
             let events = self.tools.start(&use_id);
             self.out.extend(events);
@@ -625,7 +774,9 @@ impl StreamParser for Parser {
     }
 
     fn take_events(&mut self) -> Vec<LocalAgentEvent> {
-        std::mem::take(&mut self.out)
+        let mut events = std::mem::take(&mut self.out);
+        events.extend(self.tools.start_due(false));
+        events
     }
 
     fn input_done(&self) -> bool {
