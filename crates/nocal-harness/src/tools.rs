@@ -51,10 +51,10 @@ pub enum Rule {
     /// File writes and edits inside a project working folder, except
     /// protected and dot files.
     Edits,
-    /// Shell commands that start with `prefix`, one of `RULE_PREFIXES`,
-    /// and whose other words are plain (`safe_word`) and not risky flags
-    /// (`RISKY_FLAGS`). Never matches a command with `;`, `&`, `|`, `>`,
-    /// `<`, `$(` or a backtick.
+    /// Shell commands that start with `prefix`, one of `RULE_PREFIXES`
+    /// (for `npm run` and the like, with the script name), and whose other
+    /// words are plain relative names (`rule_word`): no flags. Never
+    /// matches a command with `;`, `&`, `|`, `>`, `<`, `$(` or a backtick.
     Command { prefix: String },
     /// One shell command, exactly this text. `{"kind":"command","exact":...}`.
     Exact { exact: String },
@@ -68,6 +68,8 @@ pub enum Rule {
 const RULE_CHARS: usize = 200;
 /// The most characters of an exact command rule.
 const EXACT_CHARS: usize = 2000;
+/// The most characters of the command in an exact rule's label.
+const EXACT_LABEL_CHARS: usize = 80;
 
 /// A rule on the wire: `kind` and its fields.
 #[derive(Serialize, Deserialize)]
@@ -131,10 +133,18 @@ impl Rule {
     pub fn label(&self) -> String {
         match self {
             Rule::Edits => "Allow file edits in this conversation".into(),
+            Rule::Command { prefix } if script_runner(prefix).is_some() => {
+                format!("Always allow {prefix} in this conversation")
+            }
             Rule::Command { prefix } => {
                 format!("Allow `{prefix}` commands in this conversation")
             }
-            Rule::Exact { .. } => "Allow this exact command in this conversation".into(),
+            Rule::Exact { exact } => {
+                format!(
+                    "Always allow `{}` in this conversation",
+                    cut_head(exact, EXACT_LABEL_CHARS)
+                )
+            }
             Rule::Web => "Allow web access in this conversation".into(),
             Rule::Tool { server, tool } => {
                 format!("Allow `{tool}` from `{server}` in this conversation")
@@ -299,18 +309,26 @@ pub(crate) fn protected_path(path: &Path) -> bool {
 
 /// Dot files an edit rule may still cover, at any depth outside other
 /// dot folders.
+/// Data formats only: never a `.js` or `.cjs` config, which runs code.
 const PLAIN_DOT_FILES: &[&str] = &[
     ".gitignore",
     ".gitattributes",
     ".editorconfig",
     ".prettierignore",
     ".eslintignore",
+    ".prettierrc",
+    ".prettierrc.json",
+    ".prettierrc.yaml",
+    ".prettierrc.yml",
+    ".prettierrc.toml",
+    ".eslintrc",
+    ".eslintrc.json",
+    ".eslintrc.yaml",
+    ".eslintrc.yml",
 ];
 
 fn plain_dot_file(name: &str) -> bool {
     PLAIN_DOT_FILES.contains(&name)
-        || name.starts_with(".prettierrc")
-        || name.starts_with(".eslintrc")
 }
 
 /// True when an edit inside the working folder still asks under
@@ -411,8 +429,8 @@ fn place(paths: &[PathBuf], root: &Path) -> Place {
 const UNSAFE_SHELL: &[&str] = &[";", "&", "|", ">", "<", "$(", "`", "\n", "\r"];
 
 /// The only commands that may get a prefix rule: a program and its
-/// subcommand, or a program alone. Any other command can only get an exact
-/// rule.
+/// subcommand, or a program alone. A script runner (`npm run`) takes its
+/// script name too. Any other command can only get an exact rule.
 const RULE_PREFIXES: &[&str] = &[
     "git status",
     "git diff",
@@ -424,7 +442,9 @@ const RULE_PREFIXES: &[&str] = &[
     "npm test",
     "npm run",
     "pnpm test",
+    "pnpm run",
     "yarn test",
+    "yarn run",
     "cargo test",
     "cargo build",
     "cargo check",
@@ -441,26 +461,15 @@ const RULE_PREFIXES: &[&str] = &[
     "swift test",
 ];
 
-/// Words a prefix rule never lets through after its prefix: flags that
-/// write elsewhere, load config or run another program.
-const RISKY_FLAGS: &[&str] = &[
-    "--output",
-    "-o",
-    "--config",
-    "--exec",
-    "--ext-diff",
-    "--textconv",
-    "-c",
-    "-C",
-    "--upload-pack",
-    "--receive-pack",
-    "--git-dir",
-    "--work-tree",
-    "--exec-path",
-    "--no-index",
-    "--prefix",
-    "--registry",
-];
+/// Prefixes whose rule is keyed to one script: `npm run <script>`.
+const SCRIPT_RUNNERS: &[&str] = &["npm run", "pnpm run", "yarn run"];
+
+/// The runner of a script rule prefix (`npm run build` gives `npm run`).
+fn script_runner(prefix: &str) -> Option<&'static str> {
+    let words: Vec<&str> = prefix.split_whitespace().collect();
+    let runner = words.get(..2)?.join(" ");
+    SCRIPT_RUNNERS.iter().find(|r| **r == runner).copied()
+}
 
 fn plain_command(command: &str) -> bool {
     !UNSAFE_SHELL.iter().any(|s| command.contains(s))
@@ -476,19 +485,20 @@ pub(crate) fn safe_word(word: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || "._/:@%+,-".contains(c))
 }
 
-/// A word a prefix rule lets through: plain and not a risky flag. A short
-/// flag cluster with `o`, `c` or `C` first (`-ofile`) counts as risky.
+/// A word a prefix rule lets through: a plain relative name. Never a flag
+/// (`-`), an absolute or home path, `.` or `..`, a path with `..`, a URL
+/// or `user@host:path`, or anything with `=`.
 fn rule_word(word: &str) -> bool {
-    let short = word.strip_prefix('-').filter(|w| !w.starts_with('-'));
     safe_word(word)
-        && !RISKY_FLAGS.contains(&word)
-        && !word.starts_with("--output")
-        && !word.starts_with("--config")
-        && !short.is_some_and(|w| w.starts_with(['o', 'c', 'C']))
+        && !word.starts_with(['-', '/', '~'])
+        && word != "."
+        && !word.contains("..")
+        && !word.contains(['@', ':', '='])
 }
 
-/// The `RULE_PREFIXES` entry `command` starts with, and the words after it.
-fn split_prefix(command: &str) -> Option<(&'static str, Vec<&str>)> {
+/// The prefix `command` starts with (for a script runner, with the script
+/// name), and the words after it.
+fn split_prefix(command: &str) -> Option<(String, Vec<&str>)> {
     if !plain_command(command) {
         return None;
     }
@@ -502,8 +512,14 @@ fn split_prefix(command: &str) -> Option<(&'static str, Vec<&str>)> {
                 .iter()
                 .find(|p| Some(**p) == words.first().copied())
         })?;
-    let n = found.split_whitespace().count();
-    Some((found, words[n..].to_vec()))
+    let mut n = found.split_whitespace().count();
+    if SCRIPT_RUNNERS.contains(found) {
+        // The script name is part of the rule.
+        let script = words.get(2).filter(|w| rule_word(w))?;
+        n += 1;
+        return Some((format!("{found} {script}"), words[n..].to_vec()));
+    }
+    Some((found.to_string(), words[n..].to_vec()))
 }
 
 /// The prefix rule for a command (`npm test`, `git status`, `pytest`):
@@ -521,7 +537,12 @@ fn exact_rule(command: &str) -> bool {
     !command.trim().is_empty()
         && command.chars().count() <= EXACT_CHARS
         && !command.contains(['\n', '\r'])
+        && !EXACT_REFUSED.iter().any(|t| command.contains(t))
 }
+
+/// Shell text an exact rule is never offered for: pipes, substitution,
+/// lists and redirects (`&` covers `&&`, `|` covers `||`).
+const EXACT_REFUSED: &[&str] = &["|", "$(", "`", ";", "&", ">", "<"];
 
 /// True when `command` starts with `prefix` and the rest of its words are
 /// `rule_word`s.

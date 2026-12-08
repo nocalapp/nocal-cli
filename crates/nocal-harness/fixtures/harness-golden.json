@@ -284,7 +284,7 @@
                 "kind": "command",
                 "exact": "git push"
               },
-              "ruleLabel": "Allow this exact command in this conversation"
+              "ruleLabel": "Always allow `git push` in this conversation"
             },
             {
               "type": "toolStart",
@@ -629,7 +629,7 @@
                 "kind": "command",
                 "exact": "git push"
               },
-              "ruleLabel": "Allow this exact command in this conversation"
+              "ruleLabel": "Always allow `git push` in this conversation"
             }
           ],
           "lastError": null,
@@ -894,7 +894,7 @@
                 "kind": "command",
                 "exact": "git push"
               },
-              "ruleLabel": "Allow this exact command in this conversation"
+              "ruleLabel": "Always allow `git push` in this conversation"
             }
           ],
           "lastError": null,

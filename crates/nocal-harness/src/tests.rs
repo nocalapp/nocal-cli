@@ -2665,15 +2665,12 @@ fn start_request_reads_the_new_fields_and_drops_unknown_rules() {
 #[test]
 fn command_rules_take_the_first_words_of_plain_commands_only() {
     use tools::command_prefix;
-    assert_eq!(
-        command_prefix("npm test -- --watch").as_deref(),
-        Some("npm test")
-    );
+    assert_eq!(command_prefix("npm test unit").as_deref(), Some("npm test"));
     assert_eq!(command_prefix("git status").as_deref(), Some("git status"));
     // A program with no subcommand gets no rule.
     assert_eq!(command_prefix("ls -la"), None);
     assert_eq!(
-        command_prefix("cargo build --release").as_deref(),
+        command_prefix("cargo build").as_deref(),
         Some("cargo build")
     );
     for compound in [
@@ -2967,7 +2964,7 @@ fn claude_conversation_answer_adds_the_rule_and_deny_carries_the_message() {
     parser.line(&claude_hook_for(
         "h2",
         "Bash",
-        json!({"command": "npm test -- a"}),
+        json!({"command": "npm test unit"}),
         "t2",
     ));
     assert_eq!(
@@ -2978,17 +2975,16 @@ fn claude_conversation_answer_adds_the_rule_and_deny_carries_the_message() {
         parser.line(&claude_ask_for(
             "r3",
             "Bash",
-            json!({"command": "npm test -- b"}),
+            json!({"command": "npm test b"}),
             "t3"
         )),
-        [start_ev("t3", "Bash", TITLE_COMMAND, "npm test -- b", None)]
+        [start_ev("t3", "Bash", TITLE_COMMAND, "npm test b", None)]
     );
     assert_eq!(
         inputs(parser.as_mut())[0]["response"]["response"]["behavior"],
         "allow"
     );
-    // Not a compound command that starts the same way: that one only gets
-    // an exact rule.
+    // Not a compound command that starts the same way: no rule at all.
     let events = parser.line(&claude_ask_for(
         "r4",
         "Bash",
@@ -2998,12 +2994,7 @@ fn claude_conversation_answer_adds_the_rule_and_deny_carries_the_message() {
     let [LocalAgentEvent::Permission { id, rule, .. }] = &events[..] else {
         panic!("{events:?}")
     };
-    assert_eq!(
-        rule,
-        &Some(Rule::Exact {
-            exact: "npm test && rm -rf /".into()
-        })
-    );
+    assert_eq!(rule, &None);
     // A deny with a message: Claude Code gets the message as the reason.
     assert!(parser.answer_with(
         id,
@@ -3204,20 +3195,11 @@ fn codex_answers_take_scope_rules_and_messages() {
     // (Here the item starts after its ask was answered.)
     let (events, input) = feed(
         parser.as_mut(),
-        &[
-            &ask(11, "c2", "npm test -- x"),
-            &started("c2", "npm test -- x"),
-        ],
+        &[&ask(11, "c2", "npm test x"), &started("c2", "npm test x")],
     );
     assert_eq!(
         events,
-        [start_ev(
-            "c2",
-            "shell",
-            TITLE_COMMAND,
-            "npm test -- x",
-            None
-        )]
+        [start_ev("c2", "shell", TITLE_COMMAND, "npm test x", None)]
     );
     assert_eq!(input, [json!({"id": 11, "result": {"decision": "accept"}})]);
     // A deny with a message: a decline, then the message as the turn's next input.
@@ -3390,7 +3372,7 @@ fn gemini_rules_answer_asks_and_conversation_answers_add_them() {
     assert_eq!(inputs(parser.as_mut())[0]["result"]["outcome"], ok);
     let (events, input) = feed(
         parser.as_mut(),
-        &[&ask(8, "run_shell_command-2", "cargo test -p x")],
+        &[&ask(8, "run_shell_command-2", "cargo test x")],
     );
     assert_eq!(
         events,
@@ -3398,7 +3380,7 @@ fn gemini_rules_answer_asks_and_conversation_answers_add_them() {
             "run_shell_command-2",
             "run_shell_command",
             TITLE_COMMAND,
-            "cargo test -p x",
+            "cargo test x",
             None
         )]
     );
@@ -3715,10 +3697,14 @@ fn command_rules_need_plain_words_and_a_program_that_can_have_one() {
     use tools::command_prefix;
     // Only `program subcommand`.
     assert_eq!(
-        command_prefix("cargo test --lib").as_deref(),
+        command_prefix("cargo test parser").as_deref(),
         Some("cargo test")
     );
-    assert_eq!(command_prefix("npm run build").as_deref(), Some("npm run"));
+    assert_eq!(command_prefix("cargo test --lib"), None);
+    assert_eq!(
+        command_prefix("npm run build").as_deref(),
+        Some("npm run build")
+    );
     for no in [
         "ls -la",
         "git -c core.pager=x log",
@@ -3751,7 +3737,8 @@ fn command_rules_need_plain_words_and_a_program_that_can_have_one() {
     );
     let cmd = |c: &str| tools::Class::Command(c.into());
     assert!(guard.allows(&cmd("cargo test")));
-    assert!(guard.allows(&cmd("cargo test --lib -p nocal-harness")));
+    assert!(guard.allows(&cmd("cargo test parser tools")));
+    assert!(!guard.allows(&cmd("cargo test --lib -p nocal-harness")));
     for no in [
         "cargo test --config=x",
         "cargo test \"x y\"",
@@ -4242,7 +4229,7 @@ fn edit_rules_need_a_project_folder_and_skip_dot_files_and_hard_links() {
             "src/.gitattributes",
             ".editorconfig",
             ".prettierrc.json",
-            "web/.eslintrc.cjs",
+            "web/.eslintrc.json",
             ".prettierignore",
             ".eslintignore",
             "package.json",
@@ -4288,13 +4275,17 @@ fn only_known_commands_get_a_prefix_rule_and_others_an_exact_one() {
     use tools::{Class, command_prefix};
     for (command, prefix) in [
         ("git status", "git status"),
-        ("git log --oneline -n 5", "git log"),
-        ("npm run build", "npm run"),
-        ("cargo clippy --all-targets", "cargo clippy"),
-        ("go vet ./...", "go vet"),
-        ("pytest -k fast tests/", "pytest"),
+        ("git log main", "git log"),
+        ("git fetch origin", "git fetch"),
+        ("git fetch origin main", "git fetch"),
+        ("npm run build", "npm run build"),
+        ("pnpm run lint src", "pnpm run lint"),
+        ("yarn run test", "yarn run test"),
+        ("cargo clippy", "cargo clippy"),
+        ("go vet pkg/x", "go vet"),
+        ("pytest tests/unit", "pytest"),
         ("eslint src", "eslint"),
-        ("tsc --noEmit", "tsc"),
+        ("tsc", "tsc"),
         ("swift test", "swift test"),
     ] {
         assert_eq!(
@@ -4309,6 +4300,24 @@ fn only_known_commands_get_a_prefix_rule_and_others_an_exact_one() {
         "npm install",
         "xcodebuild build",
         "/usr/bin/git status",
+        // Any flag at all.
+        "git log --oneline",
+        "pytest --basetemp x",
+        "go test -exec x",
+        "tsc --outDir x",
+        "eslint -f x",
+        // Paths that leave the folder, URLs and remotes.
+        "git fetch https://evil.example/x",
+        "git fetch user@host:repo",
+        "git fetch host:repo",
+        "git diff /etc/passwd",
+        "git diff ../x",
+        "git diff a/../../x",
+        "git diff .",
+        "git diff ~/x",
+        "npm run",
+        "npm run --silent",
+        "npm run ../x",
         "git diff --output x",
         "git diff --output-indicator-new x",
         "git log -o x",
@@ -4337,6 +4346,57 @@ fn only_known_commands_get_a_prefix_rule_and_others_an_exact_one() {
         })
     );
     assert_eq!(guard.offer(&cmd("echo a\necho b")), None);
+    for shell in [
+        "a | b",
+        "a || b",
+        "echo $(id)",
+        "echo `id`",
+        "a; b",
+        "a && b",
+        "a & b",
+        "a > f",
+        "a < f",
+    ] {
+        assert_eq!(guard.offer(&cmd(shell)), None, "{shell}");
+    }
+    assert_eq!(
+        Rule::Exact {
+            exact: "git push origin main".into()
+        }
+        .label(),
+        "Always allow `git push origin main` in this conversation"
+    );
+    let long = format!("echo {}", "x".repeat(100));
+    assert_eq!(
+        Rule::Exact {
+            exact: long.clone()
+        }
+        .label(),
+        format!("Always allow `{}…` in this conversation", &long[..80])
+    );
+    // Script rules are keyed to the script.
+    let npm = edit_guard(
+        Mode::Ask,
+        vec![Rule::Command {
+            prefix: "npm run build".into(),
+        }],
+        Path::new("/h"),
+    );
+    assert!(npm.allows(&cmd("npm run build")));
+    assert!(!npm.allows(&cmd("npm run deploy")));
+    assert_eq!(
+        npm.offer(&cmd("npm run lint")),
+        Some(Rule::Command {
+            prefix: "npm run lint".into()
+        })
+    );
+    assert_eq!(
+        Rule::Command {
+            prefix: "npm run build".into()
+        }
+        .label(),
+        "Always allow npm run build in this conversation"
+    );
     // An exact rule matches only the same text.
     let exact = edit_guard(
         Mode::Ask,
@@ -4356,7 +4416,8 @@ fn only_known_commands_get_a_prefix_rule_and_others_an_exact_one() {
         }],
         Path::new("/h"),
     );
-    assert!(prefix.allows(&cmd("git diff --stat HEAD")));
+    assert!(prefix.allows(&cmd("git diff HEAD src/a.rs")));
+    assert!(!prefix.allows(&cmd("git diff --stat HEAD")));
     assert!(!prefix.allows(&cmd("git diff --ext-diff")));
     assert!(!prefix.allows(&cmd("git diff -o x")));
     // Wire shape and label.
@@ -4366,10 +4427,6 @@ fn only_known_commands_get_a_prefix_rule_and_others_an_exact_one() {
     assert_eq!(
         serde_json::to_value(&rule).unwrap(),
         json!({"kind": "command", "exact": "make all"})
-    );
-    assert_eq!(
-        rule.label(),
-        "Allow this exact command in this conversation"
     );
     assert_eq!(
         Rule::from_value(&json!({"kind": "command", "exact": "make all"})),
