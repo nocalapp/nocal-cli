@@ -1302,8 +1302,11 @@ How it stays safe:
 - One run at a time. A run stops at its time budget, on Stop, or when the
   page goes away. The budget clock stops while an ask waits for you; a
   wall cap (`wallSeconds`; without it, the budget itself) still ends the
-  run. A run that does not exit is ended a second after it stops plus
-  the kill grace.
+  run. With `pauseWallWhileWaiting: true` (feature `waitWithoutLimit`)
+  the wall cap stops too while an ask waits, so a run waits for you with
+  no time limit; `nocal ask` turns it on when the API says it keeps the
+  run token alive while the run waits (`waiting_extends_run`). A run that
+  does not exit is ended a second after it stops plus the kill grace.
 
 ### Known limits
 

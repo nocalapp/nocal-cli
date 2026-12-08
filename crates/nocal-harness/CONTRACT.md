@@ -128,6 +128,14 @@ run with `budget_exceeded` too. Without `wallSeconds` (an older API or
 page) the wall cap is the budget itself: the pauses then give no extra
 time, so a run never outlives the API's run token.
 
+Since 0.7.1, `pauseWallWhileWaiting: true` stops the wall cap's clock too
+while any request is open, so a run waits for the person with no time
+limit. The budget and the wall cap then count only the time with no open
+request. A host sets it only when the API's start answer has
+`waiting_extends_run: true`: that API extends the run token while the
+run's reports say `"waiting": true`. Without it (the default, false) the
+wall cap counts all the time, as before. Stop still ends a waiting run.
+
 ## Rust API
 
 ```rust
@@ -161,6 +169,8 @@ impl RunControl {
     pub fn answer(&self, id: &str, allow: bool) -> bool;
     /// `answer` with a scope and a deny message.
     pub fn answer_with(&self, id: &str, answer: Answer) -> bool;
+    /// True while the run has a request nobody answered yet (0.7.1).
+    pub fn is_waiting(&self) -> bool;
 }
 
 pub struct Answer {
@@ -177,6 +187,7 @@ pub mode: Mode,                 // "ask" | "acceptEdits" | "auto"
 pub allow_rules: Vec<Rule>,     // "allowRules"; unknown rules are dropped
 pub work_dir: Option<PathBuf>,  // "workDir"
 pub wall_seconds: Option<u64>,  // "wallSeconds"
+pub pause_wall_while_waiting: bool, // "pauseWallWhileWaiting" (0.7.1)
 
 /// Recent project folders from Claude Code and Codex sessions.
 pub fn recent_work_dirs() -> Vec<WorkDir>; // {path, lastUsed}
@@ -351,6 +362,23 @@ Since 0.7.0:
   `~/.codex/sessions/**`: each file's first line `cwd`), newest first, at
   most 20, only folders that still exist. Same Host, Origin and pairing
   checks as the run routes.
+
+Since 0.7.1:
+
+- `GET /v1/status` `features` adds `waitWithoutLimit`.
+- `POST /v1/runs` takes `pauseWallWhileWaiting` (true or false; 400
+  `bad_request` for another value).
+- `nocal ask` sets `pauseWallWhileWaiting` from the API start answer's
+  `waiting_extends_run`. Then a report or heartbeat to
+  `POST /agent/runs/<id>/report/` carries `"waiting": true` when a request
+  was open at any time since the previous report: one is open now, one
+  was open at the previous report, or one opened since (even if it was
+  answered before this report). The API counts the whole gap since the
+  previous report as waiting, so this rule leaves no wait uncounted. The
+  flag is sticky until a report the API takes; a report that fails keeps
+  it for the next one. The finish never carries it, and nothing is sent
+  when the API did not offer `waiting_extends_run`. The nocal app uses the
+  same rule for its own reports.
 
 ## Known limits
 

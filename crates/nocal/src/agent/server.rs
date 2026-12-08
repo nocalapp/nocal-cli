@@ -75,6 +75,7 @@ pub const FEATURES: &[&str] = &[
     "modes",
     "workDir",
     "workdirs",
+    "waitWithoutLimit",
 ];
 /// The longest run budget a page may ask for. The API gives 420 s.
 pub const MAX_BUDGET_SECONDS: u64 = 1800;
@@ -1105,6 +1106,11 @@ pub fn validate_start(
                 .ok_or("wallSeconds must be a whole number of seconds.")?,
         ),
     };
+    let pause_wall_while_waiting = match body.get("pauseWallWhileWaiting") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err("pauseWallWhileWaiting must be true or false.".into()),
+    };
     Ok(StartRequest {
         run_id: run_id.to_string(),
         harness,
@@ -1121,6 +1127,7 @@ pub fn validate_start(
         allow_rules,
         work_dir,
         wall_seconds,
+        pause_wall_while_waiting,
     })
 }
 

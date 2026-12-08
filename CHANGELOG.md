@@ -35,6 +35,14 @@ All notable changes to the nocal CLI go here. The format follows
   sessions.
 - `GET /v1/status` adds `features`.
 - `nocal ask` takes `a` (always) for an ask that offers a rule.
+- A local run can wait for the person with no time limit. Start requests
+  take `pauseWallWhileWaiting`: when true, the wall cap also stops while
+  any ask is open, as the budget does. `GET /v1/status` `features` adds
+  `waitWithoutLimit`. `nocal-harness` adds `RunControl::is_waiting()`.
+- `nocal ask` turns it on when the API's start answer has
+  `waiting_extends_run`, and then its reports and heartbeats send
+  `"waiting": true` when an ask was open at any time since the previous
+  report, so the API keeps the run token alive.
 
 ### Changed
 
@@ -43,7 +51,7 @@ All notable changes to the nocal CLI go here. The format follows
   budget.
 - Every `toolStart` gets one `toolEnd`: calls still open when the run
   ends get `Stopped`.
-- The companion reports version 0.7.0.
+- The companion reports version 0.7.1.
 
 ## [0.6.0] - 2026-12-07
 

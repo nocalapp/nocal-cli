@@ -44,6 +44,7 @@ fn request(run_id: &str, model: Option<&str>, budget_seconds: u64) -> StartReque
         allow_rules: vec![],
         work_dir: None,
         wall_seconds: None,
+        pause_wall_while_waiting: false,
     }
 }
 
@@ -1213,6 +1214,29 @@ fn wall_cap_end_denies_open_requests() {
     let events = collect(&rx);
     handle.join().unwrap();
     assert_denied_at_end(&fake, &control, &id, CODE_BUDGET, &events);
+}
+
+#[test]
+fn pause_wall_while_waiting_lets_an_ask_outlast_the_wall_cap() {
+    // A 1 s budget and wall cap; the answer comes after 2 s. With the
+    // wall paused too, the run still ends well.
+    let fake = fake_cli(FAKE_CLAUDE_ASKS);
+    let mut req = request("run-wall-pause", None, 1);
+    req.wall_seconds = Some(1);
+    req.pause_wall_while_waiting = true;
+    let (rx, control, handle) = start(&fake, req);
+    let (id, _) = first_permission(&rx);
+    assert!(control.is_waiting());
+    std::thread::sleep(Duration::from_millis(2000));
+    assert!(control.is_waiting());
+    assert!(control.answer(&id, true));
+    assert!(!control.is_waiting());
+    let events = collect(&rx);
+    handle.join().unwrap();
+    assert!(
+        matches!(events.last(), Some(LocalAgentEvent::Done { ok: true, .. })),
+        "{events:?}"
+    );
 }
 
 #[test]
@@ -2642,6 +2666,14 @@ fn start_request_reads_the_new_fields_and_drops_unknown_rules() {
     );
     assert_eq!(req.work_dir.as_deref(), Some(Path::new("/tmp")));
     assert_eq!(wall_seconds(&req), 99);
+    assert!(!req.pause_wall_while_waiting);
+    let paused: StartRequest = serde_json::from_value(json!({
+        "runId": "r", "harness": "claude_code", "systemPrompt": "s", "firstMessage": "m",
+        "mcpUrl": "http://127.0.0.1:9/mcp", "runToken": "t", "budgetSeconds": 30,
+        "pauseWallWhileWaiting": true
+    }))
+    .unwrap();
+    assert!(paused.pause_wall_while_waiting);
     // The old shape still reads, with the defaults.
     let old: StartRequest = serde_json::from_value(json!({
         "runId": "r", "harness": "codex", "systemPrompt": "s", "firstMessage": "m",

@@ -218,6 +218,7 @@ pub fn test_harness(
         allow_rules: vec![],
         work_dir: None,
         wall_seconds: None,
+        pause_wall_while_waiting: false,
     };
     let setup = nocal_harness::RunSetup {
         program: launch,
