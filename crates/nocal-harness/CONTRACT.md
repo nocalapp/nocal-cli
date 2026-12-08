@@ -16,7 +16,8 @@ Each run uses the user's full setup for that CLI:
 - session history off for nocal's own runs (Claude Code
   `--no-session-persistence`, an ephemeral Codex thread); the run can
   still read the user's other sessions;
-- the user's home folder as the working folder;
+- the start request's `workDir` as the working folder, else
+  `RunSetup::work_dir`, else the user's home folder;
 - nocal's prompt added after the CLI's own prompt, not in place of it;
 - nocal's MCP server added, with the run's token.
 
@@ -32,6 +33,79 @@ allow lists and modes, with the exceptions in Known limits.
 | Reads, todo and plan tools, subagents | Run |
 | nocal's MCP tools | Run |
 
+The start request's `mode` and `allowRules` loosen the guard for one run:
+
+| `mode` | What runs without an ask |
+| --- | --- |
+| `ask` (default) | Only what the table above says, plus what `allowRules` cover. |
+| `acceptEdits` | Also file writes and edits inside a project working folder, except protected files, dot files and hard links (see below). |
+| `auto` | Everything, except the always-ask list below. The user's own deny rules still apply. |
+
+`auto` (Run without asking in the app) lets the agent run any shell
+command without an ask. A command can change any file the user can,
+protected files included, so the always-ask list below guards only the
+CLI's own edit tools in `auto`, not what its commands do.
+
+`allowRules` are rules the user allowed earlier in the conversation (see
+Permissions below); a call a rule covers runs without an ask.
+
+The working folder for edits is the run's working folder (see above),
+with every symlink resolved. An edit is inside it when the target path,
+resolved the same way (for a new file, its nearest existing folder), is
+under it. A `..` part that does not resolve, or a link that points
+nowhere, makes the path unknown.
+
+These always ask, in every mode, `auto` included:
+
+- an edit whose path is unknown (the CLI gave none, or it can't be
+  resolved);
+- an edit to a protected file: any path with a part named `.git`,
+  `.claude`, `.codex`, `.gemini`, `.ssh`, `.vscode`, `.idea`, `.husky`,
+  `.config` or `Library`, or a file named `.mcp.json`, `.envrc`, `.npmrc`,
+  `.gitconfig`, `.netrc`, `.zshrc`, `.zshenv`, `.zprofile`, `.zlogin`,
+  `.bashrc`, `.bash_profile`, `.profile`, `.bash_login`, `CLAUDE.md`,
+  `AGENTS.md` or `GEMINI.md`;
+- a Codex file change with a `grantRoot` (Allow would also grant writes
+  under that folder);
+- a Claude Code `can_use_tool` that its own checks or the user's ask rules
+  forced. nocal's mode and rules answer a `can_use_tool` only when its
+  `decision_reason_type` is absent or `mode` and it has none of
+  `classifier_approvable`, `matched_ask_rule`, `blocked_path`, or
+  `suppress_always_allow_rule` or `requires_user_interaction` set to true.
+  Any other or unknown reason goes to the person, and offers no rule.
+
+In `auto`, edits outside the working folder run (only the list above
+asks). `acceptEdits` and the `edits` rule cover less:
+
+- Only a project folder. When the working folder is the home folder or
+  a folder that holds it, they cover no edit, and no `edits` rule is
+  offered (the app says Allow file edits works in a project folder).
+- Inside it, an edit asks when any part of its path under the working
+  folder starts with `.`, except a file named `.gitignore`,
+  `.gitattributes`, `.editorconfig`, `.prettierignore`, `.eslintignore`,
+  `.prettierrc`, `.prettierrc.json`, `.prettierrc.yaml`, `.prettierrc.yml`,
+  `.prettierrc.toml`, `.eslintrc`, `.eslintrc.json`, `.eslintrc.yaml` or
+  `.eslintrc.yml` (data formats only) at any depth outside other dot
+  folders.
+- An existing file with more than one hard link asks.
+
+Protected names match without case. Trailing dots and spaces are dropped
+first (Windows ignores them). A path part with `:` (a Windows stream) or a
+`~<digit>` short name (`GIT~1`) counts as protected.
+
+Residual risks the guard does not cover:
+
+- `auto` runs any command, so it can change protected files too.
+- Claude Code `-p` skips its folder trust dialog, so a picked working
+  folder's own `.claude/settings.json` (its hooks and permissions) loads.
+  Pick only folders you trust.
+- Prefix rules run the project's own code: `npm run <script>` and
+  `npm test` run scripts from `package.json`, `cargo test` and
+  `cargo build` run `build.rs`, and test runners load the project's test
+  config. `package.json` is not a dot file, so `acceptEdits` or the
+  `edits` rule can let the agent change a script that a prefix rule then
+  runs without an ask.
+
 The user's own deny rules still apply. A subagent (Claude Code `Agent` or
 `Task`) asks when it has an `isolation` or names an agent other than the
 built-in `general-purpose`, `Explore` or `Plan` (a custom agent can set
@@ -44,7 +118,15 @@ it. The host shows it to the user (the nocal app shows an Allow or Deny
 card). The crate never denies a request by itself because nobody answers,
 with one exception: when the run stops, every open request is denied. A
 run stops on Stop (`RunControl::cancel`), at the end of its time budget,
-or when `on_event` returns false (the host's stream went away).
+at its wall cap, or when `on_event` returns false (the host's stream went
+away).
+
+The time budget (`budgetSeconds`) does not count the time an ask waits:
+its clock stops while any request is open. The wall cap (`wallSeconds`,
+never under the budget or over 7200 s) counts all the time, and ends the
+run with `budget_exceeded` too. Without `wallSeconds` (an older API or
+page) the wall cap is the budget itself: the pauses then give no extra
+time, so a run never outlives the API's run token.
 
 ## Rust API
 
@@ -77,8 +159,32 @@ impl RunControl {
     /// request: unknown, answered already, taken back by the CLI, or the
     /// run ended.
     pub fn answer(&self, id: &str, allow: bool) -> bool;
+    /// `answer` with a scope and a deny message.
+    pub fn answer_with(&self, id: &str, answer: Answer) -> bool;
 }
+
+pub struct Answer {
+    pub allow: bool,
+    /// `Once` (default) or `Conversation`: also allow what the event's
+    /// `rule` covers for the rest of the run, and list the rule in `done`.
+    pub scope: Scope,
+    /// With a deny: what the agent should do instead.
+    pub message: Option<String>,
+}
+
+// StartRequest gains, all optional in JSON:
+pub mode: Mode,                 // "ask" | "acceptEdits" | "auto"
+pub allow_rules: Vec<Rule>,     // "allowRules"; unknown rules are dropped
+pub work_dir: Option<PathBuf>,  // "workDir"
+pub wall_seconds: Option<u64>,  // "wallSeconds"
+
+/// Recent project folders from Claude Code and Codex sessions.
+pub fn recent_work_dirs() -> Vec<WorkDir>; // {path, lastUsed}
 ```
+
+A `workDir` must be absolute, exist, be a folder and (Unix) belong to
+the user running the host. Otherwise the run never starts: its only
+event is `done` with `errorCode` `bad_work_dir`.
 
 `run` blocks its thread. Call `cancel` and `answer` from other threads:
 every clone of a `RunControl` is the same run. `on_event` gets each event,
@@ -105,20 +211,106 @@ camelCase. The new event:
   text or each old and new string (Codex: the paths and the diff, and the
   folder an Allow also lets it write to); for a Codex MCP tool, its
   message, title and arguments; the URL; or the arguments. It
-  is never cut. A request whose detail is over 20000 characters gets no
+  is never cut. A request whose detail is over 20000 characters gets no permission
   event: the crate denies it at once. Claude Code's deny tells the model
   to split it into smaller steps. Codex and Gemini CLI answers have no
   message field, so they get a plain decline.
 
-The other events (`started`, `text`, `stderr`, `done`) are unchanged.
+Since 0.7.0 a permission event may also carry a `rule`, the "always
+allow in this conversation" the host may offer, and its `ruleLabel`:
+
+```json
+{"type":"permission","id":"p1","tool":"Bash","title":"Run a command","detail":"npm test","rule":{"kind":"command","prefix":"npm test"},"ruleLabel":"Allow `npm test` commands in this conversation"}
+```
+
+Rule kinds:
+
+- `{"kind":"edits"}`: file writes and edits inside a project working
+  folder, except the always-ask list, dot files and hard links. Offered
+  only for such an edit.
+- `{"kind":"command","prefix":"npm test"}`: shell commands that start with
+  the prefix. Only these prefixes exist: `git status`, `git diff`,
+  `git log`, `git show`, `git branch`, `git fetch`, `git blame`,
+  `npm test`, `pnpm test`, `yarn test`, `cargo test`, `cargo build`,
+  `cargo check`, `cargo clippy`, `cargo fmt`, `go test`, `go build`,
+  `go vet`, `pytest`, `ruff check`, `eslint`, `tsc`, `swift build` and
+  `swift test`, and `npm run <script>`, `pnpm run <script>` and
+  `yarn run <script>` (keyed to one script, label `Always allow npm run
+  build in this conversation`). The program must be that bare name (no
+  path). Every word after the prefix must be a plain relative name: only
+  letters, digits and `._/%+,-`; not starting with `-`, `/` or `~`; not
+  `.`; and with no `..`, `@`, `:` or `=`. So any flag asks, and so do
+  absolute paths, URLs and `user@host:path` (`git fetch origin` is
+  covered; `git fetch https://...` is not). A command with `;`, `&`, `|`,
+  `>`, `<`, `$(`, a backtick or a line break never matches. A stored rule
+  with any other prefix is dropped.
+- `{"kind":"command","exact":"git push origin main"}`: one command, this
+  exact text, compared as a whole string. Offered for every other shell
+  command on one line (up to 2000 characters) with no `|`, `$(`,
+  backtick, `;`, `&`, `>` or `<` (so no `&&`, `||` or redirects either),
+  with the label ``Always allow `<command>` in this conversation`` (the
+  command cut to 80 characters with `…`). PowerShell commands get no
+  command rule.
+- `{"kind":"web"}`: web fetch and search.
+- `{"kind":"tool","server":"github","tool":"create_issue"}`: one tool of
+  one MCP server other than nocal (Claude Code `mcp__<server>__<tool>`,
+  Codex MCP elicitations, Gemini CLI MCP tools). Built-in tools get no
+  rule.
+
+A request for more access (Codex `request_permissions`) gets no rule.
+
+The coding agent's own steps (0.7.0):
+
+```json
+{"type":"textDelta","text":"Let me "}
+{"type":"toolStart","id":"toolu_1","tool":"Bash","title":"Run a command","detail":"npm test","parent":null}
+{"type":"toolEnd","id":"toolu_1","ok":true,"output":"...last lines...","diff":null}
+{"type":"todos","items":[{"text":"Write tests","status":"inProgress"}]}
+```
+
+- `textDelta`: the main agent's text as it streams. The full `text` event
+  still follows; a host shows deltas until it arrives.
+- `toolStart`: a tool call starts (for one that asked, once it is
+  allowed). `title` is a short plain action (`Run a command`,
+  `Edit a file`, `Read a file`, `Search files`, `Find files`,
+  `Open a web page`, `Search the web`, `Run a subagent`,
+  `Update the todo list`, `Use <server>`), `detail` one short line (cut at
+  2000 characters). `parent`: the subagent call it runs under, or null.
+- `toolEnd`: the call ended. `output` is its last 4000 characters. `diff`
+  is a unified diff of a file change (cut at 20000 characters), else null.
+  A denied call ends with `ok` false and `output` `Denied`. Each call gets
+  one `toolStart` then one `toolEnd`: when the run ends (Stop, budget,
+  wall cap, a crash, the stream gone), every call that started and has
+  not ended gets a `toolEnd` with `ok` false and `output` `Stopped`, just
+  before `done`. When Claude Code's own ask rules ask for a call, the
+  `permission` comes before its `toolStart`.
+- `todos`: the main agent's whole todo list each time it changes.
+  `status` is `pending`, `inProgress` or `completed`. Claude Code's
+  `TodoWrite` and its task tools (`TaskCreate`, `TaskUpdate`, `TaskList`)
+  both give it.
+- nocal's own MCP tools get no step events: the API shows those.
+- A subagent's text is never a `text` or `textDelta`. Codex subagent
+  threads give no step events.
+- `done` adds `allowRules`: the rules the user allowed with scope
+  `conversation` in this run, for the host to keep for the conversation.
+
+The other events (`started`, `text`, `stderr`) are unchanged.
 
 ## How each CLI asks
 
 | CLI | How it runs | How it asks |
 | --- | --- | --- |
-| Claude Code | `claude -p` with `--input-format stream-json`, `--permission-prompt-tool stdio`, `--permission-mode default`, `--settings {"disableAllHooks":false,"disableSkillShellExecution":true}`, `--no-session-persistence`, `--append-system-prompt-file`, nocal's server in `--mcp-config`, `--allowedTools mcp__nocal` | A `PreToolUse` hook (registered at `initialize` on stdin) answers `ask` for every tool that is not safe, so the user's allow rules and modes cannot skip it. If Claude Code does not take the hook, the run fails before the first message. Every `can_use_tool` becomes the event (the user's own ask rules included), except the plan-mode tools. |
+| Claude Code | `claude -p` with `--input-format stream-json`, `--include-partial-messages`, `--permission-prompt-tool stdio`, `--permission-mode default`, `--settings {"disableAllHooks":false,"disableSkillShellExecution":true}`, `--no-session-persistence`, `--append-system-prompt-file`, nocal's server in `--mcp-config`, `--allowedTools mcp__nocal` | A `PreToolUse` hook (registered at `initialize` on stdin) answers `ask` for every tool that is not safe, so the user's allow rules and modes cannot skip it. If Claude Code does not take the hook, the run fails before the first message. Every `can_use_tool` becomes the event (the user's own ask rules included), except the plan-mode tools. |
 | Codex | `codex app-server` with `approval_policy="on-request"`, `sandbox_mode="read-only"`, web search off, and nocal's server set with `-c` and its tools approved | An ephemeral `thread/start` sets every other MCP server to `prompt`, as its default and for each tool it lists (plugin servers under `plugins.<id>`), and `developerInstructions` to nocal's prompt. Approval requests for commands, file changes, more access and MCP tools become the event. `serverRequest/resolved` takes a request back. |
 | Gemini CLI | `gemini --acp --approval-mode default --admin-policy <run folder>/policy.toml` | The admin policy asks for every tool, then allows the safe tools and nocal's server. The admin tier wins over the user's policies. `session/request_permission` becomes the event. nocal's server is added in `session/new`. |
+
+How the 0.7.0 answers reach each CLI:
+
+| CLI | `mode` and rules | `scope: conversation` | Deny `message` | Steps from |
+| --- | --- | --- | --- | --- |
+| Claude Code | The hook gives no decision (so the user's deny rules still run) and `can_use_tool` allows at once | The rule is added to the run's own check | The deny reason | `assistant` tool_use blocks, `user` tool_result blocks, `stream_event` text deltas (`--include-partial-messages`), `TodoWrite` |
+| Codex | The approval is accepted at once, with no event | `acceptForSession` (a command or a file change), and the rule | A plain `decline`, then the message as `turn/steer` input for the same turn (dropped if the turn ended) | `item/started` and `item/completed` for `commandExecution`, `fileChange`, `mcpToolCall`, `webSearch`; `item/commandExecution/outputDelta`; `item/agentMessage/delta`; `turn/plan/updated` |
+| Gemini CLI | `allow_once` at once, with no event | Still `allow_once` on the wire; the rule is the run's own | Dropped: ACP takes no input during a turn | `tool_call`, `tool_call_update` (its `diff` content), `agent_message_chunk`, `plan` |
 
 ## Companion HTTP API
 
@@ -127,11 +319,14 @@ The companion (`nocal agent serve`) streams events as NDJSON on
 
 `POST /v1/runs/<runId>/permissions/<id>` answers one request.
 
-- Body: `{"allow": true}` or `{"allow": false}`.
+- Body: `{"allow": true}` or `{"allow": false}`, plus (0.7.0) optional
+  `"scope": "once" | "conversation"` and `"message"` (at most 4000
+  characters).
 - 204: answered.
 - 404 `{"error":{"code":"no_request","message":"..."}}`: the run has no
   open request with that id (unknown, answered already, or the run ended).
-- 400 `bad_request`: the body has no boolean `allow`.
+- 400 `bad_request`: the body has no boolean `allow`, or a bad `scope`
+  or `message`.
 - The route has the same Host, Origin and pairing checks as the other run
   routes, and only the origin that started the run can answer (404
   otherwise).
@@ -139,6 +334,23 @@ The companion (`nocal agent serve`) streams events as NDJSON on
 
 The companion reports version 0.6.0 or later in `GET /v1/status` when it
 has this route. The app can require that version before it runs.
+
+Since 0.7.0:
+
+- `GET /v1/status` adds
+  `features: ["toolEvents","permissionScopes","modes","workDir","workdirs"]`.
+  A page checks a feature rather than the version.
+- `POST /v1/runs` takes `mode`, `allowRules`, `workDir` and `wallSeconds`
+  (400 `bad_request` for a bad value; a rule kind it does not know is
+  dropped).
+- `GET /v1/workdirs` answers
+  `{"folders":[{"path":"/Users/x/Projects/a","lastUsed":"2026-12-08T10:00:00Z"}]}`:
+  recent folders from Claude Code sessions (`$CLAUDE_CONFIG_DIR` or
+  `~/.claude/projects/*`: the `cwd` of the newest line in each project's
+  newest session file) and Codex sessions (`$CODEX_HOME` or
+  `~/.codex/sessions/**`: each file's first line `cwd`), newest first, at
+  most 20, only folders that still exist. Same Host, Origin and pairing
+  checks as the run routes.
 
 ## Known limits
 

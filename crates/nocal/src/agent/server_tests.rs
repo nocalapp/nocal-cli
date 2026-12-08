@@ -247,6 +247,10 @@ fn world(script: &str) -> World {
         api_urls: vec!["http://localhost:8000".into()],
         runs_dir: dir.0.join("runs"),
         work_dir: Some(home_in(&dir.0)),
+        work_dirs: {
+            let home = home_in(&dir.0);
+            Arc::new(move || nocal_harness::recent_work_dirs_in(&home, &|_| None))
+        },
         version: "0.0.0-test".into(),
         detect: Arc::new(move || {
             d.fetch_add(1, Ordering::SeqCst);
@@ -396,7 +400,7 @@ fn needs_a_token_for_this_origin() {
     let status = call(w.port(), "GET", "/v1/status", &[], None).json();
     assert_eq!(
         status,
-        json!({"companion":"nocal","version":"0.0.0-test","paired":false,"pair_methods":["link","account","prompt"]})
+        json!({"companion":"nocal","version":"0.0.0-test","paired":false,"pair_methods":["link","account","prompt"],"features":["toolEvents","permissionScopes","modes","workDir","workdirs"]})
     );
     assert_eq!(
         call(
@@ -816,6 +820,7 @@ fn a_taken_port_is_addr_in_use() {
         api_urls: vec![],
         runs_dir: w.dir.0.clone(),
         work_dir: None,
+        work_dirs: Arc::new(Vec::new),
         version: String::new(),
         detect: Arc::new(Vec::new),
         locate: Arc::new(|_| None),
@@ -914,6 +919,7 @@ fn bare_companion(dir: &TempDir, deadline: Duration, cap: usize) -> Companion {
             api_urls: vec![],
             runs_dir: dir.0.join("runs"),
             work_dir: None,
+            work_dirs: Arc::new(Vec::new),
             version: "0.0.0-test".into(),
             detect: Arc::new(Vec::new),
             locate: Arc::new(|_| None),
@@ -1430,7 +1436,7 @@ fn prompt_unavailable_is_501_and_not_listed() {
 
 // --- permission requests ----------------------------------------------------
 
-/// A fake Claude Code that asks to run `rm x`, logs what it reads to
+/// A fake Claude Code that asks to run `npm test`, logs what it reads to
 /// `stdin.log`, then ends with the answer as its result. It ignores
 /// SIGTERM, so a stop's denial still reaches the log.
 #[cfg(unix)]
@@ -1440,7 +1446,7 @@ read -r l; printf '%s\n' "$l" >> "$log"
 echo '{"type":"control_response","response":{"subtype":"success","request_id":"nocal_init","response":{}}}'
 read -r l; printf '%s\n' "$l" >> "$log"
 echo '{"type":"system","subtype":"init","model":"claude-test"}'
-echo '{"type":"control_request","request_id":"perm-1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"rm x"},"tool_use_id":"tu1"}}'
+echo '{"type":"control_request","request_id":"perm-1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"npm test"},"tool_use_id":"tu1"}}'
 read -r l; printf '%s\n' "$l" >> "$log"
 echo '{"type":"result","subtype":"success","is_error":false,"result":"answered"}'"#;
 
@@ -1516,7 +1522,7 @@ fn a_permission_event_is_streamed_and_answered() {
         let (ask, _keep, rest) = run_until_ask(&w, "run-ask");
         assert_eq!(
             ask,
-            json!({"type":"permission","id":"p1","tool":"Bash","title":"Run a command","detail":"rm x"})
+            json!({"type":"permission","id":"p1","tool":"Bash","title":"Run a command","detail":"npm test","rule":{"kind":"command","prefix":"npm test"},"ruleLabel":"Allow `npm test` commands in this conversation"})
         );
         // A bad body is refused and leaves the request open.
         let bad = answer(&w, "run-ask", "p1", r#"{"allow":"yes"}"#);
@@ -1643,4 +1649,157 @@ fn a_dropped_stream_denies_an_open_permission_request() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert_eq!(answer_seen(&w).as_deref(), Some("deny"));
+}
+
+#[test]
+fn validate_start_reads_mode_rules_work_dir_and_wall() {
+    let dir = if cfg!(windows) {
+        r"C:\project"
+    } else {
+        "/tmp/project"
+    };
+    let api = vec!["http://localhost:8000".to_string()];
+    let check = |change: Value| {
+        let mut body = run_body("r").as_object().unwrap().clone();
+        for (k, v) in change.as_object().unwrap() {
+            body.insert(k.clone(), v.clone());
+        }
+        validate_start(&body, &api)
+    };
+    let ok = check(json!({
+        "mode": "auto",
+        "allowRules": [{"kind": "edits"}, {"kind": "someday"}, {"kind": "command", "prefix": "npm test"}],
+        "workDir": dir,
+        "wallSeconds": 99_999,
+    }))
+    .unwrap();
+    assert_eq!(ok.mode, Mode::Auto);
+    assert_eq!(
+        ok.allow_rules,
+        [
+            Rule::Edits,
+            Rule::Command {
+                prefix: "npm test".into()
+            }
+        ]
+    );
+    assert_eq!(ok.work_dir.as_deref(), Some(std::path::Path::new(dir)));
+    assert_eq!(ok.wall_seconds, Some(MAX_WALL_SECONDS));
+    // Nulls are the defaults.
+    let ok = check(json!({"mode": null, "allowRules": null, "workDir": null, "wallSeconds": null}))
+        .unwrap();
+    assert_eq!(
+        (ok.mode, ok.allow_rules.len(), ok.work_dir, ok.wall_seconds),
+        (Mode::Ask, 0, None, None)
+    );
+    let err = |change: Value| check(change).unwrap_err();
+    assert_eq!(
+        err(json!({"mode": "yolo"})),
+        "mode must be ask, acceptEdits or auto."
+    );
+    assert_eq!(
+        err(json!({"allowRules": {"kind": "edits"}})),
+        "allowRules must be a list of at most 200 rules."
+    );
+    for dir in [json!("relative"), json!(""), json!(5), json!("/a\u{0}b")] {
+        assert_eq!(
+            err(json!({ "workDir": dir })),
+            "workDir must be an absolute folder path."
+        );
+    }
+    for wall in [json!(0), json!(1.5), json!("60")] {
+        assert_eq!(
+            err(json!({ "wallSeconds": wall })),
+            "wallSeconds must be a whole number of seconds."
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_permission_answer_takes_scope_and_message() {
+    let w = world(ASK_SCRIPT);
+    let (_ask, _keep, rest) = run_until_ask(&w, "run-scope");
+    for bad in [
+        r#"{"allow":true,"scope":"forever"}"#,
+        r#"{"allow":true,"scope":5}"#,
+        r#"{"allow":false,"message":5}"#,
+    ] {
+        let res = answer(&w, "run-scope", "p1", bad);
+        assert_eq!(
+            (res.status, res.json()["error"]["code"].clone()),
+            (400, json!("bad_request")),
+            "{bad}"
+        );
+    }
+    let long = json!({"allow": false, "message": "x".repeat(4001)}).to_string();
+    assert_eq!(answer(&w, "run-scope", "p1", &long).status, 400);
+    let ok = answer(
+        &w,
+        "run-scope",
+        "p1",
+        r#"{"allow":true,"scope":"conversation"}"#,
+    );
+    assert_eq!(ok.status, 204, "{}", ok.body);
+    let events = rest.join().unwrap();
+    let last = events.last().unwrap();
+    assert_eq!(last["type"], "done");
+    assert_eq!(
+        last["allowRules"],
+        json!([{"kind": "command", "prefix": "npm test"}])
+    );
+    assert_eq!(answer_seen(&w).as_deref(), Some("allow"));
+}
+
+#[test]
+fn workdirs_lists_recent_folders_for_a_paired_page() {
+    let w = world(OK_SCRIPT);
+    // Not paired: refused.
+    let res = call(w.port(), "GET", "/v1/workdirs", &[], None);
+    assert_eq!(res.status, 401, "{}", res.body);
+    let empty = call(
+        w.port(),
+        "GET",
+        "/v1/workdirs",
+        &[("Authorization", &w.auth())],
+        None,
+    );
+    assert_eq!((empty.status, empty.json()), (200, json!({"folders": []})));
+    // A Claude Code session in the fake home.
+    let home = w.dir.0.join("home");
+    let project = w.dir.0.join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let sessions = home.join(".claude/projects/-project");
+    std::fs::create_dir_all(&sessions).unwrap();
+    std::fs::write(
+        sessions.join("s.jsonl"),
+        json!({"cwd": project}).to_string(),
+    )
+    .unwrap();
+    let res = call(
+        w.port(),
+        "GET",
+        "/v1/workdirs",
+        &[("Authorization", &w.auth())],
+        None,
+    );
+    assert_eq!(res.status, 200, "{}", res.body);
+    assert_eq!(
+        res.json()["folders"][0]["path"],
+        json!(project.display().to_string())
+    );
+    assert!(
+        res.json()["folders"][0]["lastUsed"]
+            .as_str()
+            .unwrap()
+            .ends_with('Z')
+    );
+    let res = call(
+        w.port(),
+        "GET",
+        "/v1/workdirs",
+        &[("Authorization", &w.auth()), ("Origin", "https://evil.com")],
+        None,
+    );
+    assert_eq!(res.status, 403, "{}", res.body);
 }

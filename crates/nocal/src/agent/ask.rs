@@ -214,6 +214,10 @@ pub fn test_harness(
         mcp_url: TEST_MCP_URL.into(),
         run_token: format!("nocal_run_{}", "test".repeat(5)),
         budget_seconds: 90,
+        mode: nocal_harness::Mode::Ask,
+        allow_rules: vec![],
+        work_dir: None,
+        wall_seconds: None,
     };
     let setup = nocal_harness::RunSetup {
         program: launch,

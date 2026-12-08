@@ -275,7 +275,9 @@ impl Printer {
 }
 
 /// One permission request for the terminal: id, title and detail.
-type Ask = (String, String, String);
+/// A request to ask: id, title, detail, and the rule an "always" answer
+/// adds (its label), if any.
+type Ask = (String, String, String, Option<String>);
 
 /// Asks on the terminal whether the run may use a tool. One thread asks,
 /// one request at a time, so each answer goes to the request it was asked
@@ -293,7 +295,15 @@ impl Asker {
         }
     }
 
-    fn ask(&mut self, ctx: &Ctx, control: &RunControl, id: &str, title: &str, detail: &str) {
+    fn ask(
+        &mut self,
+        ctx: &Ctx,
+        control: &RunControl,
+        id: &str,
+        title: &str,
+        detail: &str,
+        rule_label: Option<&str>,
+    ) {
         let title = strip_control(title);
         let detail = sanitize_body(detail);
         if !self.tty {
@@ -312,33 +322,55 @@ impl Asker {
                     rx,
                     std::io::stdin().lock(),
                     std::io::stderr(),
-                    |id, allow| {
-                        control.answer(id, allow);
+                    |id, answer| {
+                        control.answer_with(id, answer);
                     },
                 )
             });
             tx
         });
-        let _ = queue.send((id.to_string(), title, detail));
+        let label = rule_label.map(strip_control);
+        let _ = queue.send((id.to_string(), title, detail, label));
     }
 }
 
 /// Asks each request in turn: one prompt, one line read, one answer. Ends
 /// when the queue closes or the input ends; a request with no line is
-/// denied.
+/// denied. A request with a rule also takes `a` (always): allow, and allow
+/// the same for the rest of the run.
 fn ask_each(
     queue: mpsc::Receiver<Ask>,
     mut input: impl std::io::BufRead,
     mut out: impl Write,
-    answer: impl Fn(&str, bool),
+    answer: impl Fn(&str, nocal_harness::Answer),
 ) {
-    for (id, title, detail) in queue {
-        let _ = write!(out, "\n{title}:\n{}\nAllow? [y/N] ", detail.trim_end());
+    for (id, title, detail, label) in queue {
+        let _ = match &label {
+            Some(label) => write!(
+                out,
+                "\n{title}:\n{}\nAllow? [y/N/a] (a: {label}) ",
+                detail.trim_end()
+            ),
+            None => write!(out, "\n{title}:\n{}\nAllow? [y/N] ", detail.trim_end()),
+        };
         let _ = out.flush();
         let mut line = String::new();
         let read = input.read_line(&mut line).unwrap_or(0);
-        let allow = read > 0 && matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes");
-        answer(&id, allow);
+        let word = if read > 0 {
+            line.trim().to_ascii_lowercase()
+        } else {
+            String::new()
+        };
+        let reply = match word.as_str() {
+            "y" | "yes" => nocal_harness::Answer::once(true),
+            "a" | "always" if label.is_some() => nocal_harness::Answer {
+                allow: true,
+                scope: nocal_harness::Scope::Conversation,
+                message: None,
+            },
+            _ => nocal_harness::Answer::once(false),
+        };
+        answer(&id, reply);
     }
 }
 
@@ -451,6 +483,7 @@ fn run_ask(
         ("mcpUrl", "mcp_url"),
         ("runToken", "run_token"),
         ("budgetSeconds", "budget_seconds"),
+        ("wallSeconds", "wall_seconds"),
     ] {
         if let Some(v) = started.get(from) {
             check.insert(to.into(), v.clone());
@@ -520,9 +553,18 @@ fn run_ask(
                     done = Some(event.clone());
                 }
                 LocalAgentEvent::Permission {
-                    id, title, detail, ..
-                } => asker.ask(ctx, &control, id, title, detail),
-                LocalAgentEvent::Stderr { .. } => {}
+                    id,
+                    title,
+                    detail,
+                    rule_label,
+                    ..
+                } => asker.ask(ctx, &control, id, title, detail, rule_label.as_deref()),
+                // The terminal shows the answer, not each step.
+                LocalAgentEvent::Stderr { .. }
+                | LocalAgentEvent::TextDelta { .. }
+                | LocalAgentEvent::ToolStart { .. }
+                | LocalAgentEvent::ToolEnd { .. }
+                | LocalAgentEvent::Todos { .. } => {}
             }
             true
         });
@@ -643,18 +685,23 @@ mod tests {
     #[test]
     fn ask_each_answers_each_request_with_its_own_line() {
         let (tx, rx) = mpsc::channel();
-        tx.send(("p1".into(), "Run a command".into(), "rm x".into()))
+        tx.send(("p1".into(), "Run a command".into(), "rm x".into(), None))
             .unwrap();
-        tx.send(("p2".into(), "Edit a file".into(), "/h/a.txt".into()))
+        tx.send(("p2".into(), "Edit a file".into(), "/h/a.txt".into(), None))
             .unwrap();
-        tx.send(("p3".into(), "Open a web page".into(), "https://x".into()))
-            .unwrap();
+        tx.send((
+            "p3".into(),
+            "Open a web page".into(),
+            "https://x".into(),
+            None,
+        ))
+        .unwrap();
         drop(tx);
         let answers = std::sync::Mutex::new(vec![]);
         let mut out = Vec::new();
         // Two lines for three requests: the last one has no line, so it is denied.
-        ask_each(rx, "n\nyes\n".as_bytes(), &mut out, |id, allow| {
-            answers.lock().unwrap().push((id.to_string(), allow))
+        ask_each(rx, "n\nyes\n".as_bytes(), &mut out, |id, answer| {
+            answers.lock().unwrap().push((id.to_string(), answer.allow))
         });
         assert_eq!(
             answers.into_inner().unwrap(),
@@ -670,6 +717,37 @@ mod tests {
         let second = out.find("/h/a.txt").unwrap();
         assert!(first < second, "{out}");
         assert_eq!(out.matches("Allow? [y/N]").count(), 3);
+    }
+
+    #[test]
+    fn ask_each_takes_always_only_with_a_rule() {
+        let (tx, rx) = mpsc::channel();
+        let label = "Allow `npm test` commands in this conversation".to_string();
+        tx.send((
+            "p1".into(),
+            "Run a command".into(),
+            "npm test".into(),
+            Some(label),
+        ))
+        .unwrap();
+        tx.send(("p2".into(), "Use x".into(), "y".into(), None))
+            .unwrap();
+        drop(tx);
+        let answers = std::sync::Mutex::new(vec![]);
+        let mut out = Vec::new();
+        ask_each(rx, "a\na\n".as_bytes(), &mut out, |id, answer| {
+            answers.lock().unwrap().push((id.to_string(), answer))
+        });
+        let answers = answers.into_inner().unwrap();
+        assert!(answers[0].1.allow);
+        assert_eq!(answers[0].1.scope, nocal_harness::Scope::Conversation);
+        // No rule: `a` is not an answer, so the request is denied.
+        assert!(!answers[1].1.allow);
+        let out = String::from_utf8(out).unwrap();
+        assert!(
+            out.contains("Allow? [y/N/a] (a: Allow `npm test` commands in this conversation)"),
+            "{out}"
+        );
     }
     use crate::agent::report::fake;
     use crate::errors::http_status_error;

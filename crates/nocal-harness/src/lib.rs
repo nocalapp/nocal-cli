@@ -16,6 +16,8 @@ pub mod claude;
 pub mod codex;
 pub mod gemini;
 pub mod program;
+pub mod tools;
+pub mod workdirs;
 
 use std::collections::HashSet;
 use std::ffi::OsString;
@@ -28,6 +30,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+
+pub use tools::{
+    Answer, Mode, Rule, Scope, TITLE_FIND, TITLE_READ, TITLE_SEARCH_FILES, TITLE_SUBAGENT,
+    TITLE_TODOS, TodoItem, TodoStatus,
+};
+pub use workdirs::{WorkDir, recent_work_dirs, recent_work_dirs_in};
 
 /// How long one detection command (`--version`, `auth status`) may take.
 const CHECK_LIMIT: Duration = Duration::from_secs(15);
@@ -120,7 +128,7 @@ impl Harness {
     /// A new parser for one run, which works in `cwd` (the user's home).
     pub fn parser(self, req: &StartRequest, cwd: &Path) -> Box<dyn StreamParser + Send> {
         match self {
-            Harness::ClaudeCode => Box::new(claude::Parser::new(req)),
+            Harness::ClaudeCode => Box::new(claude::Parser::new_in(req, cwd)),
             Harness::Codex => Box::new(codex::Parser::new(req, cwd)),
             Harness::GeminiCli => Box::new(gemini::Parser::new(req, cwd)),
         }
@@ -147,6 +155,22 @@ pub trait StreamParser {
     fn answer(&mut self, _id: &str, _allow: bool) -> bool {
         false
     }
+    /// `answer` with a scope and a deny message. A parser that knows no
+    /// more than allow or deny answers with `answer`.
+    fn answer_with(&mut self, id: &str, answer: &Answer) -> bool {
+        self.answer(id, answer.allow)
+    }
+    /// Events an answer made (a tool call starts, or ends as denied), since
+    /// the last call.
+    fn take_events(&mut self) -> Vec<LocalAgentEvent> {
+        vec![]
+    }
+    /// Ends every tool call that started and has not ended (`ok` false,
+    /// output `Stopped`). The run calls it once, just before `done`, so
+    /// each `ToolStart` gets exactly one `ToolEnd`.
+    fn close_steps(&mut self) -> Vec<LocalAgentEvent> {
+        vec![]
+    }
     /// True once the CLI needs no more input: the run closes its stdin.
     fn input_done(&self) -> bool {
         false
@@ -161,7 +185,7 @@ pub trait StreamParser {
 /// The permission requests a parser has open, by the id the host sees.
 pub(crate) struct Pending<T> {
     next: u64,
-    open: Vec<(String, T)>,
+    pub(crate) open: Vec<(String, T)>,
 }
 
 impl<T> Default for Pending<T> {
@@ -230,12 +254,20 @@ pub(crate) fn fits(detail: &str) -> bool {
 }
 
 /// A `Permission` event. Check `fits` first: `detail` is never cut.
-pub(crate) fn permission(id: String, tool: &str, title: String, detail: &str) -> LocalAgentEvent {
+pub(crate) fn permission(
+    id: String,
+    tool: &str,
+    title: String,
+    detail: &str,
+    rule: Option<Rule>,
+) -> LocalAgentEvent {
     LocalAgentEvent::Permission {
         id,
         tool: tool.to_string(),
         title,
         detail: detail.trim().to_string(),
+        rule_label: rule.as_ref().map(Rule::label),
+        rule,
     }
 }
 
@@ -331,6 +363,22 @@ pub struct StartRequest {
     pub mcp_url: String,
     pub run_token: String,
     pub budget_seconds: u64,
+    /// How much the run asks. Default `ask`.
+    #[serde(default)]
+    pub mode: Mode,
+    /// Rules that run without asking in this run (the conversation's).
+    /// A rule this build does not know is dropped.
+    #[serde(default, deserialize_with = "tools::lenient_rules")]
+    pub allow_rules: Vec<Rule>,
+    /// The folder the CLI works in: absolute, an existing folder the user
+    /// owns, else the run ends with `bad_work_dir`. None: `RunSetup`'s,
+    /// else the user's home folder.
+    #[serde(default)]
+    pub work_dir: Option<PathBuf>,
+    /// The hard cap on the run's time, budget pauses included. None: the
+    /// budget (no extra time for pauses).
+    #[serde(default)]
+    pub wall_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -344,6 +392,40 @@ pub enum LocalAgentEvent {
     Started { model: Option<String> },
     /// One assistant text block.
     Text { text: String },
+    /// Streamed words of the main agent's current message. The whole
+    /// message still comes as `Text` after them.
+    TextDelta { text: String },
+    /// The coding agent starts one of its own tools (never nocal's). Comes
+    /// after the permission answer, when there was an ask.
+    ToolStart {
+        /// The CLI's id for the call, unique in the run.
+        id: String,
+        /// The CLI's own tool name.
+        tool: String,
+        /// A short plain action, as for `Permission`, or `Read a file`,
+        /// `Search files`, `Find files`, `Run a subagent`, `Update the
+        /// todo list`.
+        title: String,
+        /// The command, path, pattern, URL or arguments, cut to 2000
+        /// characters.
+        detail: String,
+        /// The id of the subagent call that made this call, else None.
+        parent: Option<String>,
+    },
+    /// The tool call ended. A denied call ends with `ok: false` and the
+    /// output `Denied`.
+    ToolEnd {
+        id: String,
+        ok: bool,
+        /// The result as text: its last 4000 characters, with a leading
+        /// `…` when cut.
+        output: String,
+        /// A unified diff for a file change when the CLI gives one, cut to
+        /// 20000 characters.
+        diff: Option<String>,
+    },
+    /// The agent's todo list or plan, whole, each time it changes.
+    Todos { items: Vec<TodoItem> },
     /// The last stderr lines, sent once before `Done` when there are any.
     Stderr { tail: String },
     /// The CLI asks before it uses a tool: a shell command, a file write, a
@@ -362,6 +444,14 @@ pub enum LocalAgentEvent {
         /// arguments, never cut: a request longer than `DETAIL_CHARS` is
         /// denied without an event.
         detail: String,
+        /// What an "Always allow" answer (`Scope::Conversation`) allows
+        /// for the rest of the run. None: offer Allow once only.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        rule: Option<Rule>,
+        /// The rule as a button label, such as "Allow `npm test` commands
+        /// in this conversation".
+        #[serde(skip_serializing_if = "Option::is_none")]
+        rule_label: Option<String>,
     },
     /// The run ended. Always the last event.
     Done {
@@ -371,6 +461,10 @@ pub enum LocalAgentEvent {
         result_text: Option<String>,
         input_tokens: Option<u64>,
         output_tokens: Option<u64>,
+        /// The rules the user allowed for the conversation in this run,
+        /// for the host to keep and send with the next run.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        allow_rules: Vec<Rule>,
     },
 }
 
@@ -384,6 +478,7 @@ impl LocalAgentEvent {
             result_text: None,
             input_tokens: None,
             output_tokens: None,
+            allow_rules: vec![],
         }
     }
 }
@@ -393,6 +488,8 @@ pub const CODE_BUDGET: &str = "budget_exceeded";
 pub const CODE_FAILED: &str = "harness_failed";
 pub const CODE_NOT_LOGGED_IN: &str = "harness_not_logged_in";
 pub const CODE_MISSING: &str = "harness_missing";
+/// The request's `work_dir` is not an existing folder the user owns.
+pub const CODE_BAD_WORK_DIR: &str = "bad_work_dir";
 
 /// Error text that means the CLI is not logged in, for every harness.
 const LOGIN_NEEDLES: &[&str] = &[
@@ -768,7 +865,7 @@ struct Asks {
     /// Requests sent to the host and not answered yet.
     open: HashSet<String>,
     /// Answers the run has not passed to the CLI yet.
-    answers: Vec<(String, bool)>,
+    answers: Vec<(String, Answer)>,
 }
 
 impl RunControl {
@@ -785,20 +882,32 @@ impl RunControl {
         self.0.cancel.load(Ordering::SeqCst)
     }
 
-    /// Answers the permission request `id` from a `Permission` event. False
-    /// when the run has no such open request: unknown, answered already, or
-    /// the run stopped.
+    /// Answers the permission request `id` from a `Permission` event, for
+    /// this request only. False when the run has no such open request:
+    /// unknown, answered already, or the run stopped.
     pub fn answer(&self, id: &str, allow: bool) -> bool {
+        self.answer_with(id, Answer::once(allow))
+    }
+
+    /// `answer` with a scope (`Conversation` also allows the event's
+    /// `rule` for the rest of the run) and, for a deny, a message for the
+    /// agent.
+    pub fn answer_with(&self, id: &str, answer: Answer) -> bool {
         let mut asks = self.0.asks.lock().unwrap();
         if !asks.open.remove(id) {
             return false;
         }
-        asks.answers.push((id.to_string(), allow));
+        asks.answers.push((id.to_string(), answer));
         true
     }
 
     fn open(&self, id: &str) {
         self.0.asks.lock().unwrap().open.insert(id.to_string());
+    }
+
+    /// True while the host has a request it has not answered.
+    fn waiting(&self) -> bool {
+        !self.0.asks.lock().unwrap().open.is_empty()
     }
 
     /// The CLI took the request back: a late answer gets false.
@@ -808,7 +917,7 @@ impl RunControl {
         asks.answers.retain(|(a, _)| a != id);
     }
 
-    fn take_answers(&self) -> Vec<(String, bool)> {
+    fn take_answers(&self) -> Vec<(String, Answer)> {
         std::mem::take(&mut self.0.asks.lock().unwrap().answers)
     }
 
@@ -932,6 +1041,46 @@ fn tail(lines: &[String], n: usize) -> String {
 
 /// The longest run budget the host accepts.
 pub const MAX_BUDGET_SECONDS: u64 = 1800;
+/// The longest wall cap a run gets, whatever the request says.
+pub const MAX_WALL_SECONDS: u64 = 4 * MAX_BUDGET_SECONDS;
+
+/// The wall cap of a run: `wall_seconds`, never under the budget or over
+/// `MAX_WALL_SECONDS`. Without `wall_seconds` (an older API or page) it is
+/// the budget itself, so the run never outlives the API's run token: the
+/// budget clock's pauses then give no extra time.
+pub fn wall_seconds(req: &StartRequest) -> u64 {
+    match req.wall_seconds {
+        Some(wall) => wall.clamp(req.budget_seconds, MAX_WALL_SECONDS.max(req.budget_seconds)),
+        None => req.budget_seconds,
+    }
+}
+
+/// Checks a requested working folder: absolute, an existing folder, and
+/// (Unix) owned by this user. Gives the resolved path, or why not.
+pub fn check_work_dir(path: &Path) -> Result<PathBuf, String> {
+    let bad = |why: &str| Err(format!("{}: {why}", path.display()));
+    if !path.is_absolute() {
+        return bad("the working folder must be an absolute path.");
+    }
+    let Ok(real) = std::fs::canonicalize(path) else {
+        return bad("the working folder does not exist.");
+    };
+    let Ok(meta) = std::fs::metadata(&real) else {
+        return bad("the working folder can't be read.");
+    };
+    if !meta.is_dir() {
+        return bad("the working folder is not a folder.");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // SAFETY: geteuid only reads the process's user id.
+        if meta.uid() != unsafe { libc::geteuid() } {
+            return bad("the working folder belongs to another user.");
+        }
+    }
+    Ok(real)
+}
 /// How long the run waits for the stderr reader after the CLI exits. A
 /// program the CLI started can hold stderr open; the run does not wait on it.
 const STDERR_WAIT: Duration = Duration::from_millis(500);
@@ -972,6 +1121,8 @@ pub fn mcp_url_allowed(value: &str) -> bool {
 enum StopReason {
     Stopped,
     Budget,
+    /// The wall cap: the budget's pauses included.
+    Wall,
 }
 
 /// Runs the CLI to the end. Calls `on_event` for each event, ending with
@@ -1021,8 +1172,16 @@ pub fn run(
         ));
         return;
     }
+    let work_dir = match req.work_dir.as_deref().map(check_work_dir) {
+        None => None,
+        Some(Ok(dir)) => Some(dir),
+        Some(Err(why)) => {
+            on_event(LocalAgentEvent::failed(why, CODE_BAD_WORK_DIR));
+            return;
+        }
+    };
     let dir = setup.base_dir.join(&req.run_id);
-    let result = run_in(req, setup, &dir, control, &mut on_event);
+    let result = run_in(req, setup, work_dir, &dir, control, &mut on_event);
     // A late answer finds nothing open.
     control.close_all();
     let _ = std::fs::remove_dir_all(&dir);
@@ -1052,6 +1211,7 @@ fn send_input(
 fn run_in(
     req: &StartRequest,
     setup: &RunSetup,
+    work_dir: Option<PathBuf>,
     dir: &Path,
     control: &RunControl,
     on_event: &mut impl FnMut(LocalAgentEvent) -> bool,
@@ -1059,9 +1219,8 @@ fn run_in(
     create_private_dir(dir)?;
     let harness = req.harness;
     harness.write_files(req, dir)?;
-    let work_dir = setup
-        .work_dir
-        .clone()
+    let work_dir = work_dir
+        .or_else(|| setup.work_dir.clone())
         .or_else(home_dir)
         .unwrap_or_else(|| dir.to_path_buf());
     let mut parser = harness.parser(req, &work_dir);
@@ -1144,25 +1303,48 @@ fn run_in(
 
     let started = Instant::now();
     let budget = Duration::from_secs(req.budget_seconds);
-    let deadline = started.checked_add(budget);
-    // The hard deadline: the budget, the kill grace and a little more. The
-    // run ends then even if the CLI never reports its exit.
-    let hard_deadline = deadline.and_then(|d| d.checked_add(KILL_GRACE + Duration::from_secs(1)));
+    // The budget clock stops while the host has a request to answer; the
+    // wall cap does not.
+    let mut clock = BudgetClock::new(started, budget);
+    let wall = started.checked_add(Duration::from_secs(wall_seconds(req)));
     let past = |at: Option<Instant>| at.is_some_and(|at| Instant::now() >= at);
     let mut stop: Option<(StopReason, Instant)> = None;
     let mut killed = false;
     let mut stdout_open = true;
     let mut done: Option<LocalAgentEvent> = None;
+    // The rule each open request offers, and the rules the user allowed
+    // for the conversation.
+    let mut offered: Vec<(String, Rule)> = vec![];
+    let mut added: Vec<Rule> = vec![];
     let status: Option<ExitStatus> = loop {
         if stop.is_none() {
-            for (id, allow) in control.take_answers() {
-                parser.answer(&id, allow);
+            for (id, answer) in control.take_answers() {
+                let rule = offered
+                    .iter()
+                    .position(|(k, _)| *k == id)
+                    .map(|at| offered.remove(at).1);
+                if parser.answer_with(&id, &answer)
+                    && answer.allow
+                    && answer.scope == Scope::Conversation
+                    && let Some(rule) = rule
+                    && !added.contains(&rule)
+                {
+                    added.push(rule);
+                }
+            }
+            for event in parser.take_events() {
+                if !on_event(event) {
+                    control.cancel();
+                }
             }
             send_input(parser.as_mut(), &stdin_tx, &mut stdin_closed);
+            clock.tick(control.waiting());
             let reason = if control.is_canceled() {
                 Some(StopReason::Stopped)
-            } else if past(deadline) {
+            } else if clock.spent() {
                 Some(StopReason::Budget)
+            } else if past(wall) {
+                Some(StopReason::Wall)
             } else {
                 None
             };
@@ -1170,6 +1352,9 @@ fn run_in(
                 // Every open request is denied before the CLI goes.
                 for id in control.close_all() {
                     parser.answer(&id, false);
+                }
+                for event in parser.take_events() {
+                    on_event(event);
                 }
                 send_input(parser.as_mut(), &stdin_tx, &mut stdin_closed);
                 signal_group(pgid, Signal::Term);
@@ -1192,12 +1377,13 @@ fn run_in(
         {
             break Some(status);
         }
-        if past(hard_deadline) {
+        // The run ends a little after the kill even if the CLI never
+        // reports its exit.
+        if let Some((_, at)) = stop
+            && at.elapsed() >= KILL_GRACE + Duration::from_secs(1)
+        {
             signal_group(pgid, Signal::Kill);
             let _ = child.kill();
-            if stop.is_none() {
-                stop = Some((StopReason::Budget, Instant::now()));
-            }
             break child.try_wait().ok().flatten();
         }
         if stdout_open {
@@ -1217,7 +1403,12 @@ fn run_in(
                             {
                                 parser.answer(id, false);
                             }
-                            LocalAgentEvent::Permission { ref id, .. } => {
+                            LocalAgentEvent::Permission {
+                                ref id, ref rule, ..
+                            } => {
+                                if let Some(rule) = rule {
+                                    offered.push((id.clone(), rule.clone()));
+                                }
                                 // Open before the host sees it, so an answer
                                 // that comes at once counts.
                                 control.open(id);
@@ -1287,6 +1478,14 @@ fn run_in(
             ),
             CODE_BUDGET,
         ),
+        (Some(StopReason::Wall), _) => LocalAgentEvent::failed(
+            format!(
+                "{} ran past its {} s wall limit.",
+                req.harness.name(),
+                wall_seconds(req)
+            ),
+            CODE_BUDGET,
+        ),
         (None, Some(done)) => done,
         (None, None) => {
             let error = parser
@@ -1300,8 +1499,73 @@ fn run_in(
             LocalAgentEvent::failed(error, code)
         }
     };
-    on_event(done);
+    for event in parser.close_steps() {
+        on_event(event);
+    }
+    on_event(with_rules(done, added));
     Ok(())
+}
+
+/// `done` with the rules the user allowed for the conversation.
+fn with_rules(done: LocalAgentEvent, rules: Vec<Rule>) -> LocalAgentEvent {
+    match done {
+        LocalAgentEvent::Done {
+            ok,
+            error,
+            error_code,
+            result_text,
+            input_tokens,
+            output_tokens,
+            ..
+        } => LocalAgentEvent::Done {
+            ok,
+            error,
+            error_code,
+            result_text,
+            input_tokens,
+            output_tokens,
+            allow_rules: rules,
+        },
+        other => other,
+    }
+}
+
+/// The run's budget, which does not count the time the host takes to
+/// answer a request.
+struct BudgetClock {
+    started: Instant,
+    budget: Duration,
+    paused: Duration,
+    paused_since: Option<Instant>,
+}
+
+impl BudgetClock {
+    fn new(started: Instant, budget: Duration) -> Self {
+        BudgetClock {
+            started,
+            budget,
+            paused: Duration::ZERO,
+            paused_since: None,
+        }
+    }
+
+    /// Pauses the clock while `waiting`, and starts it again after.
+    fn tick(&mut self, waiting: bool) {
+        match (waiting, self.paused_since) {
+            (true, None) => self.paused_since = Some(Instant::now()),
+            (false, Some(since)) => {
+                self.paused += since.elapsed();
+                self.paused_since = None;
+            }
+            _ => {}
+        }
+    }
+
+    /// True once the run used its budget. Never while paused.
+    fn spent(&self) -> bool {
+        self.paused_since.is_none()
+            && self.started.elapsed().saturating_sub(self.paused) >= self.budget
+    }
 }
 
 /// Stops runs an earlier app session left behind (it quit or crashed), and

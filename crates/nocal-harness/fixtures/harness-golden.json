@@ -48,6 +48,7 @@
         "--output-format",
         "stream-json",
         "--verbose",
+        "--include-partial-messages",
         "--permission-prompt-tool",
         "stdio",
         "--permission-mode",
@@ -69,6 +70,7 @@
         "--output-format",
         "stream-json",
         "--verbose",
+        "--include-partial-messages",
         "--permission-prompt-tool",
         "stdio",
         "--permission-mode",
@@ -277,7 +279,20 @@
               "id": "p1",
               "tool": "Bash",
               "title": "Run a command",
-              "detail": "git push"
+              "detail": "git push",
+              "rule": {
+                "kind": "command",
+                "exact": "git push"
+              },
+              "ruleLabel": "Always allow `git push` in this conversation"
+            },
+            {
+              "type": "toolStart",
+              "id": "tu2",
+              "tool": "ExitPlanMode",
+              "title": "Use ExitPlanMode",
+              "detail": "{\"file_path\":\"/home/u/a.txt\"}",
+              "parent": null
             }
           ],
           "lastError": null,
@@ -407,6 +422,10 @@
             {
               "type": "started",
               "model": "gpt-6.2-sol"
+            },
+            {
+              "type": "textDelta",
+              "text": "You have one meeting today"
             },
             {
               "type": "text",
@@ -605,7 +624,12 @@
               "id": "p1",
               "tool": "shell",
               "title": "Run a command",
-              "detail": "git push"
+              "detail": "git push",
+              "rule": {
+                "kind": "command",
+                "exact": "git push"
+              },
+              "ruleLabel": "Always allow `git push` in this conversation"
             }
           ],
           "lastError": null,
@@ -689,8 +713,24 @@
               "model": "gemini-3-pro"
             },
             {
+              "type": "textDelta",
+              "text": "Let me check "
+            },
+            {
+              "type": "textDelta",
+              "text": "your calendar."
+            },
+            {
               "type": "text",
               "text": "Let me check your calendar."
+            },
+            {
+              "type": "textDelta",
+              "text": "You have one meeting today: "
+            },
+            {
+              "type": "textDelta",
+              "text": "Standup at 09:00."
             },
             {
               "type": "text",
@@ -849,7 +889,12 @@
               "id": "p1",
               "tool": "run_shell_command",
               "title": "Run a command",
-              "detail": "git push"
+              "detail": "git push",
+              "rule": {
+                "kind": "command",
+                "exact": "git push"
+              },
+              "ruleLabel": "Always allow `git push` in this conversation"
             }
           ],
           "lastError": null,

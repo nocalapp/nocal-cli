@@ -9,13 +9,15 @@
 //! ask), every MCP server but nocal's asks before each tool, and an
 //! ephemeral thread (not saved).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
+use super::tools::{self, Answer, Class, Guard, Scope, Tools};
 use super::{
     LocalAgentEvent, NOCAL_SERVER, Pending, StartRequest, StreamParser, TITLE_ACCESS,
-    TITLE_COMMAND, TITLE_EDIT, title_use,
+    TITLE_COMMAND, TITLE_EDIT, TITLE_SEARCH, title_use,
 };
 
 pub const INSTALL_FIX: &str =
@@ -151,6 +153,19 @@ const ID_INIT: u64 = 1;
 const ID_SERVERS: u64 = 2;
 const ID_THREAD: u64 = 3;
 const ID_TURN: u64 = 4;
+/// `turn/steer` requests (a deny message) count up from here. Their
+/// answers are not checked: a turn that ended can't take one.
+const ID_STEER: u64 = 100;
+
+/// An open approval request.
+struct Open {
+    request_id: Value,
+    ask: Ask,
+    class: Class,
+    /// The item (tool call) it is for, and its turn.
+    item: Option<String>,
+    turn: Option<String>,
+}
 
 /// What an open approval request answers with.
 enum Ask {
@@ -178,7 +193,16 @@ pub struct Parser {
     withdrawn: Vec<String>,
     /// The paths of each file change, by item id, for its approval.
     changes: Map<String, Value>,
-    pending: Pending<(Value, Ask)>,
+    pending: Pending<Open>,
+    guard: Guard,
+    tools: Tools,
+    /// Command output so far, by item id.
+    output: HashMap<String, String>,
+    /// Events an answer made.
+    out: Vec<LocalAgentEvent>,
+    thread: Option<String>,
+    turn: Option<String>,
+    next_steer: u64,
     last_text: Option<String>,
     last_error: Option<String>,
     input_tokens: Option<u64>,
@@ -198,6 +222,13 @@ impl Parser {
             withdrawn: vec![],
             changes: Map::new(),
             pending: Pending::default(),
+            guard: Guard::new(req, cwd),
+            tools: Tools::default(),
+            output: HashMap::new(),
+            out: vec![],
+            thread: None,
+            turn: None,
+            next_steer: ID_STEER,
             last_text: None,
             last_error: None,
             input_tokens: None,
@@ -283,6 +314,9 @@ impl Parser {
     }
 
     fn response(&mut self, id: u64, v: &Value) -> Vec<LocalAgentEvent> {
+        if id >= ID_STEER {
+            return vec![];
+        }
         if let Some(message) = v["error"]["message"].as_str() {
             let what = match id {
                 ID_SERVERS => "list its MCP servers",
@@ -315,6 +349,7 @@ impl Parser {
             }
             ID_THREAD => {
                 let thread = result["thread"]["id"].as_str().unwrap_or_default();
+                self.thread = Some(thread.to_string()).filter(|t| !t.is_empty());
                 let input =
                     json!([{ "type": "text", "text": self.first_message, "text_elements": [] }]);
                 self.request(
@@ -328,6 +363,138 @@ impl Parser {
                     .or_else(|| self.model.clone());
                 vec![LocalAgentEvent::Started { model }]
             }
+            ID_TURN => {
+                self.turn = result["turn"]["id"].as_str().map(str::to_string);
+                vec![]
+            }
+            _ => vec![],
+        }
+    }
+
+    /// The paths of a file change item, from its `item/started`, resolved
+    /// against the working folder. Empty when unknown.
+    fn change_paths(&self, item: Option<&str>) -> Vec<PathBuf> {
+        let Some(changes) = item
+            .and_then(|i| self.changes.get(i))
+            .and_then(Value::as_array)
+        else {
+            return vec![];
+        };
+        let mut paths = vec![];
+        for c in changes {
+            let Some(path) = c["path"].as_str() else {
+                return vec![];
+            };
+            paths.push(Path::new(&self.cwd).join(path));
+            if let Some(to) = move_path(c) {
+                paths.push(Path::new(&self.cwd).join(to));
+            }
+        }
+        paths
+    }
+
+    /// True for a notification about another thread (a subagent's).
+    fn other_thread(&self, params: &Value) -> bool {
+        match (params["threadId"].as_str(), &self.thread) {
+            (Some(t), Some(mine)) => t != mine,
+            _ => false,
+        }
+    }
+
+    /// An item starts: notes the agent's own tool calls. A command starts
+    /// at once unless it waits for an answer; a file change starts when it
+    /// is allowed or done, since its ask comes after it.
+    fn item_started(&mut self, item: &Value) -> Vec<LocalAgentEvent> {
+        let id = item["id"].as_str().unwrap_or_default();
+        let text = |k: &str| item[k].as_str().unwrap_or_default().to_string();
+        match item["type"].as_str() {
+            Some("commandExecution") => {
+                self.tools
+                    .add(id, "shell", TITLE_COMMAND.into(), &text("command"), None);
+                let waiting = self
+                    .pending
+                    .open
+                    .iter()
+                    .any(|(_, o)| o.item.as_deref() == Some(id));
+                if waiting {
+                    vec![]
+                } else {
+                    self.tools.start(id)
+                }
+            }
+            Some("fileChange") => {
+                self.changes.insert(id.to_string(), item["changes"].clone());
+                let paths: Vec<&str> = item["changes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|c| c["path"].as_str())
+                    .collect();
+                self.tools.add(
+                    id,
+                    "apply_patch",
+                    TITLE_EDIT.into(),
+                    &paths.join("\n"),
+                    None,
+                );
+                vec![]
+            }
+            Some("mcpToolCall") if item["server"] != NOCAL_SERVER => {
+                let server = text("server");
+                let detail = format!("{} {}", text("tool"), tools::json_args(&item["arguments"]));
+                let tool = format!("{server}.{}", text("tool"));
+                self.tools.add(id, &tool, title_use(&server), &detail, None);
+                self.tools.start(id)
+            }
+            Some("webSearch") => {
+                self.tools
+                    .add(id, "web_search", TITLE_SEARCH.into(), &text("query"), None);
+                self.tools.start(id)
+            }
+            _ => vec![],
+        }
+    }
+
+    /// An item ends: the tool call's result.
+    fn item_completed(&mut self, item: &Value) -> Vec<LocalAgentEvent> {
+        let id = item["id"].as_str().unwrap_or_default();
+        let status = item["status"].as_str().unwrap_or("completed");
+        if status == "declined" {
+            return self.tools.deny(id);
+        }
+        match item["type"].as_str() {
+            Some("commandExecution") => {
+                let kept = self.output.remove(id).unwrap_or_default();
+                let output = item["aggregatedOutput"]
+                    .as_str()
+                    .map(str::to_string)
+                    .unwrap_or(kept);
+                let ok =
+                    status == "completed" && item["exitCode"].as_i64().is_none_or(|code| code == 0);
+                self.tools.end(id, ok, &output, None)
+            }
+            Some("fileChange") => {
+                self.changes.remove(id);
+                let changes = item["changes"].as_array().cloned().unwrap_or_default();
+                let paths: Vec<&str> = changes.iter().filter_map(|c| c["path"].as_str()).collect();
+                let diff = changes
+                    .iter()
+                    .filter_map(change_diff)
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                self.tools
+                    .end(id, status == "completed", &paths.join("\n"), Some(diff))
+            }
+            Some("mcpToolCall") => {
+                let error = item["error"]["message"].as_str();
+                let output = match error {
+                    Some(e) => e.to_string(),
+                    None => tools::content_text(&item["result"]["content"]),
+                };
+                self.tools
+                    .end(id, status == "completed" && error.is_none(), &output, None)
+            }
+            Some("webSearch") => self.tools.end(id, true, "", None),
             _ => vec![],
         }
     }
@@ -339,6 +506,11 @@ impl Parser {
         let params = &v["params"];
         let text = |k: &str| params[k].as_str().unwrap_or_default().to_string();
         let method = v["method"].as_str().unwrap_or_default();
+        let item = params["itemId"].as_str().map(str::to_string);
+        let turn = params["turnId"]
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| self.turn.clone());
         let (tool, title, detail, ask) = match method {
             "item/commandExecution/requestApproval" => {
                 let mut detail = text("command");
@@ -422,22 +594,113 @@ impl Parser {
                 return vec![];
             }
         };
+        let class = match &ask {
+            Ask::Decision if title == TITLE_COMMAND => Class::Command(text("command")),
+            // A non-empty `grantRoot`: Allow also lets it write elsewhere.
+            Ask::Decision => Class::Edit {
+                paths: self.change_paths(item.as_deref()),
+                grant: !text("grantRoot").is_empty(),
+            },
+            Ask::Elicitation => match params["_meta"]["tool_name"].as_str() {
+                Some(name) => Class::Mcp {
+                    server: text("serverName"),
+                    tool: name.to_string(),
+                },
+                None => Class::Other,
+            },
+            Ask::Permissions(_) => Class::Other,
+        };
+        // The call is known from here: a deny gives it `ToolStart` and
+        // `ToolEnd`, and its later `item/started` adds nothing.
+        if let (Some(i), Ask::Decision) = (&item, &ask) {
+            let shown = if title == TITLE_COMMAND {
+                text("command")
+            } else {
+                self.change_paths(Some(i))
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+            self.tools.add(i, &tool, title.to_string(), &shown, None);
+        }
+        let open = Open {
+            request_id: id.clone(),
+            ask,
+            class,
+            item,
+            turn,
+        };
+        // The run's mode or rules allow it: no ask.
+        if self.guard.allows(&open.class) {
+            self.input
+                .push(json!({ "id": id, "result": allow(&open.ask, Scope::Once) }).to_string());
+            return open
+                .item
+                .as_deref()
+                .map(|i| self.tools.start(i))
+                .unwrap_or_default();
+        }
         if !super::fits(&detail) {
             // Too long to show: declined at once.
             self.input
-                .push(json!({ "id": id, "result": deny(&ask) }).to_string());
-            return vec![];
+                .push(json!({ "id": id, "result": deny(&open.ask) }).to_string());
+            return open
+                .item
+                .as_deref()
+                .map(|i| self.tools.deny(i))
+                .unwrap_or_default();
         }
-        let pid = self.pending.add((id, ask));
-        vec![super::permission(pid, &tool, title, &detail)]
+        let rule = self.guard.offer(&open.class);
+        let pid = self.pending.add(open);
+        vec![super::permission(pid, &tool, title, &detail, rule)]
     }
 }
 
+/// Where an update moves the file to, if it does.
+fn move_path(change: &Value) -> Option<&str> {
+    let kind = &change["kind"];
+    kind["move_path"]
+        .as_str()
+        .or(kind["movePath"].as_str())
+        .filter(|p| !p.is_empty())
+}
+
+/// One change's unified diff. For `add` Codex gives the new file's text and
+/// for `delete` the old one's; for `update` a unified diff.
+fn change_diff(change: &Value) -> Option<String> {
+    let path = change["path"].as_str().unwrap_or_default();
+    let text = change["diff"].as_str().unwrap_or_default();
+    let kind = change["kind"]["type"]
+        .as_str()
+        .or(change["kind"].as_str())
+        .unwrap_or("update");
+    let diff = match kind {
+        "add" => tools::text_diff(path, &[(None, text)]),
+        "delete" => tools::deleted_diff(path, text),
+        _ => {
+            let body = if text.starts_with("---") || text.is_empty() {
+                text.to_string()
+            } else {
+                format!("--- {path}\n+++ {path}\n{text}")
+            };
+            match move_path(change) {
+                Some(to) => format!("Moved {path} to {to}\n{body}"),
+                None => body,
+            }
+        }
+    };
+    (!diff.trim().is_empty()).then_some(diff)
+}
+
 impl StreamParser for Parser {
-    /// Responses drive the start; `item/completed` agent messages give
-    /// `Text`; `turn/completed` gives `Done`; approval requests give
-    /// `Permission`. Tool calls give nothing: the API emits the tool frames
-    /// itself.
+    /// Responses drive the start; agent message deltas give `TextDelta`
+    /// and `item/completed` agent messages `Text`; the agent's own tool
+    /// items give `ToolStart` and `ToolEnd` (nocal's tools give nothing:
+    /// the API emits their frames itself); `turn/plan/updated` gives
+    /// `Todos`; `turn/completed` gives `Done`; approval requests give
+    /// `Permission`. Another thread's (a subagent's) notifications give
+    /// nothing.
     fn line(&mut self, line: &str) -> Vec<LocalAgentEvent> {
         let Ok(v) = serde_json::from_str::<Value>(line) else {
             return vec![];
@@ -453,22 +716,40 @@ impl StreamParser for Parser {
             return self.server_request(&v);
         }
         let params = &v["params"];
+        // Codex took a request back (the turn ended some other way). Any
+        // thread's: a subagent's requests come to the host too.
+        if method == Some("serverRequest/resolved") {
+            let rid = &params["requestId"];
+            let gone = self.pending.withdraw(|o| o.request_id == *rid);
+            self.withdrawn.extend(gone);
+            return vec![];
+        }
+        if self.other_thread(params) {
+            return vec![];
+        }
         match method {
-            Some("item/started") if params["item"]["type"] == "fileChange" => {
-                if let Some(id) = params["item"]["id"].as_str() {
-                    self.changes
-                        .insert(id.to_string(), params["item"]["changes"].clone());
+            Some("item/started") => self.item_started(&params["item"]),
+            Some("item/agentMessage/delta") => match params["delta"].as_str() {
+                Some(text) if !text.is_empty() => {
+                    vec![LocalAgentEvent::TextDelta { text: text.into() }]
+                }
+                _ => vec![],
+            },
+            Some("item/commandExecution/outputDelta") => {
+                if let (Some(id), Some(delta)) =
+                    (params["itemId"].as_str(), params["delta"].as_str())
+                {
+                    tools::keep_tail(self.output.entry(id.to_string()).or_default(), delta);
                 }
                 vec![]
             }
-            // Codex took a request back (the turn ended some other way).
-            Some("serverRequest/resolved") => {
-                let rid = &params["requestId"];
-                let gone = self.pending.withdraw(|(r, _)| r == rid);
-                self.withdrawn.extend(gone);
-                vec![]
+            Some("turn/plan/updated") => tools::todos(&params["plan"], &["step"])
+                .into_iter()
+                .collect(),
+            Some("item/completed") if params["item"]["type"] != "agentMessage" => {
+                self.item_completed(&params["item"])
             }
-            Some("item/completed") if params["item"]["type"] == "agentMessage" => {
+            Some("item/completed") => {
                 let text = params["item"]["text"].as_str().unwrap_or_default();
                 if text.trim().is_empty() {
                     return vec![];
@@ -501,6 +782,7 @@ impl StreamParser for Parser {
                         result_text: self.last_text.clone(),
                         input_tokens: self.input_tokens,
                         output_tokens: self.output_tokens,
+                        allow_rules: vec![],
                     }];
                 }
                 let error = turn["error"]["message"]
@@ -523,18 +805,56 @@ impl StreamParser for Parser {
     }
 
     fn answer(&mut self, id: &str, allow: bool) -> bool {
-        let Some((rid, ask)) = self.pending.take(id) else {
+        self.answer_with(id, &Answer::once(allow))
+    }
+
+    /// `Conversation` answers `acceptForSession` where the request takes
+    /// it, and adds the rule. Codex's answers carry no message, so a deny
+    /// message goes as the next input of the turn (`turn/steer`).
+    fn answer_with(&mut self, id: &str, answer: &Answer) -> bool {
+        let Some(open) = self.pending.take(id) else {
             return false;
         };
-        let result = match (ask, allow) {
-            (Ask::Decision, true) => json!({ "decision": "accept" }),
-            (Ask::Permissions(asked), true) => json!({ "permissions": asked, "scope": "turn" }),
-            (Ask::Elicitation, true) => json!({ "action": "accept", "content": {}, "_meta": null }),
-            (ask, false) => deny(&ask),
+        let item = open.item.clone().unwrap_or_default();
+        let result = if answer.allow {
+            if answer.scope == Scope::Conversation {
+                self.guard.add(&open.class);
+            }
+            let events = self.tools.start(&item);
+            self.out.extend(events);
+            allow(&open.ask, answer.scope)
+        } else {
+            let events = self.tools.deny(&item);
+            self.out.extend(events);
+            deny(&open.ask)
         };
         self.input
-            .push(json!({ "id": rid, "result": result }).to_string());
+            .push(json!({ "id": open.request_id, "result": result }).to_string());
+        if !answer.allow
+            && let (Some(message), Some(thread), Some(turn)) =
+                (answer.note(), self.thread.clone(), open.turn)
+        {
+            let steer = self.next_steer;
+            self.next_steer += 1;
+            self.request(
+                steer,
+                "turn/steer",
+                json!({
+                    "threadId": thread,
+                    "expectedTurnId": turn,
+                    "input": [{ "type": "text", "text": message, "text_elements": [] }]
+                }),
+            );
+        }
         true
+    }
+
+    fn take_events(&mut self) -> Vec<LocalAgentEvent> {
+        std::mem::take(&mut self.out)
+    }
+
+    fn close_steps(&mut self) -> Vec<LocalAgentEvent> {
+        self.tools.close_open()
     }
 
     fn input_done(&self) -> bool {
@@ -543,6 +863,16 @@ impl StreamParser for Parser {
 
     fn take_withdrawn(&mut self) -> Vec<String> {
         std::mem::take(&mut self.withdrawn)
+    }
+}
+
+/// The answer that allows a request.
+fn allow(ask: &Ask, scope: Scope) -> Value {
+    match (ask, scope) {
+        (Ask::Decision, Scope::Conversation) => json!({ "decision": "acceptForSession" }),
+        (Ask::Decision, Scope::Once) => json!({ "decision": "accept" }),
+        (Ask::Permissions(asked), _) => json!({ "permissions": asked, "scope": "turn" }),
+        (Ask::Elicitation, _) => json!({ "action": "accept", "content": {}, "_meta": null }),
     }
 }
 
