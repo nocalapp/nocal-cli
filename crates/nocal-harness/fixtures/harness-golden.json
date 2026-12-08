@@ -282,9 +282,9 @@
               "detail": "git push",
               "rule": {
                 "kind": "command",
-                "prefix": "git push"
+                "exact": "git push"
               },
-              "ruleLabel": "Allow `git push` commands in this conversation"
+              "ruleLabel": "Allow this exact command in this conversation"
             },
             {
               "type": "toolStart",
@@ -627,9 +627,9 @@
               "detail": "git push",
               "rule": {
                 "kind": "command",
-                "prefix": "git push"
+                "exact": "git push"
               },
-              "ruleLabel": "Allow `git push` commands in this conversation"
+              "ruleLabel": "Allow this exact command in this conversation"
             }
           ],
           "lastError": null,
@@ -892,9 +892,9 @@
               "detail": "git push",
               "rule": {
                 "kind": "command",
-                "prefix": "git push"
+                "exact": "git push"
               },
-              "ruleLabel": "Allow `git push` commands in this conversation"
+              "ruleLabel": "Allow this exact command in this conversation"
             }
           ],
           "lastError": null,

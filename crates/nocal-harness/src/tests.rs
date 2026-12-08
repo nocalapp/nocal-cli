@@ -2987,7 +2987,8 @@ fn claude_conversation_answer_adds_the_rule_and_deny_carries_the_message() {
         inputs(parser.as_mut())[0]["response"]["response"]["behavior"],
         "allow"
     );
-    // Not a compound command that starts the same way.
+    // Not a compound command that starts the same way: that one only gets
+    // an exact rule.
     let events = parser.line(&claude_ask_for(
         "r4",
         "Bash",
@@ -2997,7 +2998,12 @@ fn claude_conversation_answer_adds_the_rule_and_deny_carries_the_message() {
     let [LocalAgentEvent::Permission { id, rule, .. }] = &events[..] else {
         panic!("{events:?}")
     };
-    assert_eq!(rule, &None);
+    assert_eq!(
+        rule,
+        &Some(Rule::Exact {
+            exact: "npm test && rm -rf /".into()
+        })
+    );
     // A deny with a message: Claude Code gets the message as the reason.
     assert!(parser.answer_with(
         id,
@@ -3493,8 +3499,13 @@ fn the_budget_waits_while_a_request_is_open_and_done_carries_the_rules() {
             allow_rules,
             ..
         }) => {
-            // `rm` never gets a command rule.
-            assert_eq!(allow_rules, &[]);
+            // `rm` never gets a prefix rule, only an exact one.
+            assert_eq!(
+                allow_rules,
+                &[Rule::Exact {
+                    exact: "rm x".into()
+                }]
+            );
         }
         other => panic!("{other:?}: {events:?}"),
     }
@@ -4190,4 +4201,250 @@ fn claude_asks_before_it_starts_a_call_its_own_rules_stopped() {
         parser.take_events(),
         [start_ev("t1", "Read", TITLE_READ, "/h/a", None)]
     );
+}
+
+// Second security round.
+
+#[test]
+fn protected_names_match_without_case_and_windows_tricks_ask() {
+    let tmp = TempDir::new();
+    let root = tmp.0.join("proj");
+    std::fs::create_dir_all(&root).unwrap();
+    let guard = edit_guard(Mode::Auto, vec![], &root);
+    for p in [
+        ".GIT/config",
+        ".Claude/settings.json",
+        "claude.md",
+        "Agents.MD",
+        ".git./hooks/x",
+        ".envrc ",
+        "GIT~1/config",
+        "a.txt:stream",
+        "LIBRARY/x",
+    ] {
+        assert!(!guard.allows(&tools::Class::edit([root.join(p)])), "{p}");
+    }
+    assert!(guard.allows(&tools::Class::edit([root.join("src/a.rs")])));
+}
+
+#[test]
+fn edit_rules_need_a_project_folder_and_skip_dot_files_and_hard_links() {
+    use tools::Class;
+    let tmp = TempDir::new();
+    let root = tmp.0.join("proj");
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    let edit = |p: &str| Class::edit([root.join(p)]);
+    for (mode, rules) in [(Mode::AcceptEdits, vec![]), (Mode::Ask, vec![Rule::Edits])] {
+        let guard = edit_guard(mode, rules, &root);
+        for ok in [
+            "src/a.rs",
+            ".gitignore",
+            "src/.gitattributes",
+            ".editorconfig",
+            ".prettierrc.json",
+            "web/.eslintrc.cjs",
+            ".prettierignore",
+            ".eslintignore",
+            "package.json",
+        ] {
+            assert!(guard.allows(&edit(ok)), "{mode:?} {ok}");
+        }
+        for ask in [
+            ".env",
+            "src/.env.local",
+            ".github/workflows/ci.yml",
+            ".github/.gitignore",
+            ".npmignore",
+        ] {
+            assert!(!guard.allows(&edit(ask)), "{mode:?} {ask}");
+            assert_eq!(guard.offer(&edit(ask)), None, "{ask}");
+        }
+    }
+    // A file with a second hard link asks.
+    std::fs::write(root.join("src/linked.rs"), "x").unwrap();
+    std::fs::hard_link(root.join("src/linked.rs"), tmp.0.join("elsewhere.rs")).unwrap();
+    let guard = edit_guard(Mode::AcceptEdits, vec![], &root);
+    assert!(!guard.allows(&edit("src/linked.rs")));
+    // Auto still runs dot files and hard links (not protected ones).
+    let auto = edit_guard(Mode::Auto, vec![], &root);
+    assert!(auto.allows(&edit(".github/workflows/ci.yml")));
+    assert!(auto.allows(&edit("src/linked.rs")));
+    // The home folder, or a folder that holds it: edits always ask under
+    // acceptEdits and the edit rule, and no edit rule is offered.
+    let home = home_dir().unwrap();
+    let parent = home.parent().unwrap().to_path_buf();
+    for root in [home.clone(), parent] {
+        for (mode, rules) in [(Mode::AcceptEdits, vec![]), (Mode::Ask, vec![Rule::Edits])] {
+            let guard = edit_guard(mode, rules, &root);
+            let target = Class::edit([home.join("nocal-test-project/a.rs")]);
+            assert!(!guard.allows(&target), "{mode:?} {root:?}");
+            assert_eq!(guard.offer(&target), None, "{root:?}");
+        }
+    }
+}
+
+#[test]
+fn only_known_commands_get_a_prefix_rule_and_others_an_exact_one() {
+    use tools::{Class, command_prefix};
+    for (command, prefix) in [
+        ("git status", "git status"),
+        ("git log --oneline -n 5", "git log"),
+        ("npm run build", "npm run"),
+        ("cargo clippy --all-targets", "cargo clippy"),
+        ("go vet ./...", "go vet"),
+        ("pytest -k fast tests/", "pytest"),
+        ("eslint src", "eslint"),
+        ("tsc --noEmit", "tsc"),
+        ("swift test", "swift test"),
+    ] {
+        assert_eq!(
+            command_prefix(command).as_deref(),
+            Some(prefix),
+            "{command}"
+        );
+    }
+    for none in [
+        "git push",
+        "git commit -m x",
+        "npm install",
+        "xcodebuild build",
+        "/usr/bin/git status",
+        "git diff --output x",
+        "git diff --output-indicator-new x",
+        "git log -o x",
+        "cargo test -ofile",
+        "cargo build --config x",
+        "cargo build --config-file",
+        "git diff --ext-diff",
+        "git log --textconv",
+        "git fetch --upload-pack x",
+        "git diff --no-index a b",
+        "git status --git-dir x",
+        "git status --work-tree x",
+        "npm run build --prefix x",
+        "npm test --registry x",
+        "pytest -c x",
+        "git -C x status",
+    ] {
+        assert_eq!(command_prefix(none), None, "{none}");
+    }
+    let guard = edit_guard(Mode::Ask, vec![], Path::new("/h"));
+    let cmd = |c: &str| Class::Command(c.into());
+    assert_eq!(
+        guard.offer(&cmd("git push origin main")),
+        Some(Rule::Exact {
+            exact: "git push origin main".into()
+        })
+    );
+    assert_eq!(guard.offer(&cmd("echo a\necho b")), None);
+    // An exact rule matches only the same text.
+    let exact = edit_guard(
+        Mode::Ask,
+        vec![Rule::Exact {
+            exact: "git push origin main".into(),
+        }],
+        Path::new("/h"),
+    );
+    assert!(exact.allows(&cmd("git push origin main")));
+    assert!(!exact.allows(&cmd("git push origin main --force")));
+    assert!(!exact.allows(&cmd("git push  origin main")));
+    // A prefix rule never lets a risky flag through.
+    let prefix = edit_guard(
+        Mode::Ask,
+        vec![Rule::Command {
+            prefix: "git diff".into(),
+        }],
+        Path::new("/h"),
+    );
+    assert!(prefix.allows(&cmd("git diff --stat HEAD")));
+    assert!(!prefix.allows(&cmd("git diff --ext-diff")));
+    assert!(!prefix.allows(&cmd("git diff -o x")));
+    // Wire shape and label.
+    let rule = Rule::Exact {
+        exact: "make all".into(),
+    };
+    assert_eq!(
+        serde_json::to_value(&rule).unwrap(),
+        json!({"kind": "command", "exact": "make all"})
+    );
+    assert_eq!(
+        rule.label(),
+        "Allow this exact command in this conversation"
+    );
+    assert_eq!(
+        Rule::from_value(&json!({"kind": "command", "exact": "make all"})),
+        Some(rule)
+    );
+    for bad in [
+        json!({"kind": "command", "exact": ""}),
+        json!({"kind": "command", "exact": "a\nb"}),
+        json!({"kind": "command", "prefix": "npm test", "exact": "x"}),
+        json!({"kind": "command", "prefix": "git push"}),
+        json!({"kind": "tool", "tool": "x"}),
+    ] {
+        assert_eq!(Rule::from_value(&bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn claude_forced_asks_fail_closed() {
+    use claude::{FORCED_ASK_FIELDS, PLAIN_ASK_REASONS, forced_ask};
+    // Pinned to the SDK's SDKControlPermissionRequest field names.
+    assert_eq!(PLAIN_ASK_REASONS, ["mode"]);
+    assert_eq!(
+        FORCED_ASK_FIELDS,
+        [
+            "classifier_approvable",
+            "matched_ask_rule",
+            "blocked_path",
+            "suppress_always_allow_rule",
+            "requires_user_interaction"
+        ]
+    );
+    let ask = |extra: Value| {
+        let mut r = json!({"subtype": "can_use_tool", "tool_name": "Bash", "input": {}, "tool_use_id": "t"});
+        r.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        r
+    };
+    assert!(!forced_ask(&ask(json!({}))));
+    assert!(!forced_ask(&ask(json!({"decision_reason_type": "mode"}))));
+    assert!(!forced_ask(&ask(
+        json!({"suppress_always_allow_rule": false})
+    )));
+    for reason in [
+        "rule",
+        "subcommandResults",
+        "permissionPromptTool",
+        "hook",
+        "asyncAgent",
+        "sandboxOverride",
+        "workingDir",
+        "safetyCheck",
+        "classifier",
+        "other",
+        "somethingNew",
+    ] {
+        assert!(
+            forced_ask(&ask(json!({"decision_reason_type": reason}))),
+            "{reason}"
+        );
+    }
+    assert!(forced_ask(&ask(json!({"decision_reason_type": 5}))));
+    for (field, value) in [
+        ("classifier_approvable", json!(true)),
+        ("classifier_approvable", json!(false)),
+        (
+            "matched_ask_rule",
+            json!({"source": "user", "tool_name": "Bash"}),
+        ),
+        ("blocked_path", json!("/etc")),
+        ("suppress_always_allow_rule", json!(true)),
+        ("requires_user_interaction", json!(true)),
+    ] {
+        let mut extra = serde_json::Map::new();
+        extra.insert(field.into(), value);
+        assert!(forced_ask(&ask(Value::Object(extra))), "{field}");
+    }
 }

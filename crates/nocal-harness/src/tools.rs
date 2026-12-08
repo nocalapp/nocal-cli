@@ -46,16 +46,18 @@ pub enum Mode {
 /// An "always allow" rule: what runs without asking for the rest of a
 /// conversation. Serializes as `{"kind": ...}`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(try_from = "RuleWire", into = "RuleWire")]
 pub enum Rule {
-    /// File writes and edits inside the run's working folder, except
-    /// protected files.
+    /// File writes and edits inside a project working folder, except
+    /// protected and dot files.
     Edits,
-    /// Shell commands that start with the two words of `prefix` (a program
-    /// and its subcommand), and whose other words are plain
-    /// (`safe_word`). Never matches a command with `;`, `&`, `|`, `>`,
+    /// Shell commands that start with `prefix`, one of `RULE_PREFIXES`,
+    /// and whose other words are plain (`safe_word`) and not risky flags
+    /// (`RISKY_FLAGS`). Never matches a command with `;`, `&`, `|`, `>`,
     /// `<`, `$(` or a backtick.
     Command { prefix: String },
+    /// One shell command, exactly this text. `{"kind":"command","exact":...}`.
+    Exact { exact: String },
     /// Web fetch and web search.
     Web,
     /// One MCP tool of one server (never nocal's, never a built-in tool).
@@ -64,6 +66,65 @@ pub enum Rule {
 
 /// The most characters of a rule's prefix or tool name.
 const RULE_CHARS: usize = 200;
+/// The most characters of an exact command rule.
+const EXACT_CHARS: usize = 2000;
+
+/// A rule on the wire: `kind` and its fields.
+#[derive(Serialize, Deserialize)]
+struct RuleWire {
+    kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    prefix: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    exact: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    server: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tool: Option<String>,
+}
+
+impl TryFrom<RuleWire> for Rule {
+    type Error = String;
+    fn try_from(w: RuleWire) -> Result<Rule, String> {
+        match (w.kind.as_str(), w.prefix, w.exact, w.server, w.tool) {
+            ("edits", None, None, None, None) => Ok(Rule::Edits),
+            ("web", None, None, None, None) => Ok(Rule::Web),
+            ("command", Some(prefix), None, None, None) => Ok(Rule::Command { prefix }),
+            ("command", None, Some(exact), None, None) => Ok(Rule::Exact { exact }),
+            ("tool", None, None, Some(server), Some(tool)) => Ok(Rule::Tool { server, tool }),
+            (kind, ..) => Err(format!("unknown rule: {kind}")),
+        }
+    }
+}
+
+impl From<Rule> for RuleWire {
+    fn from(rule: Rule) -> RuleWire {
+        let wire = |kind: &str| RuleWire {
+            kind: kind.into(),
+            prefix: None,
+            exact: None,
+            server: None,
+            tool: None,
+        };
+        match rule {
+            Rule::Edits => wire("edits"),
+            Rule::Web => wire("web"),
+            Rule::Command { prefix } => RuleWire {
+                prefix: Some(prefix),
+                ..wire("command")
+            },
+            Rule::Exact { exact } => RuleWire {
+                exact: Some(exact),
+                ..wire("command")
+            },
+            Rule::Tool { server, tool } => RuleWire {
+                server: Some(server),
+                tool: Some(tool),
+                ..wire("tool")
+            },
+        }
+    }
+}
 
 impl Rule {
     /// The text the host offers next to "Always allow".
@@ -73,6 +134,7 @@ impl Rule {
             Rule::Command { prefix } => {
                 format!("Allow `{prefix}` commands in this conversation")
             }
+            Rule::Exact { .. } => "Allow this exact command in this conversation".into(),
             Rule::Web => "Allow web access in this conversation".into(),
             Rule::Tool { server, tool } => {
                 format!("Allow `{tool}` from `{server}` in this conversation")
@@ -87,6 +149,7 @@ impl Rule {
         let ok = match &rule {
             // Only a prefix this build would offer itself.
             Rule::Command { prefix } => command_prefix(prefix).as_deref() == Some(prefix.as_str()),
+            Rule::Exact { exact } => exact_rule(exact),
             Rule::Tool { server, tool } => {
                 let fine = |t: &str| !t.trim().is_empty() && t.chars().count() <= RULE_CHARS;
                 fine(server) && fine(tool) && server != super::NOCAL_SERVER
@@ -208,14 +271,72 @@ const PROTECTED_FILES: &[&str] = &[
     "GEMINI.md",
 ];
 
+/// True when a path part is, or may be, a protected folder or file:
+/// compared without case, with trailing dots and spaces dropped (Windows
+/// ignores them). A part with `:` (a Windows stream) or a `~<digit>`
+/// short name may name anything, so it counts too.
+fn protected_name(name: &str) -> bool {
+    let name = name.trim_end_matches(['.', ' ']);
+    let short = name
+        .split('~')
+        .skip(1)
+        .any(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+    name.contains(':')
+        || short
+        || PROTECTED_DIRS
+            .iter()
+            .chain(PROTECTED_FILES)
+            .any(|p| p.eq_ignore_ascii_case(name))
+}
+
 /// True when any part of `path` is a protected folder or file.
 pub(crate) fn protected_path(path: &Path) -> bool {
     path.components().any(|c| match c {
-        Component::Normal(name) => name
-            .to_str()
-            .is_none_or(|n| PROTECTED_DIRS.contains(&n) || PROTECTED_FILES.contains(&n)),
+        Component::Normal(name) => name.to_str().is_none_or(protected_name),
         _ => false,
     })
+}
+
+/// Dot files an edit rule may still cover, at any depth outside other
+/// dot folders.
+const PLAIN_DOT_FILES: &[&str] = &[
+    ".gitignore",
+    ".gitattributes",
+    ".editorconfig",
+    ".prettierignore",
+    ".eslintignore",
+];
+
+fn plain_dot_file(name: &str) -> bool {
+    PLAIN_DOT_FILES.contains(&name)
+        || name.starts_with(".prettierrc")
+        || name.starts_with(".eslintrc")
+}
+
+/// True when an edit inside the working folder still asks under
+/// `acceptEdits` and the edit rule: a dot folder or dot file on the way
+/// (but `PLAIN_DOT_FILES`), or a file with more than one hard link.
+fn sensitive(real: &Path, root: &Path) -> bool {
+    let Ok(rel) = real.strip_prefix(root) else {
+        return true;
+    };
+    let parts: Vec<_> = rel.components().collect();
+    let dotted = parts.iter().enumerate().any(|(i, c)| {
+        let name = c.as_os_str().to_str().unwrap_or(".");
+        name.starts_with('.') && !(i + 1 == parts.len() && plain_dot_file(name))
+    });
+    dotted || hard_linked(real)
+}
+
+#[cfg(unix)]
+fn hard_linked(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(path).is_ok_and(|m| !m.is_dir() && m.nlink() > 1)
+}
+
+#[cfg(not(unix))]
+fn hard_linked(_: &Path) -> bool {
+    false
 }
 
 /// `path` with every symlink resolved: the real path of the nearest folder
@@ -246,8 +367,11 @@ pub(crate) fn real_path(path: &Path) -> Option<PathBuf> {
 
 /// Where one edit lands, for the guard.
 enum Place {
-    /// Inside the working folder, not protected.
+    /// Inside the working folder, not protected or sensitive.
     Inside,
+    /// Inside the working folder, but a dot file or hard link: only `auto`
+    /// runs it without an ask.
+    Sensitive,
     /// Outside the working folder, not protected.
     Outside,
     /// Protected, unknown or unresolvable: always asks.
@@ -259,6 +383,7 @@ fn place(paths: &[PathBuf], root: &Path) -> Place {
         return Place::Ask;
     }
     let mut inside = true;
+    let mut plain = true;
     for path in paths {
         let full = if path.is_absolute() {
             path.clone()
@@ -272,11 +397,12 @@ fn place(paths: &[PathBuf], root: &Path) -> Place {
             return Place::Ask;
         }
         inside &= real.starts_with(root);
+        plain &= !sensitive(&real, root);
     }
-    if inside {
-        Place::Inside
-    } else {
-        Place::Outside
+    match (inside, plain) {
+        (true, true) => Place::Inside,
+        (true, false) => Place::Sensitive,
+        _ => Place::Outside,
     }
 }
 
@@ -284,75 +410,56 @@ fn place(paths: &[PathBuf], root: &Path) -> Place {
 /// command with any of these never matches a prefix rule.
 const UNSAFE_SHELL: &[&str] = &[";", "&", "|", ">", "<", "$(", "`", "\n", "\r"];
 
-/// Programs that never get a command rule: interpreters and runners,
-/// programs that run another command, and programs whose arguments alone
-/// can run code, write anywhere or reach the network.
-const NO_RULE: &[&str] = &[
-    // Interpreters and shells.
-    "python",
-    "python3",
-    "node",
-    "deno",
-    "bun",
-    "ruby",
-    "perl",
-    "php",
-    "lua",
-    "osascript",
-    "pwsh",
-    "powershell",
-    "cmd",
-    "sh",
-    "bash",
-    "zsh",
-    "fish",
-    "dash",
-    "ksh",
-    // Wrappers.
-    "env",
-    "sudo",
-    "doas",
-    "su",
-    "xargs",
-    "nohup",
-    "time",
-    "timeout",
-    "nice",
-    "exec",
-    "eval",
-    "source",
-    ".",
-    "npx",
-    "bunx",
-    "uvx",
-    "pnpx",
-    "stdbuf",
-    "script",
-    "parallel",
-    "flock",
-    "caffeinate",
-    "arch",
-    "busybox",
-    "ssh",
-    "command",
-    "builtin",
-    "watch",
-    // Arguments that run code or write anywhere.
-    "find",
-    "sed",
-    "awk",
-    "gawk",
-    "curl",
-    "wget",
-    "rm",
-    "mv",
-    "cp",
-    "dd",
-    "chmod",
-    "chown",
-    "ln",
-    "tee",
-    "make",
+/// The only commands that may get a prefix rule: a program and its
+/// subcommand, or a program alone. Any other command can only get an exact
+/// rule.
+const RULE_PREFIXES: &[&str] = &[
+    "git status",
+    "git diff",
+    "git log",
+    "git show",
+    "git branch",
+    "git fetch",
+    "git blame",
+    "npm test",
+    "npm run",
+    "pnpm test",
+    "yarn test",
+    "cargo test",
+    "cargo build",
+    "cargo check",
+    "cargo clippy",
+    "cargo fmt",
+    "go test",
+    "go build",
+    "go vet",
+    "pytest",
+    "ruff check",
+    "eslint",
+    "tsc",
+    "swift build",
+    "swift test",
+];
+
+/// Words a prefix rule never lets through after its prefix: flags that
+/// write elsewhere, load config or run another program.
+const RISKY_FLAGS: &[&str] = &[
+    "--output",
+    "-o",
+    "--config",
+    "--exec",
+    "--ext-diff",
+    "--textconv",
+    "-c",
+    "-C",
+    "--upload-pack",
+    "--receive-pack",
+    "--git-dir",
+    "--work-tree",
+    "--exec-path",
+    "--no-index",
+    "--prefix",
+    "--registry",
 ];
 
 fn plain_command(command: &str) -> bool {
@@ -369,44 +476,58 @@ pub(crate) fn safe_word(word: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || "._/:@%+,-".contains(c))
 }
 
-/// A subcommand: starts with a letter or digit, then letters, digits,
-/// `-`, `_` or `:`. Never a flag.
-fn subcommand(word: &str) -> bool {
-    word.starts_with(|c: char| c.is_ascii_alphanumeric())
-        && word
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "-_:".contains(c))
+/// A word a prefix rule lets through: plain and not a risky flag. A short
+/// flag cluster with `o`, `c` or `C` first (`-ofile`) counts as risky.
+fn rule_word(word: &str) -> bool {
+    let short = word.strip_prefix('-').filter(|w| !w.starts_with('-'));
+    safe_word(word)
+        && !RISKY_FLAGS.contains(&word)
+        && !word.starts_with("--output")
+        && !word.starts_with("--config")
+        && !short.is_some_and(|w| w.starts_with(['o', 'c', 'C']))
 }
 
-/// The rule prefix for a command: `program subcommand` (`npm test`,
-/// `git status`). None for a compound command, a program in `NO_RULE`, a
-/// command with no subcommand, or one with a word that is not plain.
-pub(crate) fn command_prefix(command: &str) -> Option<String> {
-    let command = command.trim();
-    if !plain_command(command) || command.chars().count() > RULE_CHARS {
+/// The `RULE_PREFIXES` entry `command` starts with, and the words after it.
+fn split_prefix(command: &str) -> Option<(&'static str, Vec<&str>)> {
+    if !plain_command(command) {
         return None;
     }
     let words: Vec<&str> = command.split_whitespace().collect();
-    let (&program, &sub) = (words.first()?, words.get(1)?);
-    let name = program.rsplit('/').next().unwrap_or(program);
-    if !safe_word(program) || NO_RULE.contains(&name) || !subcommand(sub) {
-        return None;
-    }
-    if !words[2..].iter().all(|w| safe_word(w)) {
-        return None;
-    }
-    Some(format!("{program} {sub}"))
+    let two = words.get(..2).map(|w| w.join(" "));
+    let found = RULE_PREFIXES
+        .iter()
+        .find(|p| Some(p.to_string()) == two)
+        .or_else(|| {
+            RULE_PREFIXES
+                .iter()
+                .find(|p| Some(**p) == words.first().copied())
+        })?;
+    let n = found.split_whitespace().count();
+    Some((found, words[n..].to_vec()))
 }
 
-/// True when `command` starts with `prefix`'s two words and the rest of
-/// its words are plain.
+/// The prefix rule for a command (`npm test`, `git status`, `pytest`):
+/// None unless it starts with a `RULE_PREFIXES` entry and the rest of its
+/// words are `rule_word`s.
+pub(crate) fn command_prefix(command: &str) -> Option<String> {
+    let (prefix, rest) = split_prefix(command.trim())?;
+    rest.iter()
+        .all(|w| rule_word(w))
+        .then(|| prefix.to_string())
+}
+
+/// True when a command can get an exact rule: one line, not too long.
+fn exact_rule(command: &str) -> bool {
+    !command.trim().is_empty()
+        && command.chars().count() <= EXACT_CHARS
+        && !command.contains(['\n', '\r'])
+}
+
+/// True when `command` starts with `prefix` and the rest of its words are
+/// `rule_word`s.
 fn command_matches(prefix: &str, command: &str) -> bool {
-    let want: Vec<&str> = prefix.split_whitespace().collect();
-    let have: Vec<&str> = command.split_whitespace().collect();
-    want.len() == 2
-        && plain_command(command)
-        && have.starts_with(&want)
-        && have[2..].iter().all(|w| safe_word(w))
+    split_prefix(command.trim())
+        .is_some_and(|(p, rest)| p == prefix && rest.iter().all(|w| rule_word(w)))
 }
 
 /// The run's mode and rules: whether a request runs without asking.
@@ -416,15 +537,22 @@ pub(crate) struct Guard {
     rules: Vec<Rule>,
     /// The run's working folder, resolved: the scope of edit rules.
     root: PathBuf,
+    /// False when the working folder is the home folder or holds it: then
+    /// `acceptEdits` and the edit rule cover nothing.
+    project: bool,
 }
 
 impl Guard {
     /// The guard for a run in `work_dir`.
     pub(crate) fn new(req: &super::StartRequest, work_dir: &Path) -> Self {
+        let root = real_path(work_dir).unwrap_or_else(|| work_dir.to_path_buf());
+        let home = super::home_dir().map(|h| real_path(&h).unwrap_or(h));
+        let project = home.is_none_or(|h| !h.starts_with(&root));
         Guard {
             mode: req.mode,
             rules: req.allow_rules.clone(),
-            root: real_path(work_dir).unwrap_or_else(|| work_dir.to_path_buf()),
+            root,
+            project,
         }
     }
 
@@ -436,9 +564,10 @@ impl Guard {
             }
             return match (place(paths, &self.root), self.mode) {
                 (Place::Ask, _) => false,
-                (_, Mode::Auto) | (Place::Inside, Mode::AcceptEdits) => true,
-                (Place::Inside, Mode::Ask) => self.rules.contains(&Rule::Edits),
-                (Place::Outside, _) => false,
+                (_, Mode::Auto) => true,
+                (Place::Inside, Mode::AcceptEdits) => self.project,
+                (Place::Inside, Mode::Ask) => self.project && self.rules.contains(&Rule::Edits),
+                (Place::Sensitive | Place::Outside, _) => false,
             };
         }
         self.mode == Mode::Auto || self.rules.iter().any(|r| rule_matches(r, class))
@@ -449,11 +578,15 @@ impl Guard {
     /// an edit an edit rule would not cover.
     pub(crate) fn offer(&self, class: &Class) -> Option<Rule> {
         match class {
-            Class::Command(command) => {
-                command_prefix(command).map(|prefix| Rule::Command { prefix })
-            }
+            Class::Command(command) => match command_prefix(command) {
+                Some(prefix) => Some(Rule::Command { prefix }),
+                None => exact_rule(command).then(|| Rule::Exact {
+                    exact: command.clone(),
+                }),
+            },
             Class::Edit { paths, grant } => {
-                (!grant && matches!(place(paths, &self.root), Place::Inside)).then_some(Rule::Edits)
+                (self.project && !grant && matches!(place(paths, &self.root), Place::Inside))
+                    .then_some(Rule::Edits)
             }
             Class::Web => Some(Rule::Web),
             Class::Mcp { server, tool } if server != super::NOCAL_SERVER => Some(Rule::Tool {
@@ -478,6 +611,7 @@ fn rule_matches(rule: &Rule, class: &Class) -> bool {
     match (rule, class) {
         (Rule::Web, Class::Web) => true,
         (Rule::Command { prefix }, Class::Command(command)) => command_matches(prefix, command),
+        (Rule::Exact { exact }, Class::Command(command)) => exact == command,
         (Rule::Tool { server, tool }, Class::Mcp { server: s, tool: t }) => {
             server == s && tool == t
         }

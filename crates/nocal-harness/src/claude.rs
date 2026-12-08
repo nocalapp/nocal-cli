@@ -222,20 +222,40 @@ fn nocal_tool(name: &str) -> bool {
 }
 
 /// What kind of action a tool call is, for the mode and the rules.
-/// True when Claude Code's own checks (protected files, safety checks,
-/// paths outside the working folder) or the user's own ask rules forced a
-/// `can_use_tool`. nocal's mode and rules never answer those: the person
-/// does.
-fn forced_ask(request: &Value) -> bool {
-    let reason = request["decision_reason_type"].as_str();
-    matches!(
-        reason,
-        Some("rule" | "safetyCheck" | "workingDir" | "sandboxOverride")
-    ) || !request["classifier_approvable"].is_null()
-        || !request["matched_ask_rule"].is_null()
-        || !request["blocked_path"].is_null()
-        || request["suppress_always_allow_rule"] == true
-        || request["requires_user_interaction"] == true
+/// `can_use_tool` reasons nocal's mode and rules may answer: none given,
+/// or `mode` (no rule matched; the permission mode asks). The SDK's other
+/// values (`rule`, `safetyCheck`, `workingDir`, `sandboxOverride`,
+/// `classifier`, `hook`, `subcommandResults`, `permissionPromptTool`,
+/// `asyncAgent`, `other`) and any new one go to the person.
+pub(crate) const PLAIN_ASK_REASONS: &[&str] = &["mode"];
+
+/// Fields of a `can_use_tool` that mean Claude Code's own checks or the
+/// user's ask rules forced it.
+pub(crate) const FORCED_ASK_FIELDS: &[&str] = &[
+    "classifier_approvable",
+    "matched_ask_rule",
+    "blocked_path",
+    "suppress_always_allow_rule",
+    "requires_user_interaction",
+];
+
+/// True unless a `can_use_tool` is a plain ask (`PLAIN_ASK_REASONS`, no
+/// `FORCED_ASK_FIELDS`). Fails closed: nocal's mode and rules never
+/// answer a forced or unknown one; the person does.
+pub(crate) fn forced_ask(request: &Value) -> bool {
+    let plain_reason = match &request["decision_reason_type"] {
+        Value::Null => true,
+        Value::String(r) => PLAIN_ASK_REASONS.contains(&r.as_str()),
+        _ => false,
+    };
+    // Present at all forces it (`classifier_approvable` false most of
+    // all), but the two flags only when true.
+    let forced_field = FORCED_ASK_FIELDS.iter().any(|f| match &request[*f] {
+        Value::Null => false,
+        Value::Bool(false) => !f.starts_with("suppress_") && !f.starts_with("requires_"),
+        _ => true,
+    });
+    !plain_reason || forced_field
 }
 
 /// PowerShell gets no command rule: its words don't follow the shell's.
