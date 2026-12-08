@@ -41,8 +41,8 @@ All notable changes to the nocal CLI go here. The format follows
   `waitWithoutLimit`. `nocal-harness` adds `RunControl::is_waiting()`.
 - `nocal ask` turns it on when the API's start answer has
   `waiting_extends_run`, and then its reports and heartbeats send
-  `"waiting": true` while an ask is open, so the API keeps the run token
-  alive.
+  `"waiting": true` when an ask was open at any time since the previous
+  report, so the API keeps the run token alive.
 
 ### Changed
 

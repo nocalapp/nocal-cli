@@ -71,9 +71,12 @@ struct State {
     /// Jobs queued and not done yet.
     queued: usize,
     heartbeat_on: bool,
-    /// Gives true while the run waits for the person; each report then
-    /// carries `"waiting": true`. None: never sent.
+    /// Gives true while the run waits for the person. None: `waiting` is
+    /// never sent.
     waiting: Option<Waiting>,
+    /// A request was open at some time since the last report the API
+    /// took: the next report says `waiting` even if none is open now.
+    waited: bool,
 }
 
 type Waiting = Arc<dyn Fn() -> bool + Send + Sync>;
@@ -139,12 +142,22 @@ impl RunReporter {
         }
     }
 
-    /// From now on each report and heartbeat sends `"waiting": true` while
-    /// `waiting` gives true, so the API extends the run token for the
-    /// time the run waits for the person. Use it only when the API's start
-    /// answer has `waiting_extends_run`.
+    /// From now on each report and heartbeat (never the finish) sends
+    /// `"waiting": true` when a request was open at any time since the
+    /// previous report: `waiting` gives true now, or gave true at the
+    /// previous report, or `note_waiting` was called since. The API counts
+    /// the whole gap since the previous report as waiting, so a short ask
+    /// between two heartbeats still extends the run token. Use it only
+    /// when the API's start answer has `waiting_extends_run`.
     pub fn report_waiting(&self, waiting: Waiting) {
         self.shared.state.lock().unwrap().waiting = Some(waiting);
+    }
+
+    /// A request opened: the next report says `waiting`, even if the
+    /// request is answered before it goes. Does nothing until
+    /// `report_waiting`.
+    pub fn note_waiting(&self) {
+        self.shared.state.lock().unwrap().waited = true;
     }
 
     /// Texts the API has not taken yet.
@@ -248,7 +261,7 @@ impl Drop for RunReporter {
 fn send(shared: &Shared, mut beat: bool) {
     shared.state.lock().unwrap().in_flight = true;
     loop {
-        let (texts, finish, waiting) = {
+        let (texts, finish, source) = {
             let st = shared.state.lock().unwrap();
             if st.dead {
                 break;
@@ -277,13 +290,25 @@ fn send(shared: &Shared, mut beat: bool) {
         if let Some(finish) = &finish {
             body.insert("finish".into(), finish.clone());
         }
-        if finish.is_none() && waiting.is_some_and(|w| w()) {
+        // Sticky: a request open now, at the previous report, or opened
+        // since. Taken here; put back if the API did not get it.
+        let waiting = finish.is_none()
+            && source.is_some_and(|w| {
+                let now = w();
+                let mut st = shared.state.lock().unwrap();
+                let waited = std::mem::replace(&mut st.waited, now);
+                waited || now
+            });
+        if waiting {
             body.insert("waiting".into(), json!(true));
         }
         let mut req = ApiRequest::new("POST", shared.path.clone());
         req.body = RequestBody::Json(Value::Object(body));
         match shared.api.request_json(&req, true) {
             Err(err) => {
+                if waiting {
+                    shared.state.lock().unwrap().waited = true;
+                }
                 if matches!(err.status, Some(401 | 404 | 409)) {
                     // The run token is dead or the run is over.
                     let mut st = shared.state.lock().unwrap();
@@ -442,7 +467,7 @@ mod tests {
     }
 
     #[test]
-    fn reports_carry_waiting_only_while_the_run_waits() {
+    fn reports_carry_waiting_from_any_ask_since_the_last_report() {
         let (base, seen) = fake::serve(|_, _, _| (200, "{}".into()));
         let r = RunReporter::new(fake::client(&base), "run_1", Arc::new(|| {}), 50, 5_000);
         // Not turned on: never sent.
@@ -461,8 +486,26 @@ mod tests {
         while seen.lock().unwrap().len() < 3 && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(20));
         }
+        r.stop_heartbeat();
+        while r.shared.state.lock().unwrap().queued > 0 {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let beats = seen.lock().unwrap().len();
         waiting.store(false, Ordering::SeqCst);
+        // Open at the previous report: the next one still says waiting.
         r.text("c");
+        r.flush(&|| false);
+        // Now it is over.
+        r.text("d");
+        r.flush(&|| false);
+        // A short ask that opened and closed between two reports.
+        r.note_waiting();
+        r.text("e");
+        r.flush(&|| false);
+        r.text("f");
+        r.flush(&|| false);
+        // Never on the finish, even right after an ask.
+        r.note_waiting();
         r.finish(json!({"status": "completed"}));
         r.flush(&|| false);
         let bodies: Vec<Value> = seen
@@ -474,6 +517,16 @@ mod tests {
         assert_eq!(bodies[0], json!({"texts": ["a"]}));
         assert_eq!(bodies[1], json!({"texts": ["b"], "waiting": true}));
         assert_eq!(bodies[2], json!({"waiting": true}), "{bodies:?}");
+        assert_eq!(
+            &bodies[beats..beats + 4],
+            &[
+                json!({"texts": ["c"], "waiting": true}),
+                json!({"texts": ["d"]}),
+                json!({"texts": ["e"], "waiting": true}),
+                json!({"texts": ["f"]}),
+            ],
+            "{bodies:?}"
+        );
         let last = bodies.last().unwrap();
         assert!(last.get("waiting").is_none(), "{bodies:?}");
         assert_eq!(last["finish"]["status"], "completed");

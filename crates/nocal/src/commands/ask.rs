@@ -566,7 +566,10 @@ fn run_ask(
                     detail,
                     rule_label,
                     ..
-                } => asker.ask(ctx, &control, id, title, detail, rule_label.as_deref()),
+                } => {
+                    reporter.note_waiting();
+                    asker.ask(ctx, &control, id, title, detail, rule_label.as_deref())
+                }
                 // The terminal shows the answer, not each step.
                 LocalAgentEvent::Stderr { .. }
                 | LocalAgentEvent::TextDelta { .. }

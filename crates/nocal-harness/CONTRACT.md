@@ -369,9 +369,16 @@ Since 0.7.1:
 - `POST /v1/runs` takes `pauseWallWhileWaiting` (true or false; 400
   `bad_request` for another value).
 - `nocal ask` sets `pauseWallWhileWaiting` from the API start answer's
-  `waiting_extends_run`. Then its reports and heartbeats to
-  `POST /agent/runs/<id>/report/` carry `"waiting": true` while any
-  request is open (never on the finish), and nothing otherwise.
+  `waiting_extends_run`. Then a report or heartbeat to
+  `POST /agent/runs/<id>/report/` carries `"waiting": true` when a request
+  was open at any time since the previous report: one is open now, one
+  was open at the previous report, or one opened since (even if it was
+  answered before this report). The API counts the whole gap since the
+  previous report as waiting, so this rule leaves no wait uncounted. The
+  flag is sticky until a report the API takes; a report that fails keeps
+  it for the next one. The finish never carries it, and nothing is sent
+  when the API did not offer `waiting_extends_run`. The nocal app uses the
+  same rule for its own reports.
 
 ## Known limits
 
