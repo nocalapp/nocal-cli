@@ -37,12 +37,49 @@ The start request's `mode` and `allowRules` loosen the guard for one run:
 
 | `mode` | What runs without an ask |
 | --- | --- |
-| `ask` (default) | Only what the table above says. |
-| `acceptEdits` | Also file writes and edits. |
-| `auto` | Everything. The user's own deny rules still apply. |
+| `ask` (default) | Only what the table above says, plus what `allowRules` cover. |
+| `acceptEdits` | Also file writes and edits inside the working folder, except protected files. |
+| `auto` | Everything, except the always-ask list below. The user's own deny rules still apply. |
 
 `allowRules` are rules the user allowed earlier in the conversation (see
 Permissions below); a call a rule covers runs without an ask.
+
+The working folder for edits is the run's working folder (see above),
+with every symlink resolved. An edit is inside it when the target path,
+resolved the same way (for a new file, its nearest existing folder), is
+under it. A `..` part that does not resolve, or a link that points
+nowhere, makes the path unknown.
+
+These always ask, in every mode, `auto` included:
+
+- an edit whose path is unknown (the CLI gave none, or it can't be
+  resolved);
+- an edit to a protected file: any path with a part named `.git`,
+  `.claude`, `.codex`, `.gemini`, `.ssh`, `.vscode`, `.idea`, `.husky`,
+  `.config` or `Library`, or a file named `.mcp.json`, `.envrc`, `.npmrc`,
+  `.gitconfig`, `.netrc`, `.zshrc`, `.zshenv`, `.zprofile`, `.zlogin`,
+  `.bashrc`, `.bash_profile`, `.profile`, `.bash_login`, `CLAUDE.md`,
+  `AGENTS.md` or `GEMINI.md`;
+- a Codex file change with a `grantRoot` (Allow would also grant writes
+  under that folder);
+- a Claude Code `can_use_tool` that its own checks or the user's ask rules
+  forced (`decision_reason_type` `rule`, `safetyCheck`, `workingDir` or
+  `sandboxOverride`, or a `classifier_approvable`, `matched_ask_rule` or
+  `blocked_path` field). These also offer no rule.
+
+In `auto`, edits outside the working folder run (only the list above
+asks). `acceptEdits` and the `edits` rule cover only edits inside it.
+
+Residual risks the guard does not cover:
+
+- Claude Code `-p` skips its folder trust dialog, so a picked working
+  folder's own `.claude/settings.json` (its hooks and permissions) loads.
+  Pick only folders you trust.
+- A command rule allows its two words with any plain words after them.
+  Some programs take plain words that run code or change config, for
+  example `cargo test --config <file>` or a `npm run <script>` from the
+  folder's `package.json`. Offer the Allow in this conversation choice
+  with that in mind.
 
 The user's own deny rules still apply. A subagent (Claude Code `Agent` or
 `Task`) asks when it has an `isolation` or names an agent other than the
@@ -61,8 +98,10 @@ away).
 
 The time budget (`budgetSeconds`) does not count the time an ask waits:
 its clock stops while any request is open. The wall cap (`wallSeconds`,
-default four times the budget, never under the budget or over 7200 s)
-counts all the time, and ends the run with `budget_exceeded` too.
+never under the budget or over 7200 s) counts all the time, and ends the
+run with `budget_exceeded` too. Without `wallSeconds` (an older API or
+page) the wall cap is the budget itself: the pauses then give no extra
+time, so a run never outlives the API's run token.
 
 ## Rust API
 
@@ -161,15 +200,31 @@ allow in this conversation" the host may offer, and its `ruleLabel`:
 
 Rule kinds:
 
-- `{"kind":"edits"}`: all file writes and edits.
-- `{"kind":"command","prefix":"npm test"}`: shell commands whose words
-  start with the prefix (the first word, and the second when it looks
-  like a subcommand). A command with `;`, `&`, `|`, `>`, `<`, `$(`, a
-  backtick or a line break, a command that starts with `VAR=`, and a
-  wrapper such as `sh`, `bash`, `env`, `sudo` or `xargs` get no rule, and
-  a command rule never covers them.
+- `{"kind":"edits"}`: file writes and edits inside the working folder,
+  except the always-ask list. Offered only for such an edit.
+- `{"kind":"command","prefix":"npm test"}`: shell commands that start with
+  the prefix's two words, a program and its subcommand (letters, digits,
+  `-`, `_` or `:`; never a flag), and whose other words are plain: only
+  letters, digits and `._/:@%+,-` (no `=`, quotes, `$`, globs, brackets,
+  braces, `~`, `!`, `#` or backslash). A command with `;`, `&`, `|`, `>`,
+  `<`, `$(`, a backtick or a line break never matches. These programs
+  never get a rule: interpreters and shells (`python`, `python3`, `node`,
+  `deno`, `bun`, `ruby`, `perl`, `php`, `lua`, `osascript`, `pwsh`,
+  `powershell`, `cmd`, `sh`, `bash`, `zsh`, `fish`, `dash`, `ksh`),
+  wrappers (`env`, `sudo`, `doas`, `su`, `xargs`, `nohup`, `time`,
+  `timeout`, `nice`, `exec`, `eval`, `source`, `.`, `npx`, `bunx`, `uvx`,
+  `pnpx`, `stdbuf`, `script`, `parallel`, `flock`, `caffeinate`, `arch`,
+  `busybox`, `ssh`, `command`, `builtin`, `watch`), and `find`, `sed`,
+  `awk`, `gawk`, `curl`, `wget`, `rm`, `mv`, `cp`, `dd`, `chmod`, `chown`,
+  `ln`, `tee`, `make`. `git -c ...`, `git -C ...` and
+  `git --exec-path ...` get none, since a flag comes before the
+  subcommand. PowerShell commands never get a command rule. A stored rule
+  whose prefix this build would not offer is dropped.
 - `{"kind":"web"}`: web fetch and search.
-- `{"kind":"tool","tool":"<cli tool name>"}`: one other tool.
+- `{"kind":"tool","server":"github","tool":"create_issue"}`: one tool of
+  one MCP server other than nocal (Claude Code `mcp__<server>__<tool>`,
+  Codex MCP elicitations, Gemini CLI MCP tools). Built-in tools get no
+  rule.
 
 A request for more access (Codex `request_permissions`) gets no rule.
 
@@ -193,9 +248,15 @@ The coding agent's own steps (0.7.0):
 - `toolEnd`: the call ended. `output` is its last 4000 characters. `diff`
   is a unified diff of a file change (cut at 20000 characters), else null.
   A denied call ends with `ok` false and `output` `Denied`. Each call gets
-  one `toolStart` then one `toolEnd`.
+  one `toolStart` then one `toolEnd`: when the run ends (Stop, budget,
+  wall cap, a crash, the stream gone), every call that started and has
+  not ended gets a `toolEnd` with `ok` false and `output` `Stopped`, just
+  before `done`. When Claude Code's own ask rules ask for a call, the
+  `permission` comes before its `toolStart`.
 - `todos`: the main agent's whole todo list each time it changes.
-  `status` is `pending`, `inProgress` or `completed`.
+  `status` is `pending`, `inProgress` or `completed`. Claude Code's
+  `TodoWrite` and its task tools (`TaskCreate`, `TaskUpdate`, `TaskList`)
+  both give it.
 - nocal's own MCP tools get no step events: the API shows those.
 - A subagent's text is never a `text` or `textDelta`. Codex subagent
   threads give no step events.

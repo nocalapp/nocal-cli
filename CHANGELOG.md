@@ -16,9 +16,14 @@ All notable changes to the nocal CLI go here. The format follows
   carry its `parent`. nocal's own tools get no step events. Claude Code
   runs with `--include-partial-messages`.
 - A `permission` event can offer a `rule` and its `ruleLabel`: "always
-  allow" for this conversation (file edits, web access, a command prefix
-  such as `npm test`, or one tool). A command with `;`, `&`, `|`, `>`,
-  `<`, `$(` or a backtick gets no rule.
+  allow" for this conversation (file edits inside the working folder,
+  web access, a two-word command prefix such as `npm test`, or one tool of
+  one MCP server). A compound command, a command with words that are not
+  plain, PowerShell, interpreters, wrappers and programs such as `rm`,
+  `curl` or `find` get no rule.
+- Edits to protected files (`.git`, `.claude`, `.ssh`, shell startup
+  files, `CLAUDE.md` and others), edits with an unknown path, and Codex
+  file changes with a `grantRoot` always ask, in every mode.
 - The answer route takes `scope` (`once` or `conversation`) and a deny
   `message`; `{"allow": bool}` alone still works. `nocal-harness` adds
   `RunControl::answer_with(id, Answer)`; `answer(id, allow)` stays.
@@ -33,8 +38,11 @@ All notable changes to the nocal CLI go here. The format follows
 
 ### Changed
 
-- The time budget stops while an ask waits for an answer. A wall cap,
-  four times the budget by default, still ends the run.
+- The time budget stops while an ask waits for an answer. A wall cap
+  (`wallSeconds`) still ends the run; without it the wall cap is the
+  budget.
+- Every `toolStart` gets one `toolEnd`: calls still open when the run
+  ends get `Stopped`.
 - The companion reports version 0.7.0.
 
 ## [0.6.0] - 2026-12-07

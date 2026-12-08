@@ -1284,8 +1284,12 @@ How it stays safe:
 - A start request can set `mode` (`ask`, `acceptEdits` or `auto`),
   `allowRules` (the rules the user allowed earlier in the conversation),
   `workDir` (the folder to work in, absolute, a folder you own) and
-  `wallSeconds`. In `auto` nothing asks, but your own deny rules still
-  apply. The run's `done` event lists the rules the user allowed in it.
+  `wallSeconds`. In `auto` almost nothing asks: edits to protected files
+  (such as `.git`, `.claude`, shell startup files and `CLAUDE.md`) and
+  edits with an unknown path still ask, and your own deny rules still
+  apply. `acceptEdits` and the edits rule cover only edits inside the
+  working folder. The run's `done` event lists the rules the user allowed
+  in it.
 - The run streams the coding agent's own steps: `textDelta`, `toolStart`,
   `toolEnd` (with the output's tail and, for edits, a unified diff) and
   `todos`. nocal's own tools get no step events.
@@ -1293,8 +1297,8 @@ How it stays safe:
   and Codex sessions, for the app's folder picker. It only reads them.
 - One run at a time. A run stops at its time budget, on Stop, or when the
   page goes away. The budget clock stops while an ask waits for you; a
-  wall cap (`wallSeconds`, by default four times the budget) still ends
-  the run. A run that does not exit is ended a second after it stops plus
+  wall cap (`wallSeconds`; without it, the budget itself) still ends the
+  run. A run that does not exit is ended a second after it stops plus
   the kill grace.
 
 ### Known limits
