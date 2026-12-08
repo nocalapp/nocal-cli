@@ -17,9 +17,10 @@ All notable changes to the nocal CLI go here. The format follows
   runs with `--include-partial-messages`.
 - A `permission` event can offer a `rule` and its `ruleLabel`: "always
   allow" for this conversation (file edits inside a project folder, web
-  access, a known command prefix such as `npm test` or `git status`, one
-  exact command, or one tool of one MCP server). PowerShell gets no
-  command rule.
+  access, a known command prefix such as `npm test`, `git status` or
+  `npm run build` with plain relative names after it and no flags, one
+  exact command without pipes, lists or redirects, or one tool of one MCP
+  server). PowerShell gets no command rule.
 - Edits to protected files (`.git`, `.claude`, `.ssh`, shell startup
   files, `CLAUDE.md` and others), edits with an unknown path, and Codex
   file changes with a `grantRoot` always ask, in every mode.

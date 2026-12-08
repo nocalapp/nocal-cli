@@ -1290,7 +1290,7 @@ How it stays safe:
   `.claude`, shell startup files and `CLAUDE.md`) and unknown paths, and
   your own deny rules still apply. `acceptEdits` and the edits rule cover
   only edits inside a project folder (not your home folder), and never
-  dot files or hard links. Residual risks: `npm run` and other prefix
+  dot files (other than `.gitignore`-style data files) or hard links. Command rules cover a short list of known commands with plain relative names and no flags, or one exact command. Residual risks: `npm run` and other prefix
   rules run the project's own scripts, and a picked folder's
   `.claude/settings.json` hooks load. The run's `done` event lists the
   rules the user allowed in it.

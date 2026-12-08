@@ -83,7 +83,10 @@ asks). `acceptEdits` and the `edits` rule cover less:
 - Inside it, an edit asks when any part of its path under the working
   folder starts with `.`, except a file named `.gitignore`,
   `.gitattributes`, `.editorconfig`, `.prettierignore`, `.eslintignore`,
-  `.prettierrc*` or `.eslintrc*` at any depth outside other dot folders.
+  `.prettierrc`, `.prettierrc.json`, `.prettierrc.yaml`, `.prettierrc.yml`,
+  `.prettierrc.toml`, `.eslintrc`, `.eslintrc.json`, `.eslintrc.yaml` or
+  `.eslintrc.yml` (data formats only) at any depth outside other dot
+  folders.
 - An existing file with more than one hard link asks.
 
 Protected names match without case. Trailing dots and spaces are dropped
@@ -228,25 +231,26 @@ Rule kinds:
 - `{"kind":"command","prefix":"npm test"}`: shell commands that start with
   the prefix. Only these prefixes exist: `git status`, `git diff`,
   `git log`, `git show`, `git branch`, `git fetch`, `git blame`,
-  `npm test`, `npm run`, `pnpm test`, `yarn test`, `cargo test`,
-  `cargo build`, `cargo check`, `cargo clippy`, `cargo fmt`, `go test`,
-  `go build`, `go vet`, `pytest`, `ruff check`, `eslint`, `tsc`,
-  `swift build` and `swift test`. The program must be that bare name (no
-  path). Every word after the prefix must be plain: only letters, digits
-  and `._/:@%+,-` (no `=`, quotes, `$`, globs, brackets, braces, `~`, `!`,
-  `#` or backslash). It must not be `--output`, `-o`, `--config`,
-  `--exec`, `--ext-diff`, `--textconv`, `-c`, `-C`, `--upload-pack`,
-  `--receive-pack`, `--git-dir`, `--work-tree`, `--exec-path`,
-  `--no-index`, `--prefix` or `--registry`, start with `--output` or
-  `--config`, or be a short flag cluster that starts with `o`, `c` or `C`
-  (`-ofile`). A command with `;`, `&`, `|`, `>`, `<`, `$(`, a backtick or
-  a line break never matches. A stored rule with any other prefix is
-  dropped.
+  `npm test`, `pnpm test`, `yarn test`, `cargo test`, `cargo build`,
+  `cargo check`, `cargo clippy`, `cargo fmt`, `go test`, `go build`,
+  `go vet`, `pytest`, `ruff check`, `eslint`, `tsc`, `swift build` and
+  `swift test`, and `npm run <script>`, `pnpm run <script>` and
+  `yarn run <script>` (keyed to one script, label `Always allow npm run
+  build in this conversation`). The program must be that bare name (no
+  path). Every word after the prefix must be a plain relative name: only
+  letters, digits and `._/%+,-`; not starting with `-`, `/` or `~`; not
+  `.`; and with no `..`, `@`, `:` or `=`. So any flag asks, and so do
+  absolute paths, URLs and `user@host:path` (`git fetch origin` is
+  covered; `git fetch https://...` is not). A command with `;`, `&`, `|`,
+  `>`, `<`, `$(`, a backtick or a line break never matches. A stored rule
+  with any other prefix is dropped.
 - `{"kind":"command","exact":"git push origin main"}`: one command, this
   exact text, compared as a whole string. Offered for every other shell
-  command on one line (up to 2000 characters), with the label `Allow this
-  exact command in this conversation`. PowerShell commands get no command
-  rule.
+  command on one line (up to 2000 characters) with no `|`, `$(`,
+  backtick, `;`, `&`, `>` or `<` (so no `&&`, `||` or redirects either),
+  with the label ``Always allow `<command>` in this conversation`` (the
+  command cut to 80 characters with `…`). PowerShell commands get no
+  command rule.
 - `{"kind":"web"}`: web fetch and search.
 - `{"kind":"tool","server":"github","tool":"create_issue"}`: one tool of
   one MCP server other than nocal (Claude Code `mcp__<server>__<tool>`,
