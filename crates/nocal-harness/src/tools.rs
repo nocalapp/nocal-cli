@@ -908,9 +908,16 @@ fn checked_args(program: &str, args: &[&str]) -> bool {
             .any(|a| short_has(a, 'f') || short_has(a, 'F') || long_matches(a, &["follow"])),
         // `env`, `$ENV` and `$__prog_args` read the run's environment and
         // arguments, the run token included.
-        "jq" => !args
-            .iter()
-            .any(|a| a.contains("env") || a.contains("ENV") || a.contains("__prog_args")),
+        // `-f`, `--from-file` and `-L` load jq code from a file, which
+        // could use them.
+        "jq" => !args.iter().any(|a| {
+            a.contains("env")
+                || a.contains("ENV")
+                || a.contains("__prog_args")
+                || short_has(a, 'f')
+                || short_has(a, 'L')
+                || long_matches(a, &["from-file", "library-path"])
+        }),
         // `-C` writes a compiled magic file.
         "file" => !args
             .iter()

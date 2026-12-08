@@ -359,7 +359,8 @@ A command is read-only when all of this holds:
   - `tail`: `-f`, `-F` and `--follow` (it never ends).
   - `jq`: any argument with `env`, `ENV` or `__prog_args` (`env`, `$ENV`
     and `$__prog_args` read the run's environment, the run token
-    included).
+    included), and `-f`, `--from-file` and `-L` (also attached, as
+    `-Lpath` or `--from-file=x`), which load jq code from a file.
   - `file`: `-C`, `--compile`.
   - `date`: `-s`, `--set`, or a bare time such as `0101120026`.
   - `rg`: `--pre`, `--pre-glob`, `--hostname-bin`.
