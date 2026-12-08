@@ -16,11 +16,10 @@ All notable changes to the nocal CLI go here. The format follows
   carry its `parent`. nocal's own tools get no step events. Claude Code
   runs with `--include-partial-messages`.
 - A `permission` event can offer a `rule` and its `ruleLabel`: "always
-  allow" for this conversation (file edits inside the working folder,
-  web access, a two-word command prefix such as `npm test`, or one tool of
-  one MCP server). A compound command, a command with words that are not
-  plain, PowerShell, interpreters, wrappers and programs such as `rm`,
-  `curl` or `find` get no rule.
+  allow" for this conversation (file edits inside a project folder, web
+  access, a known command prefix such as `npm test` or `git status`, one
+  exact command, or one tool of one MCP server). PowerShell gets no
+  command rule.
 - Edits to protected files (`.git`, `.claude`, `.ssh`, shell startup
   files, `CLAUDE.md` and others), edits with an unknown path, and Codex
   file changes with a `grantRoot` always ask, in every mode.

@@ -1284,12 +1284,16 @@ How it stays safe:
 - A start request can set `mode` (`ask`, `acceptEdits` or `auto`),
   `allowRules` (the rules the user allowed earlier in the conversation),
   `workDir` (the folder to work in, absolute, a folder you own) and
-  `wallSeconds`. In `auto` almost nothing asks: edits to protected files
-  (such as `.git`, `.claude`, shell startup files and `CLAUDE.md`) and
-  edits with an unknown path still ask, and your own deny rules still
-  apply. `acceptEdits` and the edits rule cover only edits inside the
-  working folder. The run's `done` event lists the rules the user allowed
-  in it.
+  `wallSeconds`. In `auto` (Run without asking) almost nothing asks:
+  the agent can run any command, so it can also change protected files.
+  Only its edit tools still ask for protected files (such as `.git`,
+  `.claude`, shell startup files and `CLAUDE.md`) and unknown paths, and
+  your own deny rules still apply. `acceptEdits` and the edits rule cover
+  only edits inside a project folder (not your home folder), and never
+  dot files or hard links. Residual risks: `npm run` and other prefix
+  rules run the project's own scripts, and a picked folder's
+  `.claude/settings.json` hooks load. The run's `done` event lists the
+  rules the user allowed in it.
 - The run streams the coding agent's own steps: `textDelta`, `toolStart`,
   `toolEnd` (with the output's tail and, for edits, a unified diff) and
   `todos`. nocal's own tools get no step events.

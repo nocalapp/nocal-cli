@@ -38,8 +38,13 @@ The start request's `mode` and `allowRules` loosen the guard for one run:
 | `mode` | What runs without an ask |
 | --- | --- |
 | `ask` (default) | Only what the table above says, plus what `allowRules` cover. |
-| `acceptEdits` | Also file writes and edits inside the working folder, except protected files. |
+| `acceptEdits` | Also file writes and edits inside a project working folder, except protected files, dot files and hard links (see below). |
 | `auto` | Everything, except the always-ask list below. The user's own deny rules still apply. |
+
+`auto` (Run without asking in the app) lets the agent run any shell
+command without an ask. A command can change any file the user can,
+protected files included, so the always-ask list below guards only the
+CLI's own edit tools in `auto`, not what its commands do.
 
 `allowRules` are rules the user allowed earlier in the conversation (see
 Permissions below); a call a rule covers runs without an ask.
@@ -63,23 +68,40 @@ These always ask, in every mode, `auto` included:
 - a Codex file change with a `grantRoot` (Allow would also grant writes
   under that folder);
 - a Claude Code `can_use_tool` that its own checks or the user's ask rules
-  forced (`decision_reason_type` `rule`, `safetyCheck`, `workingDir` or
-  `sandboxOverride`, or a `classifier_approvable`, `matched_ask_rule` or
-  `blocked_path` field). These also offer no rule.
+  forced. nocal's mode and rules answer a `can_use_tool` only when its
+  `decision_reason_type` is absent or `mode` and it has none of
+  `classifier_approvable`, `matched_ask_rule`, `blocked_path`, or
+  `suppress_always_allow_rule` or `requires_user_interaction` set to true.
+  Any other or unknown reason goes to the person, and offers no rule.
 
 In `auto`, edits outside the working folder run (only the list above
-asks). `acceptEdits` and the `edits` rule cover only edits inside it.
+asks). `acceptEdits` and the `edits` rule cover less:
+
+- Only a project folder. When the working folder is the home folder or
+  a folder that holds it, they cover no edit, and no `edits` rule is
+  offered (the app says Allow file edits works in a project folder).
+- Inside it, an edit asks when any part of its path under the working
+  folder starts with `.`, except a file named `.gitignore`,
+  `.gitattributes`, `.editorconfig`, `.prettierignore`, `.eslintignore`,
+  `.prettierrc*` or `.eslintrc*` at any depth outside other dot folders.
+- An existing file with more than one hard link asks.
+
+Protected names match without case. Trailing dots and spaces are dropped
+first (Windows ignores them). A path part with `:` (a Windows stream) or a
+`~<digit>` short name (`GIT~1`) counts as protected.
 
 Residual risks the guard does not cover:
 
+- `auto` runs any command, so it can change protected files too.
 - Claude Code `-p` skips its folder trust dialog, so a picked working
   folder's own `.claude/settings.json` (its hooks and permissions) loads.
   Pick only folders you trust.
-- A command rule allows its two words with any plain words after them.
-  Some programs take plain words that run code or change config, for
-  example `cargo test --config <file>` or a `npm run <script>` from the
-  folder's `package.json`. Offer the Allow in this conversation choice
-  with that in mind.
+- Prefix rules run the project's own code: `npm run <script>` and
+  `npm test` run scripts from `package.json`, `cargo test` and
+  `cargo build` run `build.rs`, and test runners load the project's test
+  config. `package.json` is not a dot file, so `acceptEdits` or the
+  `edits` rule can let the agent change a script that a prefix rule then
+  runs without an ask.
 
 The user's own deny rules still apply. A subagent (Claude Code `Agent` or
 `Task`) asks when it has an `isolation` or names an agent other than the
@@ -200,26 +222,31 @@ allow in this conversation" the host may offer, and its `ruleLabel`:
 
 Rule kinds:
 
-- `{"kind":"edits"}`: file writes and edits inside the working folder,
-  except the always-ask list. Offered only for such an edit.
+- `{"kind":"edits"}`: file writes and edits inside a project working
+  folder, except the always-ask list, dot files and hard links. Offered
+  only for such an edit.
 - `{"kind":"command","prefix":"npm test"}`: shell commands that start with
-  the prefix's two words, a program and its subcommand (letters, digits,
-  `-`, `_` or `:`; never a flag), and whose other words are plain: only
-  letters, digits and `._/:@%+,-` (no `=`, quotes, `$`, globs, brackets,
-  braces, `~`, `!`, `#` or backslash). A command with `;`, `&`, `|`, `>`,
-  `<`, `$(`, a backtick or a line break never matches. These programs
-  never get a rule: interpreters and shells (`python`, `python3`, `node`,
-  `deno`, `bun`, `ruby`, `perl`, `php`, `lua`, `osascript`, `pwsh`,
-  `powershell`, `cmd`, `sh`, `bash`, `zsh`, `fish`, `dash`, `ksh`),
-  wrappers (`env`, `sudo`, `doas`, `su`, `xargs`, `nohup`, `time`,
-  `timeout`, `nice`, `exec`, `eval`, `source`, `.`, `npx`, `bunx`, `uvx`,
-  `pnpx`, `stdbuf`, `script`, `parallel`, `flock`, `caffeinate`, `arch`,
-  `busybox`, `ssh`, `command`, `builtin`, `watch`), and `find`, `sed`,
-  `awk`, `gawk`, `curl`, `wget`, `rm`, `mv`, `cp`, `dd`, `chmod`, `chown`,
-  `ln`, `tee`, `make`. `git -c ...`, `git -C ...` and
-  `git --exec-path ...` get none, since a flag comes before the
-  subcommand. PowerShell commands never get a command rule. A stored rule
-  whose prefix this build would not offer is dropped.
+  the prefix. Only these prefixes exist: `git status`, `git diff`,
+  `git log`, `git show`, `git branch`, `git fetch`, `git blame`,
+  `npm test`, `npm run`, `pnpm test`, `yarn test`, `cargo test`,
+  `cargo build`, `cargo check`, `cargo clippy`, `cargo fmt`, `go test`,
+  `go build`, `go vet`, `pytest`, `ruff check`, `eslint`, `tsc`,
+  `swift build` and `swift test`. The program must be that bare name (no
+  path). Every word after the prefix must be plain: only letters, digits
+  and `._/:@%+,-` (no `=`, quotes, `$`, globs, brackets, braces, `~`, `!`,
+  `#` or backslash). It must not be `--output`, `-o`, `--config`,
+  `--exec`, `--ext-diff`, `--textconv`, `-c`, `-C`, `--upload-pack`,
+  `--receive-pack`, `--git-dir`, `--work-tree`, `--exec-path`,
+  `--no-index`, `--prefix` or `--registry`, start with `--output` or
+  `--config`, or be a short flag cluster that starts with `o`, `c` or `C`
+  (`-ofile`). A command with `;`, `&`, `|`, `>`, `<`, `$(`, a backtick or
+  a line break never matches. A stored rule with any other prefix is
+  dropped.
+- `{"kind":"command","exact":"git push origin main"}`: one command, this
+  exact text, compared as a whole string. Offered for every other shell
+  command on one line (up to 2000 characters), with the label `Allow this
+  exact command in this conversation`. PowerShell commands get no command
+  rule.
 - `{"kind":"web"}`: web fetch and search.
 - `{"kind":"tool","server":"github","tool":"create_issue"}`: one tool of
   one MCP server other than nocal (Claude Code `mcp__<server>__<tool>`,
